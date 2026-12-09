@@ -4,7 +4,7 @@ Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización,
 
 **Ver en línea:** https://aaramirez.github.io/bases-de-datos/
 
-Este repositorio solo tiene el sitio generado. El curso está en preparación: la tabla de contenido ya está publicada para revisión.
+Este repositorio solo tiene el sitio generado. Curso completo: 14 capítulos con laboratorios interactivos, diagramas y prácticas. Los laboratorios ejecutan SQL de verdad en el navegador (SQLite y PostgreSQL en WebAssembly) sobre la base de Café Ejemplo, que también se descarga en `datos/cafeteria.sql`.
 
 | # | Capítulo |
 |---|---|

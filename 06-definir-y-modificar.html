@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Definir y modificar · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="definir-y-modificar">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 06 DE 14</span><h1>Definir el esquema y modificar los datos</h1><p class="lede">Hasta aquí consultaste una base que ya existía. Este capítulo es el de quien la construye y la cambia: cómo se declaran las tablas y qué tipo elegir para el dinero y las fechas, cómo el propio esquema impide los datos imposibles, qué hacen INSERT, UPDATE y DELETE (y por qué un UPDATE sin WHERE da miedo), cómo repartir permisos, cuándo un disparador ayuda y cuándo esconde lógica, y por qué nunca se arma una consulta pegando texto.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>Los capítulos 3 a 5 fueron de <b>leer</b>: <code>SELECT</code> no cambia nada, así que no se puede romper nada. Este capítulo trata de las sentencias que sí cambian cosas: las que definen la <b>estructura</b> (<code>CREATE</code>, <code>ALTER</code>, <code>DROP</code>), llamadas <b>lenguaje de definición de datos</b> (<i>data definition language</i>, DDL), y las que cambian el <b>contenido</b> (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>), el <b>lenguaje de manipulación de datos</b> (<i>data manipulation language</i>, DML). Con ellas, quien escribe SQL pasa de visitante a dueño de la base, y por eso el capítulo insiste en las defensas: restricciones, transacciones, permisos y parámetros.</p></div></section>
+<section><h2>Crear tablas: tipos de datos y cuál elegir para dinero, fechas y textos</h2><div class="analogia"><b>Imagínalo así</b><p>Una tabla es un formulario de papel con casillas. Antes de repartir el primero, alguien decide qué casillas lleva y qué cabe en cada una: «nombre: texto», «fecha de alta: día/mes/año», «precio: cantidad con dos decimales». <code>CREATE TABLE</code> es diseñar ese formulario, y un buen diseño impide que alguien escriba «ayer por la tarde» donde va una fecha.</p></div><div class="prose"><p>La tabla de productos de Café Ejemplo se declara así:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE productos (</span>
+<span class="ln">  id            INTEGER PRIMARY KEY,</span>
+<span class="ln">  nombre        TEXT NOT NULL UNIQUE,</span>
+<span class="ln">  categoria_id  INTEGER NOT NULL REFERENCES categorias (id),</span>
+<span class="ln">  precio        NUMERIC(8,2) NOT NULL CHECK (precio &gt; 0),</span>
+<span class="ln">  activo        BOOLEAN NOT NULL DEFAULT TRUE</span>
+<span class="ln">);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada columna lleva un nombre, un <b>tipo de dato</b> (<i>data type</i>) y, a veces, restricciones. Las restricciones son la siguiente sección; primero el tipo, que decide qué valores se aceptan, cuánto espacio ocupan y qué operaciones se pueden hacer con ellos. La tabla resume cuál elegir:</p><div class="tbl"><table><thead><tr><th>Qué guardas</th><th>Tipo recomendado</th><th>Qué evitar</th></tr></thead><tbody><tr><td>Números enteros (cantidades, puntos)</td><td><code>INTEGER</code> (<code>BIGINT</code> si pueden pasar de 2.000 millones)</td><td>Guardarlos como texto</td></tr><tr><td><b>Dinero</b></td><td><code>NUMERIC(8,2)</code> (decimal exacto) o enteros en centavos</td><td><code>FLOAT</code>, <code>REAL</code>, <code>DOUBLE</code></td></tr><tr><td>Fecha sola</td><td><code>DATE</code></td><td>Texto como «3/4/26», ambiguo</td></tr><tr><td>Fecha y hora</td><td><code>TIMESTAMP</code>, o <code>TIMESTAMPTZ</code> si hay varias zonas horarias</td><td>Dos columnas separadas, o texto libre</td></tr><tr><td>Texto</td><td><code>TEXT</code> (o <code>VARCHAR(n)</code> si hay un límite real)</td><td><code>CHAR(n)</code> para nombres: rellena con espacios</td></tr><tr><td>Sí o no</td><td><code>BOOLEAN</code></td><td><code>'S'</code>/<code>'N'</code>, <code>0</code>/<code>1</code> sin explicación</td></tr><tr><td>Datos flexibles</td><td><code>JSON</code> o <code>JSONB</code> (capítulo 5)</td><td>Usarlo para lo que se filtra a diario</td></tr></tbody></table></div><h3>El dinero nunca va en coma flotante</h3><p>Los tipos <code>FLOAT</code>, <code>REAL</code> y <code>DOUBLE PRECISION</code> guardan números en binario, y muchos decimales sencillos no existen en binario, igual que 1/3 no existe en decimal. El resultado es el error más clásico de la programación:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT 0.1 + 0.2, 0.1 + 0.2 = 0.3;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>SQLite devuelve <code>0.30000000000000004</code> y <code>0</code>: <b>0,1 + 0,2 no es igual a 0,3</b>. En un libro contable, esas diferencias se acumulan y un total no cuadra por un centavo sin que nadie sepa por qué. PostgreSQL muestra el contraste: con <code>double precision</code> pasa lo mismo, y con <code>numeric</code> el resultado es exactamente <code>0.3</code>.</p><p><code>NUMERIC(8,2)</code> (sinónimo: <code>DECIMAL(8,2)</code>) significa «hasta 8 dígitos en total, 2 de ellos decimales» y guarda decimales <b>exactos</b>. En PostgreSQL, además, <b>redondea al declarado</b>: insertar 3,025 en una columna <code>numeric(8,2)</code> guarda 3,03, e insertar 1.234.567,89 falla con <code>numeric field overflow</code>. SQLite, en cambio, no tiene un decimal exacto: acepta <code>NUMERIC(8,2)</code> por compatibilidad, pero guarda el número como binario y no redondea. Un <code>UPDATE productos SET precio = precio * 1.10</code> deja el Capuchino en <code>3.0250000000000004</code>. Por eso los precios de Café Ejemplo son múltiplos de 0,25, que sí existen en binario, y las sumas del curso salen exactas en SQLite. Con un motor sin decimal exacto, la solución estándar es <b>guardar centavos como enteros</b> (275 en lugar de 2,75) y dividir solo al mostrar.</p><h3>Fechas y textos</h3><p>Una fecha debe guardarse como fecha, no como texto, para poder restar, comparar y ordenar. PostgreSQL tiene tipos de fecha de verdad y rechaza la basura: insertar <code>'ayer por la tarde'</code> en una columna <code>timestamp</code> da <code>invalid input syntax for type timestamp</code>. SQLite no tiene tipo de fecha: guarda el texto que le des, y <b>acepta</b> <code>'ayer por la tarde'</code> sin quejarse. Su costumbre es guardar texto en formato ISO (<code>2026-03-31 15:10:31</code>), que se ordena bien como texto, y trae funciones (<code>date</code>, <code>strftime</code>) para trabajar con él. Si el esquema no impone el formato, lo debe imponer un <code>CHECK</code> o la aplicación.</p><p><code>TIMESTAMP</code> guarda fecha y hora sin zona; <code>TIMESTAMPTZ</code> guarda un instante absoluto y lo muestra en la zona de quien consulta, útil si hay sucursales en varios países. Café Ejemplo está en una sola ciudad y usa el primero.</p><p>Para el texto, <code>TEXT</code> y <code>VARCHAR(n)</code> funcionan igual en PostgreSQL, salvo que <code>VARCHAR(5)</code> rechaza <code>'Capuchino'</code> con <code>value too long for type character varying(5)</code> (SQLite ignora el límite). Elige <code>VARCHAR(n)</code> solo si el límite es una regla del negocio, como un código de 3 letras.</p><h3>Modificar la estructura: <code>ALTER TABLE</code></h3><p>Los diseños cambian. <code>ALTER TABLE productos ADD COLUMN costo NUMERIC(8,2);</code> agrega una columna, y las filas existentes quedan con <code>NULL</code> en ella. <code>DROP TABLE productos;</code> la borra con todos sus datos y sin pedir confirmación: otra razón para los permisos de la sección 5. Cómo se aplican esos cambios en producción sin parar el servicio está en el <a href="14-prompts-bases-de-datos-produccion.html">capítulo 14</a>; las migraciones que lanza el código son de <a href="https://aaramirez.github.io/backend/09-persistencia.html" target="_blank" rel="noopener">Backend y APIs</a>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Una base de datos es un solo archivo: crea <code>practica.db</code> y llénala</h3></div><p>Vas a instalar la línea de comandos de SQLite, crear una base vacía con la tabla <code>productos</code> de este capítulo y meterle mil filas. Solo crea archivos nuevos en tu carpeta de práctica <code>bd</code>; no toca nada más.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>winget install SQLite.SQLite</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><p class="cmd-nota">macOS (ya viene instalado: solo comprueba la versión)</p><div class="cmd-l"><code>sqlite3 --version</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>sudo apt install sqlite3</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En Windows, cierra y vuelve a abrir la terminal después de instalar. Verifica que funciona y crea la base:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 practica.db "CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL UNIQUE, precio NUMERIC(8,2) NOT NULL CHECK (precio &gt; 0), activo BOOLEAN NOT NULL DEFAULT TRUE);"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-Item practica.db | Select-Object Name, Length</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 practica.db "CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL UNIQUE, precio NUMERIC(8,2) NOT NULL CHECK (precio &gt; 0), activo BOOLEAN NOT NULL DEFAULT TRUE);"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls -l practica.db</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Ahora inserta mil filas con una consulta recursiva del capítulo 5, mira el tamaño del archivo y haz que la base rechace dos filas:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>sqlite3 practica.db "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i &lt; 1000) INSERT INTO productos (nombre, precio) SELECT 'Producto ' || i, 1 + (i % 10) * 0.25 FROM n;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 practica.db "SELECT COUNT(*), MIN(precio), MAX(precio) FROM productos;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-Item practica.db | Select-Object Name, Length</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 practica.db "INSERT INTO productos (nombre, precio) VALUES ('Gratis', -1);"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 practica.db "INSERT INTO productos (nombre, precio) VALUES ('Producto 1', 2);"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>sqlite3 practica.db "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i &lt; 1000) INSERT INTO productos (nombre, precio) SELECT 'Producto ' || i, 1 + (i % 10) * 0.25 FROM n;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 practica.db "SELECT COUNT(*), MIN(precio), MAX(precio) FROM productos;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls -l practica.db</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 practica.db "INSERT INTO productos (nombre, precio) VALUES ('Gratis', -1);"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 practica.db "INSERT INTO productos (nombre, precio) VALUES ('Producto 1', 2);"</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Si no puedes instalar <code>sqlite3</code>, el módulo <code>sqlite3</code> de Python crea la misma base. Esta línea reemplaza a la de <code>CREATE TABLE</code>, y las demás sentencias se pasan igual con <code>db.execute(...)</code> (guarda con <code>db.commit()</code>):</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python -c "import sqlite3; db = sqlite3.connect('practica.db'); db.execute('CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL UNIQUE, precio NUMERIC(8,2) NOT NULL CHECK (precio &gt; 0), activo BOOLEAN NOT NULL DEFAULT TRUE)'); db.commit()"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 -c "import sqlite3; db = sqlite3.connect('practica.db'); db.execute('CREATE TABLE productos (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL UNIQUE, precio NUMERIC(8,2) NOT NULL CHECK (precio &gt; 0), activo BOOLEAN NOT NULL DEFAULT TRUE)'); db.commit()"</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> que toda la base es <b>un solo archivo</b>, <code>practica.db</code>, que puedes copiar, enviar por correo o borrar: tablas, índices, restricciones y datos viven dentro. Vacía, con la tabla y el índice de la columna <code>UNIQUE</code>, ocupó 12.288 bytes en una prueba (tres páginas de 4.096); con mil filas, 65.536 (16 páginas). El tamaño crece de a páginas, no de a filas, y el tuyo puede variar un poco. La consulta debe dar <code>1000|1|3.25</code>. Las dos últimas sentencias no insertan nada y devuelven <code>CHECK constraint failed: precio &gt; 0</code> y <code>UNIQUE constraint failed: productos.nombre</code>.</p></div></section>
+<section><h2>Restricciones: <code>NOT NULL</code>, <code>UNIQUE</code>, <code>CHECK</code> y claves foráneas con <code>ON DELETE</code></h2><div class="analogia"><b>Imagínalo así</b><p>Piensa en los guardias de un edificio. Uno revisa que nadie entre sin nombre (<code>NOT NULL</code>), otro que no haya dos personas con el mismo carné (<code>UNIQUE</code>), otro que se cumplan las reglas de la casa (<code>CHECK</code>) y otro que quien dice ir al piso 4 tenga a alguien esperándola allá (clave foránea). Los guardias están en el edificio, no en cada oficina: no importa por qué puerta entres. Esa es la idea de las <b>restricciones</b> (<i>constraints</i>): reglas del negocio que el propio esquema hace cumplir siempre.</p></div><div class="prose"><p>Una <b>restricción</b> es una regla declarada en la tabla que el motor comprueba en cada <code>INSERT</code>, <code>UPDATE</code> y <code>DELETE</code>. Si una fila la viola, el motor rechaza <b>toda la sentencia</b> y no cambia nada. Café Ejemplo usa cinco:</p><ul><li><b><code>NOT NULL</code></b>: la columna no puede quedar vacía. Un pedido sin sucursal no tiene sentido: <code>sucursal_id INTEGER NOT NULL</code>.</li><li><b><code>PRIMARY KEY</code></b>: identifica la fila; no se repite y no puede ser <code>NULL</code>. Puede ser de varias columnas: la de <code>detalle_pedido</code> es <code>(pedido_id, producto_id)</code>, así que un producto aparece una sola vez por pedido.</li><li><b><code>UNIQUE</code></b>: el valor no se repite, aunque no sea la clave primaria: <code>correo</code> en <code>clientes</code>.</li><li><b><code>CHECK</code></b>: una condición que debe ser verdadera: <code>precio_unitario &gt; 0</code>, <code>cantidad &gt; 0</code>, <code>puntos &gt;= 0</code>, <code>estado IN ('pagado', 'anulado')</code>.</li><li><b>Clave foránea</b> (<i>foreign key</i>): el valor debe existir en otra tabla: <code>pedidos.cliente_id REFERENCES clientes (id)</code>. Un pedido no puede ser de un cliente que no existe. Ya conoces la idea del modelo relacional; aquí se declara.</li></ul></div><figure class="fig fig-esquema" id="06-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 430" style="min-width:720px" role="img" aria-label="Las cuatro restricciones que revisa el motor antes de guardar una fila nueva. NOT NULL exige que la columna no quede vacía: un pedido sin sucursal se rechaza con NOT NULL constraint failed: pedidos.sucursal_id. CHECK exige que una condición sea verdadera: un precio unitario de menos 2,75 se rechaza con CHECK constraint failed: precio_unitario mayor que 0. UNIQUE y PRIMARY KEY exigen que el valor no se repita: el correo de otro cliente se rechaza con UNIQUE constraint failed: clientes.correo. FOREIGN KEY exige que el valor apunte a una fila que existe: un pedido del cliente 999 se rechaza con FOREIGN KEY constraint failed. Si pasa las cuatro, la fila se guarda; si falla una sola, no se guarda nada de esa sentencia." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s061-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s061-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s061-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s061-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s061-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s061-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CADA FILA NUEVA PASA POR LAS RESTRICCIONES DEL ESQUEMA ANTES DE ENTRAR</text>
+<rect x="20" y="40" width="820" height="40" rx="6" class="caja"/>
+<text x="34" y="65" class="t t-s t-mono" text-anchor="start">INSERT INTO una_tabla (...) VALUES (...)   -- los ejemplos vienen de distintas tablas</text>
+<rect x="20" y="104" width="170" height="56" rx="6" class="c-fis"/>
+<text x="105" y="137" class="t t-s t-b k-fis" text-anchor="middle">NOT NULL</text>
+<text x="206" y="128" class="t t-xs t-b t-m" text-anchor="start">Exige</text>
+<text x="206" y="146" class="t t-s" text-anchor="start">La columna no puede quedar vacía.</text>
+<text x="446" y="128" class="t t-s" text-anchor="start">Se rechaza: pedido sin sucursal: sucursal_id = NULL</text>
+<text x="446" y="146" class="t t-s t-mono t-m" text-anchor="start">NOT NULL constraint failed: pedidos.sucursal_id</text>
+<line x1="105" y1="82" x2="105" y2="102" class="ln" marker-end="url(#s061-m)"/>
+<rect x="20" y="176" width="170" height="56" rx="6" class="c-enl"/>
+<text x="105" y="209" class="t t-s t-b k-enl" text-anchor="middle">CHECK</text>
+<text x="206" y="200" class="t t-xs t-b t-m" text-anchor="start">Exige</text>
+<text x="206" y="218" class="t t-s" text-anchor="start">Una condición debe ser verdadera.</text>
+<text x="446" y="200" class="t t-s" text-anchor="start">Se rechaza: precio_unitario = -2.75</text>
+<text x="446" y="218" class="t t-s t-mono t-m" text-anchor="start">CHECK constraint failed: precio_unitario &gt; 0</text>
+<line x1="105" y1="156" x2="105" y2="174" class="ln" marker-end="url(#s061-m)"/>
+<rect x="20" y="248" width="170" height="56" rx="6" class="c-tra"/>
+<text x="105" y="281" class="t t-s t-b k-tra" text-anchor="middle">UNIQUE / PRIMARY KEY</text>
+<text x="206" y="272" class="t t-xs t-b t-m" text-anchor="start">Exige</text>
+<text x="206" y="290" class="t t-s" text-anchor="start">El valor no se repite en la tabla.</text>
+<text x="446" y="272" class="t t-s" text-anchor="start">Se rechaza: el correo de otro cliente; el pedido 1001 otra vez</text>
+<text x="446" y="290" class="t t-s t-mono t-m" text-anchor="start">UNIQUE constraint failed: clientes.correo</text>
+<line x1="105" y1="228" x2="105" y2="246" class="ln" marker-end="url(#s061-m)"/>
+<rect x="20" y="320" width="170" height="56" rx="6" class="c-apl"/>
+<text x="105" y="353" class="t t-s t-b k-apl" text-anchor="middle">FOREIGN KEY</text>
+<text x="206" y="344" class="t t-xs t-b t-m" text-anchor="start">Exige</text>
+<text x="206" y="362" class="t t-s" text-anchor="start">Debe apuntar a una fila que existe.</text>
+<text x="446" y="344" class="t t-s" text-anchor="start">Se rechaza: cliente_id = 999, que no existe</text>
+<text x="446" y="362" class="t t-s t-mono t-m" text-anchor="start">FOREIGN KEY constraint failed</text>
+<line x1="105" y1="300" x2="105" y2="318" class="ln" marker-end="url(#s061-m)"/>
+<line x1="105" y1="374" x2="105" y2="392" class="ln" marker-end="url(#s061-m)"/>
+<rect x="20" y="392" width="820" height="38" rx="6" class="c-enl"/>
+<text x="34" y="416" class="t t-s t-b" text-anchor="start">Si pasa las cuatro, la fila se guarda. Si falla una sola, no se guarda nada de esa sentencia.</text>
+</svg></div><figcaption><b>Cada fila nueva pasa por las restricciones del esquema antes de entrar.</b> Un <code>INSERT INTO pedidos</code> baja por cuatro guardias. <code>NOT NULL</code>: un pedido sin sucursal. <code>CHECK</code>: <code>precio_unitario = -2.75</code>. <code>UNIQUE</code> y <code>PRIMARY KEY</code>: el correo de otro cliente o el pedido 1001 otra vez. <code>FOREIGN KEY</code>: <code>cliente_id = 999</code>. Si las pasa todas, la fila se guarda; si falla una sola, no se guarda nada.</figcaption></figure><div class="prose"><p>Los mensajes de error dicen qué guardia detuvo la fila. Así lo dice SQLite en cuatro intentos reales sobre la base de Café Ejemplo (con <code>PRAGMA foreign_keys = ON</code>, que se explica abajo), y así lo dice PostgreSQL:</p><div class="tbl"><table><thead><tr><th>Intento</th><th>SQLite</th><th>PostgreSQL</th></tr></thead><tbody><tr><td>Pedido sin sucursal</td><td><code>NOT NULL constraint failed: pedidos.sucursal_id</code></td><td><code>null value in column "sucursal_id" of relation "pedidos" violates not-null constraint</code></td></tr><tr><td>Precio unitario de -2,75</td><td><code>CHECK constraint failed: precio_unitario &gt; 0</code></td><td><code>new row for relation "detalle_pedido" violates check constraint "detalle_pedido_precio_unitario_check"</code></td></tr><tr><td>Correo de otro cliente</td><td><code>UNIQUE constraint failed: clientes.correo</code></td><td><code>duplicate key value violates unique constraint "clientes_correo_key"</code></td></tr><tr><td>Pedido del cliente 999</td><td><code>FOREIGN KEY constraint failed</code></td><td><code>insert or update on table "pedidos" violates foreign key constraint "pedidos_cliente_id_fkey"</code></td></tr></tbody></table></div></div><div class="lab" id="06-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Restricciones en acción: intenta insertar un pedido con precio negativo, sin cliente o duplicado y mira cuál restricción lo detiene</h3></div><p class="hint">Elige un intento (o escribe el tuyo) y pulsa «Ejecutar»: el laboratorio marca la restricción que lo detuvo. Dos intentos sí funcionan: un pedido sin cliente (<code>cliente_id</code> admite <code>NULL</code>) y borrar al cliente 51. Prueba «borrar Los Cedros»: ¿qué tablas lo impiden?</p><style>
+[id="06-lab-1"] .c6l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="06-lab-1"] .c6l1-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+[id="06-lab-1"] .c6l1-ej button{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="06-lab-1"] .c6l1-ej button:hover,[id="06-lab-1"] .c6l1-ej button:focus-visible{border-color:var(--accent)}
+[id="06-lab-1"] .c6l1-def{margin:0;padding:.6rem .75rem;border:1px solid var(--line);border-radius:6px;background:var(--paper);font:500 .8rem/1.55 var(--f-mono);white-space:pre;overflow-x:auto}
+[id="06-lab-1"] .c6l1-def span{display:inline-block;min-width:100%;border-radius:3px}
+[id="06-lab-1"] .c6l1-def span.on{background:var(--warm-soft);color:var(--warm);font-weight:700}
+[id="06-lab-1"] .c6l1-def span.dim{color:var(--muted)}
+[id="06-lab-1"] .c6l1-marca{display:inline-block;font:700 .72rem var(--f-display);letter-spacing:.08em;padding:2px 8px;border-radius:5px;margin-right:6px;text-transform:uppercase}
+[id="06-lab-1"] .c6l1-marca.no{background:var(--warm-soft);color:var(--warm)}
+[id="06-lab-1"] .c6l1-marca.si{background:var(--good-soft);color:var(--good)}
+</style>
+<span class="c6l1-rot">Tu sentencia (se ejecuta en SQLite con las claves foráneas activadas)</span>
+<textarea class="bd-editor" id="c6l1-sql" spellcheck="false" aria-label="Sentencia SQL">INSERT INTO detalle_pedido (pedido_id, producto_id, cantidad, precio_unitario) VALUES (1001, 3, 1, -2.75);</textarea>
+<div class="c6l1-ej" role="group" aria-label="Intentos de ejemplo">
+  <button type="button" data-sql="INSERT INTO detalle_pedido (pedido_id, producto_id, cantidad, precio_unitario) VALUES (1001, 3, 1, -2.75);">precio negativo</button>
+  <button type="button" data-sql="INSERT INTO detalle_pedido (pedido_id, producto_id, cantidad, precio_unitario) VALUES (1001, 3, 0, 2.75);">cantidad cero</button>
+  <button type="button" data-sql="INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado) VALUES (2801, NULL, NULL, 11, '2026-04-01 08:00:00', 'pagado');">pedido sin sucursal</button>
+  <button type="button" data-sql="INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado) VALUES (2801, 1, NULL, 11, '2026-04-01 08:00:00', 'pagado');">pedido sin cliente</button>
+  <button type="button" data-sql="INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado) VALUES (1001, 1, NULL, 11, '2026-04-01 08:00:00', 'pagado');">pedido repetido (1001)</button>
+  <button type="button" data-sql="INSERT INTO clientes (id, nombre, correo, barrio, alta) VALUES (61, 'Cliente de prueba', 'simon.rios@correo.example', 'Centro', '2026-04-01');">correo repetido</button>
+  <button type="button" data-sql="INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado) VALUES (2802, 1, 999, 11, '2026-04-01 08:00:00', 'pagado');">cliente inexistente</button>
+  <button type="button" data-sql="INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado) VALUES (2803, 1, NULL, 11, '2026-04-01 08:00:00', 'regalo');">estado inventado</button>
+  <button type="button" data-sql="UPDATE clientes SET puntos = puntos - 400 WHERE id = 2;">restar 400 puntos a Simón</button>
+  <button type="button" data-sql="DELETE FROM clientes WHERE id = 15;">borrar al cliente 15</button>
+  <button type="button" data-sql="DELETE FROM clientes WHERE id = 51;">borrar al cliente 51</button>
+  <button type="button" data-sql="DELETE FROM sucursales WHERE id = 6;">borrar Los Cedros</button>
+</div>
+<div class="btns"><button type="button" class="primary" id="c6l1-correr">Ejecutar</button><button type="button" id="c6l1-limpiar">Volver a empezar</button></div>
+<div class="readout" id="c6l1-out" aria-live="polite"><span>Pulsa «Ejecutar»: la primera vez se descarga SQLite (unos 700 KB). Cada intento es una sentencia que el motor acepta o rechaza.</span></div>
+<span class="c6l1-rot" id="c6l1-tit">La definición de la tabla afectada</span>
+<pre class="c6l1-def" id="c6l1-def" aria-label="CREATE TABLE de la tabla afectada"></pre>
+<div id="c6l1-res"></div>
+<p class="hint">La línea marcada es la restricción que detuvo la sentencia. Fíjate en lo que sí pasa: un pedido sin cliente (venta de mostrador) y borrar a un cliente que nunca compró son legales. Para hacer ese intento dos veces tendrás que pulsar «Volver a empezar», porque el primero ya cambió la base.</p></div><div class="prose"><p>Fíjate en que un pedido sin cliente <b>sí</b> entra. No es un descuido: 982 de los 1.800 pedidos son ventas de mostrador, y <code>cliente_id</code> se declaró sin <code>NOT NULL</code> a propósito. Cada restricción es una decisión de negocio escrita en el esquema.</p><p>Una advertencia que ha costado muchos sustos: <b>SQLite no comprueba las claves foráneas a menos que se lo pidas</b>, por compatibilidad con bases antiguas. En cada conexión hay que ejecutar <code>PRAGMA foreign_keys = ON;</code> antes de hacer nada más; el laboratorio lo hace por ti, y la herramienta <code>sqlite3</code> y el módulo de Python, no. Sin la orden, SQLite borra al cliente 15 aunque tenga pedidos y deja pedidos huérfanos. PostgreSQL siempre las comprueba.</p><h3>Qué pasa al borrar: <code>ON DELETE</code></h3><p>Las claves foráneas, además de impedir un pedido de un cliente inexistente, deciden qué hacer cuando alguien <b>borra</b> al cliente que otras filas referencian. La cláusula <code>ON DELETE</code> elige entre tres respuestas:</p><ul><li><b><code>RESTRICT</code> o <code>NO ACTION</code></b> (la de por omisión): rechazar el borrado mientras existan filas que dependan de la fila. Es lo que pasa hoy en Café Ejemplo: <code>DELETE FROM clientes WHERE id = 15</code> falla con <code>FOREIGN KEY constraint failed</code>, porque el cliente 15 tiene pedidos. Borrar al cliente 51, que nunca compró, funciona.</li><li><b><code>CASCADE</code></b>: borrar también las filas que dependen. Adecuada para lo que no tiene sentido sin su dueño: las líneas de un pedido sin pedido.</li><li><b><code>SET NULL</code></b>: dejar las filas, con la referencia en <code>NULL</code>. Adecuada si la fila hija vale por sí sola: el pedido de un cliente que pidió que lo borraran se queda como una venta de mostrador.</li></ul></div><figure class="fig fig-comparacion" id="06-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:760px" role="img" aria-label="Qué pasa al borrar un cliente que tiene dos pedidos, según la acción ON DELETE de la clave foránea. Con RESTRICT o NO ACTION, el valor por omisión, el borrado se rechaza y no cambia nada. Con CASCADE, se borran también los pedidos, que dependían del cliente. Con SET NULL, el cliente se borra y los dos pedidos se quedan con cliente_id vacío, como las ventas de mostrador. El ejemplo usa una base de juguete con tres tablas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s062-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s062-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s062-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s062-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s062-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s062-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DELETE FROM CLIENTES WHERE ID = 15 CON TRES ACCIONES ON DELETE</text>
+<text x="150" y="52" class="t t-b" text-anchor="middle">RESTRICT / NO ACTION</text>
+<text x="150" y="68" class="t t-s t-m" text-anchor="middle">el valor por omisión</text>
+<text x="150" y="96" class="t t-xs t-b t-m" text-anchor="middle">Antes</text>
+<rect x="75" y="104" width="150" height="30" rx="6" class="caja"/>
+<text x="150" y="124" class="t t-s t-b" text-anchor="middle">cliente 15</text>
+<rect x="35" y="154" width="110" height="30" rx="6" class="caja"/>
+<text x="90" y="174" class="t t-s" text-anchor="middle">pedido 2001</text>
+<rect x="155" y="154" width="110" height="30" rx="6" class="caja"/>
+<text x="210" y="174" class="t t-s" text-anchor="middle">pedido 2002</text>
+<line x1="130" y1="135" x2="100" y2="152" class="ln" marker-end="url(#s062-m)"/>
+<line x1="170" y1="135" x2="200" y2="152" class="ln" marker-end="url(#s062-m)"/>
+<text x="150" y="218" class="t t-xs t-b t-m" text-anchor="middle">Después del DELETE</text>
+<rect x="75" y="228" width="150" height="30" rx="6" class="c-red"/>
+<text x="150" y="248" class="t t-s t-b" text-anchor="middle">cliente 15</text>
+<rect x="35" y="278" width="110" height="30" rx="6" class="c-red"/>
+<text x="90" y="298" class="t t-s" text-anchor="middle">pedido 2001</text>
+<rect x="155" y="278" width="110" height="30" rx="6" class="c-red"/>
+<text x="210" y="298" class="t t-s" text-anchor="middle">pedido 2002</text>
+<line x1="130" y1="259" x2="100" y2="276" class="ln" marker-end="url(#s062-m)"/>
+<line x1="170" y1="259" x2="200" y2="276" class="ln" marker-end="url(#s062-m)"/>
+<text x="150" y="336" class="t t-s" text-anchor="middle">El DELETE falla con un error;</text>
+<text x="150" y="352" class="t t-s" text-anchor="middle">no cambia nada.</text>
+<text x="432" y="52" class="t t-b" text-anchor="middle">CASCADE</text>
+<text x="432" y="68" class="t t-s t-m" text-anchor="middle">lo que depende, se borra</text>
+<text x="432" y="96" class="t t-xs t-b t-m" text-anchor="middle">Antes</text>
+<rect x="357" y="104" width="150" height="30" rx="6" class="caja"/>
+<text x="432" y="124" class="t t-s t-b" text-anchor="middle">cliente 15</text>
+<rect x="317" y="154" width="110" height="30" rx="6" class="caja"/>
+<text x="372" y="174" class="t t-s" text-anchor="middle">pedido 2001</text>
+<rect x="437" y="154" width="110" height="30" rx="6" class="caja"/>
+<text x="492" y="174" class="t t-s" text-anchor="middle">pedido 2002</text>
+<line x1="412" y1="135" x2="382" y2="152" class="ln" marker-end="url(#s062-m)"/>
+<line x1="452" y1="135" x2="482" y2="152" class="ln" marker-end="url(#s062-m)"/>
+<text x="432" y="218" class="t t-xs t-b t-m" text-anchor="middle">Después del DELETE</text>
+<rect x="357" y="228" width="150" height="30" rx="6" class="caja" style="stroke-dasharray:4 4"/>
+<text x="432" y="248" class="t t-s t-m" text-anchor="middle">cliente 15: borrado</text>
+<rect x="317" y="278" width="110" height="30" rx="6" class="caja" style="stroke-dasharray:4 4"/>
+<text x="372" y="298" class="t t-s t-m" text-anchor="middle">2001: borrado</text>
+<rect x="437" y="278" width="110" height="30" rx="6" class="caja" style="stroke-dasharray:4 4"/>
+<text x="492" y="298" class="t t-s t-m" text-anchor="middle">2002: borrado</text>
+<text x="432" y="336" class="t t-s" text-anchor="middle">Desaparece el cliente y también</text>
+<text x="432" y="352" class="t t-s" text-anchor="middle">todo lo que colgaba de él.</text>
+<text x="714" y="52" class="t t-b" text-anchor="middle">SET NULL</text>
+<text x="714" y="68" class="t t-s t-m" text-anchor="middle">lo que depende, queda sin dueño</text>
+<text x="714" y="96" class="t t-xs t-b t-m" text-anchor="middle">Antes</text>
+<rect x="639" y="104" width="150" height="30" rx="6" class="caja"/>
+<text x="714" y="124" class="t t-s t-b" text-anchor="middle">cliente 15</text>
+<rect x="599" y="154" width="110" height="30" rx="6" class="caja"/>
+<text x="654" y="174" class="t t-s" text-anchor="middle">pedido 2001</text>
+<rect x="719" y="154" width="110" height="30" rx="6" class="caja"/>
+<text x="774" y="174" class="t t-s" text-anchor="middle">pedido 2002</text>
+<line x1="694" y1="135" x2="664" y2="152" class="ln" marker-end="url(#s062-m)"/>
+<line x1="734" y1="135" x2="764" y2="152" class="ln" marker-end="url(#s062-m)"/>
+<text x="714" y="218" class="t t-xs t-b t-m" text-anchor="middle">Después del DELETE</text>
+<rect x="639" y="228" width="150" height="30" rx="6" class="caja" style="stroke-dasharray:4 4"/>
+<text x="714" y="248" class="t t-s t-m" text-anchor="middle">cliente 15: borrado</text>
+<rect x="599" y="278" width="110" height="30" rx="6" class="c-fis"/>
+<text x="654" y="295" class="t t-s" text-anchor="middle">pedido 2001</text>
+<rect x="719" y="278" width="110" height="30" rx="6" class="c-fis"/>
+<text x="774" y="295" class="t t-s" text-anchor="middle">pedido 2002</text>
+<text x="654" y="321" class="t t-xs t-m" text-anchor="middle">cliente_id NULL</text>
+<text x="774" y="321" class="t t-xs t-m" text-anchor="middle">cliente_id NULL</text>
+<text x="714" y="346" class="t t-s" text-anchor="middle">Los pedidos se quedan, anónimos,</text>
+<text x="714" y="362" class="t t-s" text-anchor="middle">como una venta de mostrador.</text>
+<rect x="20" y="380" width="820" height="30" rx="6" class="caja"/>
+<text x="34" y="400" class="t t-s" text-anchor="start">Base de prueba pequeña (ids inventados). En Café Ejemplo las claves foráneas usan la primera acción: no se borra a un cliente con pedidos.</text>
+</svg></div><figcaption><b><code>DELETE FROM clientes WHERE id = 15</code> con tres acciones <code>ON DELETE</code>.</b> Un cliente con dos pedidos, antes y después. Con <code>RESTRICT</code> o <code>NO ACTION</code>, el borrado se rechaza. Con <code>CASCADE</code>, se borran el cliente y sus pedidos. Con <code>SET NULL</code>, se borra el cliente y los pedidos quedan con <code>cliente_id</code> vacío. Café Ejemplo usa la primera.</figcaption></figure><div class="prose"><p>En el esquema se declara así, sobre una base de prueba de tres tablas:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE pedidos (</span>
+<span class="ln">  id          INTEGER PRIMARY KEY,</span>
+<span class="ln">  cliente_id  INTEGER REFERENCES clientes (id) ON DELETE SET NULL);</span>
+<span class="ln"></span>
+<span class="ln">CREATE TABLE lineas (</span>
+<span class="ln">  pedido_id  INTEGER NOT NULL REFERENCES pedidos (id) ON DELETE CASCADE,</span>
+<span class="ln">  producto   TEXT NOT NULL,</span>
+<span class="ln">  PRIMARY KEY (pedido_id, producto));</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En una base de práctica pequeña (un cliente 15 con dos pedidos inventados, 2001 y 2002; en Café Ejemplo el cliente 15 tiene 44), <code>DELETE FROM clientes WHERE id = 15</code> dejó los dos pedidos con <code>cliente_id</code> en <code>NULL</code>; y borrar después el pedido 2001 se llevó consigo sus líneas. Un <code>CASCADE</code> mal puesto puede llevarse, de golpe, la historia de compras de un cliente. Muchas empresas prefieren marcar la fila como inactiva (el <code>activo = FALSE</code> de la Quiche); cuánto se conservan los datos y cuándo se borran de verdad está en <a href="https://aaramirez.github.io/ingenieria-de-datos/11-retencion-archivo-y-borrado.html" target="_blank" rel="noopener">Ingeniería de datos</a>.</p><p>La regla que resume esta sección: <b>lo que vive en el esquema se cumple siempre; lo que vive solo en la aplicación, a veces.</b> Una aplicación puede validar que el precio no sea negativo, pero hay otra aplicación, un script de carga, una persona con acceso directo: el esquema es el único guardia en todas las puertas.</p></div></section>
+<section><h2>Insertar, actualizar y borrar, y el <code>UPDATE</code> sin <code>WHERE</code> que todos temen</h2><div class="prose"><h3><code>INSERT</code>: agregar filas</h3><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">INSERT INTO clientes (id, nombre, correo, barrio, alta)</span>
+<span class="ln">VALUES (61, 'Cliente de prueba', 'prueba@correo.example', 'Centro', '2026-04-01');</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se nombran las columnas, y las que se omiten toman su valor por omisión (<code>puntos</code> vale 0 y <code>telefono</code> queda en <code>NULL</code>). Se pueden insertar varias filas con un solo <code>VALUES</code> o copiar el resultado de una consulta con <code>INSERT ... SELECT</code>, como hizo la práctica de arriba con sus mil filas.</p><h3><code>UPDATE</code>: cambiar filas</h3><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">UPDATE productos SET precio = 3.00 WHERE id = 3;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con una sentencia de esta forma, el 1 de marzo el Capuchino pasó de 2,50 a 2,75. Los pedidos anteriores conservan su 2,50 en <code>detalle_pedido.precio_unitario</code>, que es la razón de que el precio de un pedido se guarde en el pedido y no se lea del catálogo. <code>SET</code> puede llevar varias columnas, y el valor puede ser una expresión que use la propia fila: <code>SET existencias = existencias - 1</code>.</p><h3><code>DELETE</code>: quitar filas</h3><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">DELETE FROM clientes WHERE id = 51;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Borra al cliente 51, que nunca compró. Todo borrado es definitivo: no hay papelera, y antes conviene preguntarse si basta con marcar la fila como inactiva.</p><h3>El <code>UPDATE</code> sin <code>WHERE</code></h3><p>Dos de las sentencias que más daño han hecho se escriben igual de fácil que las inofensivas: <code>UPDATE</code> y <code>DELETE</code> <b>sin <code>WHERE</code></b>. Se aplican a <b>todas las filas</b>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">UPDATE productos SET precio = precio * 1.10;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Alguien quiso subir un 10 % el Capuchino, olvidó el <code>WHERE id = 3</code> y el motor, obediente, subió los 21 productos. No avisó de nada: solo respondió «21 filas cambiadas», un número que alarma a quien esperaba ver «1». Los hábitos que lo evitan:</p><ol class="steps"><li><span><b>Escribe primero el <code>WHERE</code>.</b> Empieza por <code>SELECT * FROM productos WHERE id = 3;</code>, mira qué filas se afectarían y recién entonces cambia <code>SELECT *</code> por <code>UPDATE ... SET</code>.</span></li><li><span><b>Mira el número de filas.</b> Si esperabas una y el motor dice 21, algo salió mal.</span></li><li><span><b>Usa una transacción</b> (<i>transaction</i>): <code>BEGIN;</code> abre un espacio de prueba, y <code>ROLLBACK;</code> deshace todo lo hecho desde entonces; <code>COMMIT;</code> lo confirma. Se hace el cambio, se revisa y solo entonces se confirma; el <a href="11-transacciones-y-recuperacion.html">capítulo 11</a> explica cómo lo garantiza el motor.</span></li><li><span><b>Trabaja con un rol sin permisos de más</b> (sección 5) y confirma en producción solo lo que ya probaste en una copia.</span></li></ol><p>Algunos clientes ayudan (el de MySQL tiene un modo <code>--safe-updates</code> que se niega a ejecutar un <code>UPDATE</code> o <code>DELETE</code> sin <code>WHERE</code> sobre una clave), pero PostgreSQL y SQLite no: el hábito es tuyo. El laboratorio de la sección 6 muestra la escena con un <code>UPDATE</code> sin <code>WHERE</code> y su <code>ROLLBACK</code>. Un detalle cómodo: <code>RETURNING</code> (PostgreSQL y SQLite desde la 3.35) devuelve las filas tocadas, como en <code>UPDATE productos SET precio = 3.00 WHERE id = 3 RETURNING id, nombre, precio;</code>.</p></div></section>
+<section><h2><code>INSERT ... ON CONFLICT</code> y <code>MERGE</code></h2><div class="prose"><p>Una situación de todos los días: llega mercancía a una sucursal. Si el producto ya está en el inventario de esa sucursal, hay que <b>sumar</b> las unidades; si no está, hay que <b>crear</b> la fila. Hecho a mano, serían dos pasos: preguntar si existe (<code>SELECT</code>) y luego insertar o actualizar según la respuesta. Pero entre el <code>SELECT</code> y el <code>INSERT</code> otra persona puede crear la fila, y el segundo paso fallará (o, peor, saldrán dos filas). El motor puede hacerlo todo de una vez.</p></div><div class="analogia"><b>Imagínalo así</b><p>Llega una caja de pasteles al almacén. Si en la estantería ya hay una pila de ese pastel, la añades a la pila; si no, abres un hueco nuevo. Mira y actúa en un solo movimiento. Eso es un <i>upsert</i> (de <i>update</i> e <i>insert</i>).</p></div><div class="prose"><p>La forma estándar de PostgreSQL y de SQLite (3.24 en adelante) es <code>INSERT ... ON CONFLICT</code>. El <b>conflicto</b> es la violación de una restricción de unicidad: aquí, la clave primaria <code>(sucursal_id, producto_id)</code> de <code>inventario</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">INSERT INTO inventario (sucursal_id, producto_id, existencias)</span>
+<span class="ln">VALUES (3, 14, 10)</span>
+<span class="ln">ON CONFLICT (sucursal_id, producto_id)</span>
+<span class="ln">DO UPDATE SET existencias = inventario.existencias + excluded.existencias;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Llegan 10 pasteles de zanahoria (producto 14) a Mirador (sucursal 3). La fila ya existe, con 1 existencia: hay un conflicto, y <code>DO UPDATE</code> la actualiza a 1 + 10 = <b>11</b>. <code>excluded</code> es la fila que se quiso insertar. Si la clave no existiera, la fila simplemente se inserta. En la base de práctica no hay un caso real (Los Cedros ya tiene filas para los productos 13 a 20), así que es hipotético: <code>VALUES (6, 22, 5)</code>, un Muffin de arándanos dado de alta antes. Y si solo se quiere ignorar a los repetidos, <code>ON CONFLICT DO NOTHING</code> descarta la fila nueva sin error (con la fila nueva <code>(3, 14, 99)</code>, las existencias siguen en 11).</p></div><figure class="fig fig-flujo" id="06-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:720px" role="img" aria-label="Cómo decide INSERT con ON CONFLICT. Llega una fila para la tabla de inventario con la clave sucursal 3 y producto 14. El motor busca esa clave. Si no existe, inserta la fila nueva, como pasa con la sucursal 6 y el producto 1, que queda con 5 existencias. Si ya existe, hay un conflicto y se elige una acción: DO UPDATE suma, 1 existencia más 10 recibidas son 11; DO NOTHING descarta la fila nueva y deja la existente como estaba. Todo ocurre en una sola sentencia." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s063-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s063-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s063-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s063-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s063-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s063-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">INSERT ... ON CONFLICT: UNA SOLA SENTENCIA QUE DECIDE ENTRE INSERTAR Y ACTUALIZAR</text>
+<rect x="20" y="44" width="300" height="66" rx="6" class="c-red"/>
+<text x="34" y="68" class="t t-s t-b t-mono k-red" text-anchor="start">INSERT INTO inventario</text>
+<text x="34" y="84" class="t t-s t-mono" text-anchor="start">VALUES (3, 14, 10)</text>
+<text x="34" y="100" class="t t-s t-m" text-anchor="start">llegan 10 pasteles de zanahoria a Mirador</text>
+<line x1="170" y1="112" x2="170" y2="140" class="ln" marker-end="url(#s063-m)"/>
+<rect x="60" y="142" width="220" height="50" rx="6" class="caja"/>
+<text x="170" y="164" class="t t-s t-b" text-anchor="middle">¿ya existe la clave</text>
+<text x="170" y="180" class="t t-s t-b" text-anchor="middle">(sucursal 3, producto 14)?</text>
+<path d="M282 167 H400" class="ln" marker-end="url(#s063-m)" style="fill:none"/>
+<text x="340" y="160" class="t t-xs t-b t-m" text-anchor="middle">no</text>
+<rect x="404" y="138" width="436" height="58" rx="6" class="c-enl"/>
+<text x="418" y="160" class="t t-s t-b k-enl" text-anchor="start">Se inserta la fila nueva</text>
+<text x="418" y="178" class="t t-s" text-anchor="start">Si llegara (6, 22, 5), hipotético y sin fila previa: se inserta con 5.</text>
+<line x1="170" y1="194" x2="170" y2="232" class="ln" marker-end="url(#s063-m)"/>
+<text x="182" y="218" class="t t-xs t-b t-m" text-anchor="start">sí: hay un conflicto con la clave primaria</text>
+<rect x="20" y="234" width="400" height="84" rx="6" class="c-fis"/>
+<text x="34" y="258" class="t t-s t-b t-mono k-fis" text-anchor="start">ON CONFLICT (sucursal_id, producto_id) DO UPDATE</text>
+<text x="34" y="276" class="t t-s t-mono" text-anchor="start">SET existencias = existencias + excluded.existencias</text>
+<text x="34" y="296" class="t t-s t-b" text-anchor="start">existencias: 1 + 10 = 11</text>
+<rect x="440" y="234" width="400" height="84" rx="6" class="caja"/>
+<text x="454" y="258" class="t t-s t-b t-mono" text-anchor="start">ON CONFLICT DO NOTHING</text>
+<text x="454" y="280" class="t t-s" text-anchor="start">La fila nueva se descarta.</text>
+<text x="454" y="296" class="t t-s" text-anchor="start">La existente sigue con su valor (1).</text>
+<rect x="20" y="338" width="820" height="46" rx="6" class="caja"/>
+<text x="34" y="358" class="t t-s" text-anchor="start">Sin esta sentencia, habría que hacer SELECT, decidir en la aplicación e insertar o actualizar:</text>
+<text x="34" y="374" class="t t-s t-b" text-anchor="start">dos pasos entre los cuales otra persona puede cambiar la fila. Con ON CONFLICT el motor lo hace de una vez.</text>
+</svg></div><figcaption><b><code>INSERT ... ON CONFLICT</code>: una sola sentencia que decide entre insertar y actualizar.</b> Llega la fila <code>(3, 14, 10)</code>. Si la clave no existe, se inserta. Si existe, hay un conflicto: <code>DO UPDATE</code> suma (1 + 10 = 11) o <code>DO NOTHING</code> descarta la fila nueva.</figcaption></figure><div class="prose"><p>Para tareas más grandes, el estándar SQL tiene <code>MERGE</code>: se compara una tabla fuente (por ejemplo, el resumen de entregas del día) con el destino, y se decide fila por fila qué hacer. PostgreSQL lo incluye desde su versión 15 (Oracle y SQL Server lo tienen hace años); SQLite no lo tiene, y ahí se usa <code>ON CONFLICT</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">MERGE INTO inventario i</span>
+<span class="ln">USING entregas e</span>
+<span class="ln">  ON i.sucursal_id = e.sucursal_id AND i.producto_id = e.producto_id</span>
+<span class="ln">WHEN MATCHED THEN</span>
+<span class="ln">  UPDATE SET existencias = i.existencias + e.cantidad</span>
+<span class="ln">WHEN NOT MATCHED THEN</span>
+<span class="ln">  INSERT (sucursal_id, producto_id, existencias)</span>
+<span class="ln">  VALUES (e.sucursal_id, e.producto_id, e.cantidad);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Sobre la base original (sin el <code>ON CONFLICT</code> anterior), con una tabla temporal <code>entregas</code> de (3, 14, 6), (3, 15, 4), (6, 14, 12) y (6, 22, 8), el <code>MERGE</code> actualizó tres filas existentes (Mirador pasó de 1 a 7 pasteles de zanahoria; Los Cedros, de 0 a 12) y creó una (8 muffins hipotéticos). <code>MERGE</code> también puede borrar. Bajo concurrencia, dos sesiones que insertan la misma clave a la vez pueden dar un error de unicidad incluso con <code>MERGE</code> (<a href="12-concurrencia-y-aislamiento.html">capítulo 12</a>); para una sola fila, <code>ON CONFLICT</code> es más simple.</p></div></section>
+<section><h2>Usuarios, roles y permisos con <code>GRANT</code> y <code>REVOKE</code></h2><div class="prose"><p>Una base con una sola contraseña que todos conocen es una casa con una sola llave. La cajera no debería ver los salarios, la contadora no debería poder borrar pedidos y el analista no necesita modificar nada. El principio es el del <b>mínimo privilegio</b> (<i>least privilege</i>): cada persona y cada programa reciben solo los permisos que su trabajo exige.</p></div><div class="analogia"><b>Imagínalo así</b><p>En un edificio hay llaves distintas: la de la puerta principal, la del archivo, la de la caja fuerte. Nadie reparte la llave maestra; se reparten <b>llaveros por puesto</b>, y al cambiar de puesto se cambia el llavero. En una base de datos, el llavero es un <b>rol</b> (<i>role</i>) y cada llave es un <b>privilegio</b> (<i>privilege</i>): <code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, entre otros.</p></div><div class="prose"><p>En PostgreSQL, usuarios y grupos son <b>roles</b>: uno con <code>LOGIN</code> es una persona o un programa que puede conectarse; uno sin <code>LOGIN</code> es un grupo de permisos. Se dan permisos con <code>GRANT</code> a los roles, y las personas entran a los roles:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE ROLE analista;</span>
+<span class="ln">GRANT SELECT ON sucursales, productos, pedidos, detalle_pedido TO analista;</span>
+<span class="ln"></span>
+<span class="ln">CREATE VIEW empleados_publico AS</span>
+<span class="ln">  SELECT id, nombre, cargo, sucursal_id, jefe_id, ingreso FROM empleados;</span>
+<span class="ln">GRANT SELECT ON empleados_publico TO analista;</span>
+<span class="ln"></span>
+<span class="ln">CREATE ROLE ana LOGIN;</span>
+<span class="ln">GRANT analista TO ana;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El analista lee ventas y productos, y el directorio de empleados <b>a través de la vista</b> que no trae el salario (la vista del capítulo 5, ahora con una razón de seguridad), pero no la tabla <code>empleados</code>. Para probarlo se asume el rol con <code>SET ROLE analista;</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT nombre, salario FROM empleados LIMIT 2;</span>
+<span class="ln">-- ERROR: permission denied for table empleados</span>
+<span class="ln"></span>
+<span class="ln">SELECT id, nombre, cargo FROM empleados_publico ORDER BY id LIMIT 2;</span>
+<span class="ln">-- (1, Teresa Ibarra, Directora general) y (2, Javier Duarte, Jefe de operaciones)</span>
+<span class="ln"></span>
+<span class="ln">UPDATE productos SET precio = 1 WHERE id = 3;</span>
+<span class="ln">-- ERROR: permission denied for table productos</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>REVOKE</code> quita lo dado: tras <code>REVOKE SELECT ON pedidos FROM analista;</code>, <code>SELECT COUNT(*) FROM pedidos</code> también da <code>permission denied</code>. Los permisos pueden ser tan finos como una columna: <code>GRANT SELECT (id, nombre, cargo) ON empleados TO analista;</code> permite esas tres columnas, y pedir <code>salario</code> sigue dando error; <code>GRANT UPDATE (precio, activo) ON productos TO gerencia;</code> deja que la gerencia cambie el precio y la disponibilidad, pero no el nombre.</p></div><figure class="fig fig-comparacion" id="06-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Roles y permisos de Café Ejemplo en PostgreSQL. Tres roles: analista, caja y gerencia. El analista lee pedidos, detalle de pedidos, productos y la vista pública de empleados, pero no la tabla de empleados con salarios. Caja lee productos y puede insertar pedidos y detalle de pedidos, pero no leerlos ni cambiarlos. Gerencia lee todo y puede actualizar el precio y el estado activo de los productos. Un usuario con inicio de sesión, ana, es miembro del rol analista y hereda sus permisos. S es SELECT, I es INSERT y U es UPDATE." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s064-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s064-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s064-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s064-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s064-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s064-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LOS PERMISOS SE DAN A ROLES; LAS PERSONAS ENTRAN A LOS ROLES</text>
+<text x="20" y="66" class="t t-xs t-b t-m" text-anchor="start">ROL</text>
+<text x="230" y="66" class="t t-s t-b t-mono" text-anchor="middle">pedidos</text>
+<text x="364" y="66" class="t t-s t-b t-mono" text-anchor="middle">detalle_pedido</text>
+<text x="498" y="66" class="t t-s t-b t-mono" text-anchor="middle">productos</text>
+<text x="632" y="66" class="t t-s t-b t-mono" text-anchor="middle">empleados_publico</text>
+<text x="766" y="66" class="t t-s t-b t-mono" text-anchor="middle">empleados</text>
+<rect x="20" y="80" width="130" height="50" rx="6" class="c-enl"/>
+<text x="85" y="110" class="t t-s t-b k-enl" text-anchor="middle">analista</text>
+<rect x="170" y="84" width="120" height="42" rx="6" class="c-enl"/>
+<text x="230" y="110" class="t t-b k-enl" text-anchor="middle">S</text>
+<rect x="304" y="84" width="120" height="42" rx="6" class="c-enl"/>
+<text x="364" y="110" class="t t-b k-enl" text-anchor="middle">S</text>
+<rect x="438" y="84" width="120" height="42" rx="6" class="c-enl"/>
+<text x="498" y="110" class="t t-b k-enl" text-anchor="middle">S</text>
+<rect x="572" y="84" width="120" height="42" rx="6" class="c-enl"/>
+<text x="632" y="110" class="t t-b k-enl" text-anchor="middle">S</text>
+<rect x="706" y="84" width="120" height="42" rx="6" class="caja" style="stroke-dasharray:3 4;fill:none"/>
+<text x="766" y="110" class="t t-xs t-m" text-anchor="middle">sin acceso</text>
+<rect x="20" y="142" width="130" height="50" rx="6" class="c-fis"/>
+<text x="85" y="172" class="t t-s t-b k-fis" text-anchor="middle">caja</text>
+<rect x="170" y="146" width="120" height="42" rx="6" class="c-fis"/>
+<text x="230" y="172" class="t t-b k-fis" text-anchor="middle">I</text>
+<rect x="304" y="146" width="120" height="42" rx="6" class="c-fis"/>
+<text x="364" y="172" class="t t-b k-fis" text-anchor="middle">I</text>
+<rect x="438" y="146" width="120" height="42" rx="6" class="c-fis"/>
+<text x="498" y="172" class="t t-b k-fis" text-anchor="middle">S</text>
+<rect x="572" y="146" width="120" height="42" rx="6" class="caja" style="stroke-dasharray:3 4;fill:none"/>
+<text x="632" y="172" class="t t-xs t-m" text-anchor="middle">sin acceso</text>
+<rect x="706" y="146" width="120" height="42" rx="6" class="caja" style="stroke-dasharray:3 4;fill:none"/>
+<text x="766" y="172" class="t t-xs t-m" text-anchor="middle">sin acceso</text>
+<rect x="20" y="204" width="130" height="50" rx="6" class="c-apl"/>
+<text x="85" y="234" class="t t-s t-b k-apl" text-anchor="middle">gerencia</text>
+<rect x="170" y="208" width="120" height="42" rx="6" class="c-apl"/>
+<text x="230" y="234" class="t t-b k-apl" text-anchor="middle">S</text>
+<rect x="304" y="208" width="120" height="42" rx="6" class="c-apl"/>
+<text x="364" y="234" class="t t-b k-apl" text-anchor="middle">S</text>
+<rect x="438" y="208" width="120" height="42" rx="6" class="c-apl"/>
+<text x="498" y="234" class="t t-b k-apl" text-anchor="middle">S U</text>
+<rect x="572" y="208" width="120" height="42" rx="6" class="c-apl"/>
+<text x="632" y="234" class="t t-b k-apl" text-anchor="middle">S</text>
+<rect x="706" y="208" width="120" height="42" rx="6" class="c-apl"/>
+<text x="766" y="234" class="t t-b k-apl" text-anchor="middle">S</text>
+<rect x="20" y="280" width="330" height="100" rx="6" class="caja"/>
+<text x="34" y="304" class="t t-s t-b" text-anchor="start">ana (usuario con LOGIN)</text>
+<text x="34" y="322" class="t t-s t-mono" text-anchor="start">GRANT analista TO ana;</text>
+<text x="34" y="342" class="t t-s" text-anchor="start">Ana no tiene permisos propios:</text>
+<text x="34" y="358" class="t t-s" text-anchor="start">hereda los del rol. Si cambia de puesto,</text>
+<text x="34" y="374" class="t t-s" text-anchor="start">se le quita un rol y se le da otro.</text>
+<rect x="380" y="280" width="460" height="100" rx="6" class="caja"/>
+<text x="394" y="304" class="t t-s t-b t-mono" text-anchor="start">S = SELECT   I = INSERT   U = UPDATE</text>
+<text x="394" y="326" class="t t-s t-mono" text-anchor="start">GRANT SELECT ON pedidos TO analista;</text>
+<text x="394" y="342" class="t t-s t-mono" text-anchor="start">REVOKE SELECT ON pedidos FROM analista;</text>
+<text x="394" y="364" class="t t-s t-m" text-anchor="start">La tabla empleados guarda el salario: solo gerencia la lee.</text>
+</svg></div><figcaption><b>Los permisos se dan a roles; las personas entran a los roles.</b> Tres roles (<code>analista</code>, <code>caja</code>, <code>gerencia</code>) y cinco objetos. El analista solo lee y no entra a <code>empleados</code>. Caja inserta pedidos y detalle, y solo lee productos. Gerencia lee todo y actualiza precio y activo. <code>GRANT analista TO ana</code> hace que Ana herede los permisos del rol.</figcaption></figure><div class="prose"><p>PostgreSQL tiene además <b>seguridad por fila</b> (<i>row-level security</i>, <code>CREATE POLICY</code>): por ejemplo, que el gerente de Mirador solo vea los pedidos de su sucursal. SQLite <b>no tiene usuarios ni permisos</b>: la base es un archivo, y quien pueda abrirlo puede cambiarlo todo; la protección es la del sistema operativo y la de la aplicación. La autenticación y el cifrado son de <a href="https://aaramirez.github.io/seguridad-informatica/temario.html" target="_blank" rel="noopener">Seguridad informática</a>, y las obligaciones legales sobre datos personales (salarios, correos, teléfonos), de <a href="https://aaramirez.github.io/proteccion-de-datos/temario.html" target="_blank" rel="noopener">Protección de datos</a>. La regla práctica: <b>da permisos a roles, no a personas; empieza sin ninguno y agrega los necesarios; revisa quién tiene qué.</b></p></div></section>
+<section><h2>Procedimientos almacenados y disparadores: cuándo ayudan y cuándo esconden lógica</h2><div class="prose"><p>Un <b>procedimiento almacenado</b> (<i>stored procedure</i>) es un programa guardado dentro de la base, con nombre, que se invoca con <code>CALL</code>. Un <b>disparador</b> (<i>trigger</i>) es un programa que el motor ejecuta <b>solo</b>, cuando ocurre un evento en una tabla (<code>INSERT</code>, <code>UPDATE</code> o <code>DELETE</code>). Ambos viven con los datos, y se escriben en el lenguaje procedural del motor (PL/pgSQL, <i>Procedural Language/PostgreSQL</i>, en PostgreSQL; SQLite no tiene procedimientos, y sus disparadores usan SQL simple).</p></div><div class="analogia"><b>Imagínalo así</b><p>Un procedimiento es una receta de la casa con nombre («anular pedido»): el cocinero no la reinventa, la invoca. Un disparador es un sensor en la puerta: suena el timbre cada vez que alguien la abre, sin que nadie lo pulse. Es útil si siempre debe sonar; es peligroso si, tres años después, nadie recuerda por qué suena.</p></div><div class="prose"><p>Un procedimiento que anula un pedido pagado, en PostgreSQL:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE PROCEDURE anular_pedido(p_pedido integer)</span>
+<span class="ln">LANGUAGE plpgsql AS $$</span>
+<span class="ln">BEGIN</span>
+<span class="ln">  UPDATE pedidos SET estado = 'anulado' WHERE id = p_pedido AND estado = 'pagado';</span>
+<span class="ln">  IF NOT FOUND THEN</span>
+<span class="ln">    RAISE EXCEPTION 'El pedido % no existe o ya está anulado', p_pedido;</span>
+<span class="ln">  END IF;</span>
+<span class="ln">END;</span>
+<span class="ln">$$;</span>
+<span class="ln"></span>
+<span class="ln">CALL anular_pedido(1001);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El primer <code>CALL</code> deja el pedido 1001 en <code>anulado</code>; el segundo falla con <code>El pedido 1001 no existe o ya está anulado</code>. La regla vive en un solo lugar, sea cual sea la aplicación que llame.</p><h3>El disparador de auditoría</h3><p>El caso en que los disparadores brillan es la <b>auditoría</b> (<i>audit trail</i>): dejar rastro de quién cambió qué. Queremos que cada cambio de precio quede registrado. La tabla de historial y, en SQLite, el disparador:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE historial_precios (</span>
+<span class="ln">  producto_id      INTEGER NOT NULL REFERENCES productos (id),</span>
+<span class="ln">  precio_anterior  NUMERIC(8,2) NOT NULL,</span>
+<span class="ln">  precio_nuevo     NUMERIC(8,2) NOT NULL,</span>
+<span class="ln">  cambiado_en      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);</span>
+<span class="ln"></span>
+<span class="ln">CREATE TRIGGER trg_historial_precios</span>
+<span class="ln">AFTER UPDATE OF precio ON productos</span>
+<span class="ln">FOR EACH ROW WHEN OLD.precio &lt;&gt; NEW.precio</span>
+<span class="ln">BEGIN</span>
+<span class="ln">  INSERT INTO historial_precios (producto_id, precio_anterior, precio_nuevo)</span>
+<span class="ln">  VALUES (OLD.id, OLD.precio, NEW.precio);</span>
+<span class="ln">END;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>OLD</code> es la fila antes del cambio y <code>NEW</code>, la fila después. <code>AFTER UPDATE OF precio</code> dice «después de que cambie la columna precio»; <code>FOR EACH ROW</code>, que se dispara una vez por cada fila tocada; y <code>WHEN</code>, que no se dispara si el precio quedó igual. En PostgreSQL el disparador necesita una función aparte:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE FUNCTION registrar_cambio_precio() RETURNS trigger AS $$</span>
+<span class="ln">BEGIN</span>
+<span class="ln">  INSERT INTO historial_precios (producto_id, precio_anterior, precio_nuevo)</span>
+<span class="ln">  VALUES (OLD.id, OLD.precio, NEW.precio);</span>
+<span class="ln">  RETURN NEW;</span>
+<span class="ln">END;</span>
+<span class="ln">$$ LANGUAGE plpgsql;</span>
+<span class="ln"></span>
+<span class="ln">CREATE TRIGGER trg_historial_precios</span>
+<span class="ln">AFTER UPDATE OF precio ON productos</span>
+<span class="ln">FOR EACH ROW WHEN (OLD.precio IS DISTINCT FROM NEW.precio)</span>
+<span class="ln">EXECUTE FUNCTION registrar_cambio_precio();</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con <code>UPDATE productos SET precio = 3.00 WHERE id = 3;</code>, el historial recibe la fila <code>(3, 2.75, 3.00)</code> sin que nadie lo pida. Repetir el mismo <code>UPDATE</code> (precio igual) no agrega nada, por el <code>WHEN</code>.</p></div><figure class="fig fig-flujo" id="06-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:720px" role="img" aria-label="Diagrama de secuencia de un disparador de auditoría. Participantes: la gerente, la tabla productos, el disparador y la tabla historial_precios. 1, la gerente ejecuta UPDATE productos SET precio = 3.00 WHERE id = 3. 2, la tabla cambia el precio del Capuchino de 2,75 a 3,00. 3, el motor activa el disparador, que recibe la fila vieja y la nueva, y comprueba que el precio cambió. 4, el disparador inserta en historial_precios la fila con producto 3, precio anterior 2,75, precio nuevo 3,00 y la hora. 5, el motor confirma las dos escrituras juntas, en la misma transacción. La gerente nunca escribió en el historial." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s065-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s065-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s065-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s065-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s065-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s065-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">UN DISPARADOR ESCRIBE LA AUDITORÍA SIN QUE NADIE SE LO PIDA</text>
+<rect x="10" y="40" width="180" height="44" rx="6" class="c-red"/>
+<text x="100" y="59" class="t t-s t-b" text-anchor="middle">Gerente</text>
+<text x="100" y="75" class="t t-xs t-m" text-anchor="middle">ejecuta el UPDATE</text>
+<line x1="100" y1="84" x2="100" y2="440" class="vida"/>
+<rect x="225" y="40" width="180" height="44" rx="6" class="c-fis"/>
+<text x="315" y="59" class="t t-s t-b" text-anchor="middle">productos</text>
+<text x="315" y="75" class="t t-xs t-m" text-anchor="middle">tabla</text>
+<line x1="315" y1="84" x2="315" y2="440" class="vida"/>
+<rect x="440" y="40" width="180" height="44" rx="6" class="c-tra"/>
+<text x="530" y="59" class="t t-s t-b" text-anchor="middle">Disparador</text>
+<text x="530" y="75" class="t t-xs t-m" text-anchor="middle">trg_historial_precios</text>
+<line x1="530" y1="84" x2="530" y2="440" class="vida"/>
+<rect x="655" y="40" width="180" height="44" rx="6" class="c-enl"/>
+<text x="745" y="59" class="t t-s t-b" text-anchor="middle">historial_precios</text>
+<text x="745" y="75" class="t t-xs t-m" text-anchor="middle">tabla de auditoría</text>
+<line x1="745" y1="84" x2="745" y2="440" class="vida"/>
+<line x1="106" y1="124" x2="309" y2="124" class="ln s-red" marker-end="url(#s065-red)" style="stroke-width:1.8"/>
+<text x="207.5" y="116" class="t t-s t-b k-red" text-anchor="middle">① UPDATE productos</text>
+<text x="207.5" y="140" class="t t-xs t-mono" text-anchor="middle">SET precio = 3.00 WHERE id = 3</text>
+<path d="M315 160 h40 v22 h-36" class="ln s-fis" marker-end="url(#s065-fis)" style="fill:none"/>
+<text x="365" y="168" class="t t-s t-b k-fis" text-anchor="start">② cambia la fila: Capuchino 2.75 → 3.00</text>
+<line x1="321" y1="230" x2="524" y2="230" class="ln s-tra" marker-end="url(#s065-tra)" style="stroke-width:1.8"/>
+<text x="422.5" y="222" class="t t-s t-b k-tra" text-anchor="middle">③ activa el disparador</text>
+<text x="422.5" y="246" class="t t-xs t-mono" text-anchor="middle">OLD.precio = 2.75, NEW.precio = 3.00</text>
+<path d="M530 258 h40 v22 h-36" class="ln s-tra" marker-end="url(#s065-tra)" style="fill:none"/>
+<text x="580" y="266" class="t t-s t-b k-tra" text-anchor="start">WHEN OLD.precio &lt;&gt; NEW.precio: sí</text>
+<line x1="536" y1="332" x2="739" y2="332" class="ln s-enl" marker-end="url(#s065-enl)" style="stroke-width:1.8"/>
+<text x="637.5" y="324" class="t t-s t-b k-enl" text-anchor="middle">④ INSERT INTO historial_precios</text>
+<text x="637.5" y="348" class="t t-xs t-mono" text-anchor="middle">(3, 2.75, 3.00, ahora)</text>
+<line x1="315" y1="396" x2="745" y2="396" class="ln ln-d"/>
+<text x="530" y="388" class="t t-s t-b" text-anchor="middle">⑤ COMMIT: el cambio y su auditoría, juntos</text>
+<rect x="20" y="410" width="820" height="44" rx="6" class="caja"/>
+<text x="34" y="430" class="t t-s" text-anchor="start">Si el UPDATE se deshace con ROLLBACK, la fila del historial también desaparece: el disparador</text>
+<text x="34" y="446" class="t t-s t-b" text-anchor="start">forma parte de la misma transacción. Quien edita productos no puede olvidarse de auditar.</text>
+</svg></div><figcaption><b>Un disparador escribe la auditoría sin que nadie se lo pida.</b> ① La gerente ejecuta el <code>UPDATE</code>. ② La tabla cambia el Capuchino de 2,75 a 3,00. ③ El motor activa el disparador con la fila vieja y la nueva. ④ El disparador inserta <code>(3, 2.75, 3.00, ahora)</code> en el historial. ⑤ Los dos cambios se confirman juntos.</figcaption></figure><div class="lab" id="06-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Disparador de auditoría: cambia un precio y mira la fila que se escribe sola en la tabla de historial</h3></div><p class="hint">Prepara la base, elige un producto y cambia su precio: aparece una fila en el historial. Prueba el mismo precio, uno negativo, el <code>UPDATE</code> sin <code>WHERE</code> (21 filas) y el mismo cambio dentro de <code>BEGIN … ROLLBACK</code>. Por último, apaga el disparador: el cambio queda sin auditar.</p><style>
+[id="06-lab-2"] .c6l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:6px 0 4px}
+[id="06-lab-2"] .c6l2-sql{margin:0;padding:.6rem .75rem;border:1px solid var(--line);border-radius:6px;background:var(--paper);font:500 .8rem/1.55 var(--f-mono);white-space:pre;overflow-x:auto}
+[id="06-lab-2"] .c6l2-sql.apagado{opacity:.45;text-decoration:line-through}
+[id="06-lab-2"] .c6l2-dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}
+[id="06-lab-2"] .c6l2-chk{display:flex;align-items:center;gap:8px;font:600 .86rem var(--f-display)}
+[id="06-lab-2"] .c6l2-chk input{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
+[id="06-lab-2"] .c6l2-ult{font:500 .78rem var(--f-mono);color:var(--muted);margin:2px 0 0}
+[id="06-lab-2"] .opciones input[type=number]{font:600 .9rem var(--f-mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:100%;box-sizing:border-box}
+</style>
+<label class="c6l2-chk"><input type="checkbox" id="c6l2-activo" checked disabled> Disparador activo</label>
+<span class="c6l2-rot">La tabla de auditoría y el disparador (se crean en SQLite al preparar la base)</span>
+<pre class="c6l2-sql" id="c6l2-trg" aria-label="Disparador de auditoría"></pre>
+<div class="btns"><button type="button" class="primary" id="c6l2-prep">Preparar la base y el disparador</button></div>
+<div class="opciones">
+  <label>Producto
+    <select id="c6l2-prod" disabled><option>Prepara la base primero</option></select>
+  </label>
+  <label>Precio nuevo (USD)
+    <input type="number" id="c6l2-precio" min="0" step="0.25" value="3" disabled aria-label="Precio nuevo en USD">
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Cambios de precio">
+  <button type="button" id="c6l2-uno" disabled>Cambiar el precio de ese producto</button>
+  <button type="button" id="c6l2-todos" disabled>UPDATE sin WHERE: subir 10 % a todos</button>
+  <button type="button" id="c6l2-rb" disabled>Lo mismo, pero dentro de BEGIN … ROLLBACK</button>
+  <button type="button" id="c6l2-reset">Volver a empezar</button>
+</div>
+<p class="c6l2-ult" id="c6l2-ult"></p>
+<div class="readout" id="c6l2-out" aria-live="polite"><span>Pulsa «Preparar la base y el disparador»: la primera vez se descarga SQLite (unos 700 KB).</span></div>
+<div class="c6l2-dos">
+  <div><span class="c6l2-rot">historial_precios (la escribe el disparador)</span><div id="c6l2-hist"></div></div>
+  <div><span class="c6l2-rot">productos</span><div id="c6l2-prods"></div></div>
+</div>
+<p class="hint">Cambia el precio de un producto y mira la fila que aparece sola en el historial. Prueba el mismo precio (el disparador se calla), un precio negativo (lo detiene el CHECK de la tabla), el UPDATE sin WHERE (una fila de historial por cada producto) y el ROLLBACK (el historial también se deshace). Si apagas el disparador, los cambios dejan de auditarse sin ningún aviso.</p></div><div class="prose"><h3>Cuándo ayudan y cuándo esconden lógica</h3><p>El disparador de auditoría tiene tres virtudes: <b>no se puede olvidar</b> (ninguna aplicación, script ni persona puede cambiar un precio sin dejar rastro), <b>vive junto a los datos</b> y <b>es atómico</b>: forma parte de la transacción del cambio. Es la regla del capítulo aplicada. Los procedimientos aportan lo mismo para las operaciones delicadas: una sola implementación, con sus validaciones.</p><p>Pero la misma capacidad de actuar sin que nadie lo vea es su riesgo:</p><ul><li><b>Lógica invisible.</b> Quien lee <code>UPDATE productos SET precio = 3.00</code> no sabe que también se escribe un historial. Con varios disparadores encadenados, nadie puede razonar sobre lo que pasa y depurar se vuelve arqueología.</li><li><b>Costo escondido.</b> El <code>UPDATE</code> sin <code>WHERE</code> de arriba escribió 21 filas en el historial; una carga masiva de un millón de filas dispara un millón de veces el disparador.</li><li><b>Portabilidad y pruebas.</b> Cada motor tiene su sintaxis, el código vive en la base y no en el repositorio de la aplicación, y las revisiones suelen olvidarlo. Quien «restaura solo las tablas» pierde la lógica.</li><li><b>Se pueden apagar sin avisar</b>, como muestra el laboratorio: quien cargue datos con los disparadores deshabilitados deja un hueco que nada señala.</li></ul><p>La regla práctica: <b>usa disparadores y procedimientos para lo que debe cumplirse siempre y es pequeño y sin sorpresas (auditoría, marcas de «modificado el», invariantes entre tablas); deja en la aplicación los flujos del negocio</b> (enviar un correo, cobrar, decidir un descuento), que cambian a menudo, se prueban en el código y no deben depender de que un evento de la base ocurra. Y documenta los que dejes.</p></div></section>
+<section><h2>Consultas con parámetros frente a texto concatenado (la inyección SQL como ataque está en Seguridad informática)</h2><div class="prose"><p>Hay una forma de construir una consulta que parece natural y es peligrosísima: <b>pegar el texto que escribió el usuario dentro de la sentencia</b>.</p></div><div class="analogia"><b>Imagínalo así</b><p>En un restaurante, el mesero lleva una comanda con espacios en blanco: «plato: ____, sin: ____». Lo que el cliente dicta se escribe en los espacios y nada más: si dice «sin cebolla y regala la caja registradora», se lee como una extraña petición de plato, no como una orden al cajero. Una consulta con parámetros es esa comanda; el texto concatenado equivale a copiar lo que dicta el cliente directo al sistema de la cocina, y que se ejecute lo que diga.</p></div><div class="prose"><p>Una aplicación pide el nombre de un cliente y busca. La versión ingenua arma el texto:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">sql = f"SELECT id, nombre FROM clientes WHERE nombre = '{nombre}'"</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con <code>nombre = "Simón Ríos"</code> todo bien. Pero si alguien escribe <code>x' OR '1'='1</code>, la sentencia queda <code>... WHERE nombre = 'x' OR '1'='1'</code>, y como <code>'1'='1'</code> es siempre verdadero, devuelve a <b>los 60 clientes</b>. Con <code>x' UNION SELECT id, nombre FROM empleados WHERE '1'='1</code>, devolvería, mezclados, los 21 empleados. El texto que debía ser un dato cambió la estructura de la consulta: eso es una <b>inyección SQL</b> (<i>SQL injection</i>), de las vulnerabilidades más viejas y más explotadas. Y aun sin mala intención, un nombre como <code>O'Brien</code> rompe la consulta con <code>syntax error</code>, porque el apóstrofo cierra el texto antes de tiempo.</p><p>La solución es separar la sentencia de los datos. Una <b>consulta con parámetros</b> (<i>parameterized query</i>, o <i>prepared statement</i>, sentencia preparada) lleva un marcador donde va cada valor, y los valores viajan por otro canal:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">db.execute("SELECT id, nombre FROM clientes WHERE nombre = ?", (nombre,))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El motor analiza la sentencia <b>antes</b> de ver los datos y después compara la columna con el valor tal cual, apóstrofos incluidos. Con <code>x' OR '1'='1</code> devuelve 0 filas (nadie se llama así) y con <code>O'Brien</code>, 0 filas sin error: no hay que «escapar» comillas a mano.</p></div><figure class="fig fig-comparacion" id="06-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:720px" role="img" aria-label="Texto concatenado frente a consulta con parámetros. Arriba, con texto concatenado: la aplicación pega el texto que escribe el usuario dentro de la sentencia, así que el motor recibe un solo texto y lo lee entero como instrucción. Si el usuario escribe x apóstrofo OR apóstrofo 1 apóstrofo igual apóstrofo 1, el WHERE se vuelve siempre verdadero y la consulta devuelve los 60 clientes. Abajo, con parámetros: la sentencia viaja con un marcador, el signo de interrogación, y el valor viaja por separado. El motor analiza la sentencia primero y después compara la columna con el valor tal cual, como un dato: devuelve 0 filas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s066-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s066-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s066-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s066-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s066-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s066-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CON PARÁMETROS, LO QUE ESCRIBE EL USUARIO ES UN DATO, NUNCA UNA INSTRUCCIÓN</text>
+<rect x="20" y="40" width="820" height="168" rx="6" class="c-apl"/>
+<text x="34" y="62" class="t t-b k-apl" text-anchor="start">Texto concatenado</text>
+<rect x="34" y="76" width="380" height="36" rx="6" class="caja"/>
+<text x="46" y="98" class="t t-s t-mono" text-anchor="start">"SELECT * FROM clientes WHERE nombre = '" + entrada + "'"</text>
+<rect x="34" y="126" width="380" height="36" rx="6" class="caja"/>
+<text x="46" y="148" class="t t-s t-mono t-b" text-anchor="start">entrada = x' OR '1'='1</text>
+<line x1="416" y1="112" x2="470" y2="112" class="ln" marker-end="url(#s066-m)"/>
+<line x1="416" y1="144" x2="470" y2="126" class="ln" marker-end="url(#s066-m)"/>
+<rect x="474" y="82" width="350" height="80" rx="6" class="caja"/>
+<text x="486" y="102" class="t t-s" text-anchor="start">El motor recibe UN solo texto:</text>
+<text x="486" y="120" class="t t-s t-mono t-b" text-anchor="start">... WHERE nombre = 'x' OR '1'='1'</text>
+<text x="486" y="140" class="t t-s" text-anchor="start">y lo lee todo como instrucción.</text>
+<text x="34" y="188" class="t t-s t-b k-apl" text-anchor="start">Resultado: la condición siempre es verdadera, 60 filas. El dato cambió la estructura.</text>
+<rect x="20" y="224" width="820" height="176" rx="6" class="c-enl"/>
+<text x="34" y="246" class="t t-b k-enl" text-anchor="start">Consulta con parámetros</text>
+<rect x="34" y="260" width="330" height="36" rx="6" class="caja"/>
+<text x="46" y="282" class="t t-s t-mono" text-anchor="start">"SELECT * FROM clientes WHERE nombre = ?"</text>
+<text x="374" y="282" class="t t-xs t-b t-m" text-anchor="start">canal 1: la sentencia</text>
+<rect x="34" y="310" width="330" height="36" rx="6" class="caja"/>
+<text x="46" y="332" class="t t-s t-mono t-b" text-anchor="start">valor = x' OR '1'='1</text>
+<text x="374" y="332" class="t t-xs t-b t-m" text-anchor="start">canal 2: el dato</text>
+<rect x="560" y="262" width="264" height="84" rx="6" class="caja"/>
+<text x="572" y="282" class="t t-s" text-anchor="start">El motor analiza la sentencia,</text>
+<text x="572" y="298" class="t t-s" text-anchor="start">y luego compara nombre con ese</text>
+<text x="572" y="314" class="t t-s" text-anchor="start">texto literal, apóstrofos y todo.</text>
+<text x="572" y="334" class="t t-s t-m" text-anchor="start">Ningún cliente se llama así.</text>
+<line x1="482" y1="276" x2="556" y2="292" class="ln" marker-end="url(#s066-m)"/>
+<line x1="482" y1="326" x2="556" y2="320" class="ln" marker-end="url(#s066-m)"/>
+<text x="34" y="376" class="t t-s t-b k-enl" text-anchor="start">Resultado: 0 filas. El dato sigue siendo un dato; además no hay que escapar apóstrofos (O'Brien).</text>
+</svg></div><figcaption><b>Con parámetros, lo que escribe el usuario es un dato, nunca una instrucción.</b> Arriba, con texto concatenado, el motor recibe un solo texto y con <code>x' OR '1'='1</code> devuelve los 60 clientes. Abajo, la sentencia viaja con un marcador <code>?</code> por un canal y el valor por otro: 0 filas.</figcaption></figure><div class="prose"><p>PostgreSQL ofrece lo mismo en SQL con <code>PREPARE</code> y <code>EXECUTE</code>: tras <code>PREPARE cliente_por_nombre (text) AS SELECT id, nombre, barrio FROM clientes WHERE nombre = $1;</code>, <code>EXECUTE cliente_por_nombre('Simón Ríos');</code> devuelve el cliente 2, y con <code>x' OR '1'='1</code> no devuelve nada. En las bibliotecas el marcador cambia (<code>?</code>, <code>%s</code>, <code>$1</code>, <code>:nombre</code>) pero la idea es la misma, y todo ORM (<i>Object-Relational Mapping</i>, mapeo objeto-relacional) serio la usa por debajo (<a href="https://aaramirez.github.io/backend/09-persistencia.html" target="_blank" rel="noopener">Backend y APIs</a>). Dos límites: los parámetros reemplazan <b>valores</b>, no nombres de tablas ni de columnas (esos se validan contra una lista fija), y no sustituyen a los permisos: una cuenta que solo puede leer limita el daño aunque algo se escape. Cómo se explota y se detecta la inyección es tema de Seguridad informática.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Inyecta texto en una consulta de tu base, y deténlo con un parámetro</h3></div><p>Vas a correr, sobre tu <code>cafeteria.db</code>, la misma búsqueda armada con texto y con parámetro, con cuatro entradas. Solo hace <code>SELECT</code> sobre tu copia local. Guarda este programa como <code>parametros.py</code> dentro de <code>bd</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect("cafeteria.db")</span>
+<span class="ln"></span>
+<span class="ln">def buscar_mal(nombre):</span>
+<span class="ln">    sql = f"SELECT id, nombre FROM clientes WHERE nombre = '{nombre}'"</span>
+<span class="ln">    return db.execute(sql).fetchall()</span>
+<span class="ln"></span>
+<span class="ln">def buscar_bien(nombre):</span>
+<span class="ln">    return db.execute("SELECT id, nombre FROM clientes WHERE nombre = ?", (nombre,)).fetchall()</span>
+<span class="ln"></span>
+<span class="ln">entradas = ["Simón Ríos", "x' OR '1'='1", "O'Brien",</span>
+<span class="ln">            "x' UNION SELECT id, nombre FROM empleados WHERE '1'='1"]</span>
+<span class="ln">for entrada in entradas:</span>
+<span class="ln">    print("Entrada:", entrada)</span>
+<span class="ln">    try:</span>
+<span class="ln">        print("  concatenado:", len(buscar_mal(entrada)), "filas")</span>
+<span class="ln">    except sqlite3.Error as e:</span>
+<span class="ln">        print("  concatenado: ERROR,", e)</span>
+<span class="ln">    print("  con parámetro:", len(buscar_bien(entrada)), "filas")</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python parametros.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 parametros.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> con «Simón Ríos», las dos versiones devuelven 1 fila. Con <code>x' OR '1'='1</code>, la concatenada devuelve 60 filas (toda la tabla de clientes) y la de parámetro 0. Con <code>O'Brien</code>, la concatenada falla con <code>near "Brien": syntax error</code> y la de parámetro devuelve 0 filas sin queja. Con el <code>UNION</code>, la concatenada devuelve 21 filas, que son los empleados, de una tabla que la búsqueda ni siquiera debía tocar; con parámetro, 0. Cambia la entrada por otras (un nombre real, uno con comillas dobles) y compara.</p></div><div class="caso"><b>Un caso real</b><p>En una cadena de cafeterías de la región, la aplicación del gerente tenía un cuadro de búsqueda de clientes. Un día, un cliente con un apóstrofo en el apellido no apareció en los reportes: la consulta, armada con texto, fallaba en silencio. Al corregirlo, el equipo encontró otras búsquedas armadas igual y las pasó a parámetros; además movió el cambio de precios a un único procedimiento y agregó un disparador de auditoría. Meses después, una discrepancia en el costo de un producto se resolvió en minutos: el historial mostraba quién lo cambió, cuándo y de cuánto a cuánto.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><code>CREATE TABLE</code> define la estructura con <b>tipos</b> a propósito: dinero en decimal exacto (<code>NUMERIC</code>) o en centavos enteros, nunca en coma flotante (0,1 + 0,2 no es 0,3), y fechas como fechas. Las <b>restricciones</b> (<code>NOT NULL</code>, <code>PRIMARY KEY</code>, <code>UNIQUE</code>, <code>CHECK</code> y claves foráneas con <code>ON DELETE</code>) hacen cumplir las reglas del negocio en toda puerta de entrada, y rechazan la sentencia entera si una fila las viola. <code>INSERT</code>, <code>UPDATE</code> y <code>DELETE</code> cambian los datos, y sin <code>WHERE</code> actúan sobre todas las filas: escribe primero el <code>WHERE</code>, mira cuántas filas dice el motor y usa una transacción. <code>INSERT ... ON CONFLICT</code> (y <code>MERGE</code>) deciden entre insertar y actualizar en una sola sentencia. Los <b>roles</b> reparten permisos con <code>GRANT</code> y <code>REVOKE</code> bajo el principio del mínimo privilegio. Los <b>disparadores</b> y <b>procedimientos</b> valen para lo pequeño y obligatorio, como la auditoría, y esconden lógica cuando se les carga el negocio. Y las <b>consultas con parámetros</b> separan los datos de la instrucción, la única defensa sólida contra la inyección SQL. Las reglas del negocio que viven en el esquema se cumplen siempre; las que viven solo en la aplicación, a veces.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué no se guarda el dinero en una columna <code>FLOAT</code> o <code>REAL</code>?</summary><p>Porque esos tipos son binarios y muchos decimales sencillos no existen en binario: <code>0.1 + 0.2</code> da <code>0.30000000000000004</code> y no es igual a <code>0.3</code>. Los errores se acumulan y los totales no cuadran. Se usa <code>NUMERIC(8,2)</code> (decimal exacto) o enteros en centavos.</p></details><details><summary>¿Qué hace el motor si una sola fila de un <code>INSERT</code> de mil filas viola un <code>CHECK</code>?</summary><p>Rechaza toda la sentencia: no se inserta ninguna de las mil.</p></details><details><summary>En la base de Café Ejemplo, ¿por qué falla <code>DELETE FROM clientes WHERE id = 15</code> y no <code>DELETE FROM clientes WHERE id = 51</code>?</summary><p>Porque el cliente 15 tiene pedidos que lo referencian y la clave foránea usa la acción por omisión, <code>NO ACTION</code>/<code>RESTRICT</code>, que rechaza el borrado. El cliente 51 nunca compró, así que ninguna fila depende de él.</p></details><details><summary>Alguien ejecuta <code>UPDATE productos SET precio = precio * 1.10;</code> queriendo subir solo el Capuchino. ¿Qué pasó y cómo se evita?</summary><p>Sin <code>WHERE</code>, la sentencia cambió las 21 filas. Se evita escribiendo primero el <code>WHERE</code> (empezando con un <code>SELECT</code>), mirando cuántas filas dice el motor, y haciendo el cambio dentro de una transacción para poder usar <code>ROLLBACK</code>.</p></details><details><summary>¿Por qué una consulta con parámetros detiene la inyección SQL, y qué no puede parametrizar?</summary><p>Porque la sentencia se analiza antes de ver los datos y el valor se trata siempre como un dato, aunque contenga comillas o palabras como <code>OR</code>. Los parámetros solo reemplazan valores, no nombres de tablas o columnas; esos se validan contra una lista fija.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué son <code>GENERATED ALWAYS AS IDENTITY</code>, <code>SERIAL</code> y <code>AUTOINCREMENT</code>, y en qué se diferencian al generar claves automáticas?<small>Pista: busca «PostgreSQL identity column vs serial» y «SQLite AUTOINCREMENT».</small></li><li>¿Qué es la afinidad de tipos (<i>type affinity</i>) de SQLite y por qué permite guardar texto en una columna <code>INTEGER</code>?<small>Pista: busca «SQLite datatypes type affinity STRICT tables».</small></li><li>¿Qué son las restricciones <code>DEFERRABLE</code> y para qué sirve posponer una clave foránea hasta el <code>COMMIT</code>?<small>Pista: busca «PostgreSQL DEFERRABLE INITIALLY DEFERRED foreign key».</small></li><li>En una política de seguridad por fila, ¿qué diferencia hay entre <code>USING</code> y <code>WITH CHECK</code>, y cómo se define una política distinta para cada rol?<small>Pista: busca «PostgreSQL row level security USING WITH CHECK policy TO role».</small></li><li>¿Qué es una restricción de exclusión (<code>EXCLUDE</code>) y qué problema resuelve que <code>UNIQUE</code> no resuelve, como dos reservas de la misma mesa que se traslapan?<small>Pista: busca «PostgreSQL exclusion constraint tsrange».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.postgresql.org/docs/current/ddl-constraints.html" target="_blank" rel="noopener">PostgreSQL: restricciones <small><code>CHECK</code>, <code>UNIQUE</code>, claves foráneas y <code>ON DELETE</code> con ejemplos, en inglés</small></a><a class="vid" href="https://www.sqlite.org/datatype3.html" target="_blank" rel="noopener">SQLite: tipos de datos <small>por qué SQLite es flexible con los tipos y cómo funciona la afinidad, en inglés</small></a><a class="vid" href="https://www.sqlite.org/foreignkeys.html" target="_blank" rel="noopener">SQLite: claves foráneas <small>incluye el <code>PRAGMA foreign_keys</code> y las acciones <code>ON DELETE</code>, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/sql-grant.html" target="_blank" rel="noopener">PostgreSQL: GRANT <small>todos los privilegios y cómo se dan a roles, en inglés</small></a><a class="vid" href="https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html" target="_blank" rel="noopener">OWASP: guía de consultas con parámetros <small>la defensa contra la inyección SQL en varios lenguajes, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="06-lab-1"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const $=s=>raiz.querySelector(s);
+  const sql=$('#c6l1-sql'),res=$('#c6l1-res'),out=$('#c6l1-out'),def=$('#c6l1-def'),tit=$('#c6l1-tit');
+  let db=null,intentos=0,ok=0,no=0;
+  function decir(t,clase){out.innerHTML='';const s=document.createElement('span');if(clase)s.className=clase;s.textContent=t;out.appendChild(s);}
+  function limpia(s){return s.replace(/\s+/g,' ').trim().toLowerCase();}
+  function tablaDe(t){
+    const m=/^\s*(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM)\s+["`]?(\w+)/i.exec(t);
+    return m?m[1].toLowerCase():null;
+  }
+  function esquemas(bd){
+    const r=bd.correr(db,"SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name");
+    const o={};(r.resultados[0]?r.resultados[0].filas:[]).forEach(f=>{o[f[0]]=f[1];});
+    return o;
+  }
+  function muestra(titulo,bloques){
+    tit.textContent=titulo;def.textContent='';
+    bloques.forEach((b,i)=>{
+      if(i)def.appendChild(document.createTextNode('\n\n'));
+      b.lineas.forEach((l,k)=>{
+        const s=document.createElement('span');s.textContent=l.t;if(l.on)s.className='on';else if(b.atenuar)s.className='dim';
+        def.appendChild(s);if(k<b.lineas.length-1)def.appendChild(document.createTextNode('\n'));
+      });
+    });
+  }
+  function bloque(sqlTabla,pred,atenuar){
+    return {atenuar:atenuar,lineas:sqlTabla.split('\n').map(t=>({t:t,on:pred(t)}))};
+  }
+  function explica(msg,sentencia,bd){
+    const tabla=tablaDe(sentencia),es=esquemas(bd);
+    let m;
+    if((m=/NOT NULL constraint failed: (\w+)\.(\w+)/.exec(msg))){
+      const t=m[1],c=m[2];
+      muestra('La definición de '+t+', con la restricción NOT NULL que falló',[bloque(es[t]||'',l=>new RegExp('^\\s*'+c+'\\b').test(l)&&/NOT NULL/i.test(l))]);
+      return ['NOT NULL','La columna '+t+'.'+c+' no admite valores vacíos y la sentencia intentó dejarla en NULL.'];
+    }
+    if((m=/UNIQUE constraint failed: ([\w., ]+)/.exec(msg))){
+      const cols=m[1].split(',').map(x=>x.trim().split('.')[1]),t=m[1].split(',')[0].trim().split('.')[0];
+      const clave=cols.length>1||/PRIMARY KEY/i.test((es[t]||'').split('\n').filter(l=>new RegExp('^\\s*'+cols[0]+'\\b').test(l)).join(' '));
+      muestra('La definición de '+t+', con la restricción de unicidad que falló',[bloque(es[t]||'',l=>/UNIQUE|PRIMARY KEY/i.test(l)&&cols.some(c=>new RegExp('\\b'+c+'\\b').test(l)))]);
+      return [clave?'PRIMARY KEY':'UNIQUE','El valor de '+m[1]+' ya existe en la tabla y esa columna no admite repetidos.'];
+    }
+    if((m=/CHECK constraint failed: (.*)$/.exec(msg))){
+      const ex=limpia(m[1]),t=tabla||'';
+      muestra('La definición de '+t+', con el CHECK que falló',[bloque(es[t]||'',l=>/CHECK/i.test(l)&&limpia(l).indexOf(ex)>=0)]);
+      return ['CHECK','La condición «'+m[1]+'» dio falso para la fila nueva.'];
+    }
+    if(/FOREIGN KEY constraint failed/.test(msg)){
+      if(/^\s*DELETE/i.test(sentencia)||(/^\s*UPDATE/i.test(sentencia)&&false)){
+        const bs=[];
+        Object.keys(es).forEach(n=>{if(new RegExp('REFERENCES\\s+'+tabla+'\\s*\\(','i').test(es[n]))bs.push(bloque(es[n],l=>new RegExp('REFERENCES\\s+'+tabla+'\\s*\\(','i').test(l),true));});
+        muestra('Las tablas que apuntan a '+tabla+' con una clave foránea',bs);
+        return ['FOREIGN KEY','Todavía hay filas en otras tablas que apuntan a la fila que querías borrar, y la acción por omisión es rechazar el borrado.'];
+      }
+      muestra('La definición de '+(tabla||'')+', con sus claves foráneas',[bloque(es[tabla]||'',l=>/REFERENCES/i.test(l))]);
+      return ['FOREIGN KEY','La sentencia apunta a una fila que no existe en la tabla de referencia.'];
+    }
+    def.textContent='';tit.textContent='La definición de la tabla afectada';
+    return [null,msg];
+  }
+  async function base(){
+    if(db)return db;
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    db=await bd.sqlite();
+    return db;
+  }
+  async function correr(){
+    try{
+      await base();
+      const bd=window.bdSQL;
+      const t=sql.value;
+      const r=bd.correr(db,t);
+      intentos++;
+      if(r.error){
+        no++;
+        const e=explica(r.error,t,bd);
+        res.textContent='';
+        const marca=e[0]?e[0]+': ':'';
+        decir('Rechazada. '+(e[0]?marca:'El motor dice: ')+e[1]+' Mensaje del motor: «'+r.error+'». No cambió nada. Intentos: '+intentos+' (aceptados '+ok+', rechazados '+no+').');
+      }else{
+        ok++;
+        bd.tabla(res,r);
+        def.textContent='';tit.textContent='La definición de la tabla afectada';
+        decir('Aceptada: ninguna restricción se vulneró y la sentencia cambió '+r.cambios+' fila(s). Intentos: '+intentos+' (aceptados '+ok+', rechazados '+no+').');
+      }
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  $('#c6l1-correr').addEventListener('click',correr);
+  $('#c6l1-limpiar').addEventListener('click',()=>{if(db){db.close();db=null;}intentos=ok=no=0;res.textContent='';def.textContent='';tit.textContent='La definición de la tabla afectada';decir('Base reiniciada: pulsa «Ejecutar».');});
+  raiz.querySelectorAll('.c6l1-ej button').forEach(b=>b.addEventListener('click',()=>{sql.value=b.dataset.sql;correr();}));
+  sql.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();correr();}});
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="06-lab-2"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const $=s=>raiz.querySelector(s);
+  const pre=$('#c6l2-trg'),act=$('#c6l2-activo'),prod=$('#c6l2-prod'),precio=$('#c6l2-precio'),out=$('#c6l2-out'),hist=$('#c6l2-hist'),prods=$('#c6l2-prods'),ult=$('#c6l2-ult');
+  const bPrep=$('#c6l2-prep'),bUno=$('#c6l2-uno'),bTodos=$('#c6l2-todos'),bRb=$('#c6l2-rb');
+  const TABLA='CREATE TABLE historial_precios (\n  producto_id      INTEGER NOT NULL REFERENCES productos (id),\n  precio_anterior  NUMERIC(8,2) NOT NULL,\n  precio_nuevo     NUMERIC(8,2) NOT NULL,\n  cambiado_en      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);';
+  const TRG='CREATE TRIGGER trg_historial_precios\nAFTER UPDATE OF precio ON productos\nFOR EACH ROW WHEN OLD.precio <> NEW.precio\nBEGIN\n  INSERT INTO historial_precios (producto_id, precio_anterior, precio_nuevo)\n  VALUES (OLD.id, OLD.precio, NEW.precio);\nEND;';
+  let db=null,listo=false;
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  function coma(x){return Number(x).toFixed(2).replace('.',',');}
+  function pintaSQL(){pre.textContent=TABLA+'\n\n'+TRG;pre.className='c6l2-sql'+(act.checked?'':' apagado');}
+  function tablas(){
+    const bd=window.bdSQL;
+    bd.tabla(hist,bd.correr(db,'SELECT producto_id, precio_anterior, precio_nuevo, cambiado_en FROM historial_precios ORDER BY rowid DESC'),{max:12});
+    bd.tabla(prods,bd.correr(db,'SELECT id, nombre, precio FROM productos ORDER BY id'),{max:30});
+  }
+  function cuenta(){const r=window.bdSQL.correr(db,'SELECT COUNT(*) FROM historial_precios');return r.resultados[0].filas[0][0];}
+  function habilita(v){[prod,precio,bUno,bTodos,bRb,act].forEach(e=>{e.disabled=!v;});}
+  async function preparar(){
+    try{
+      if(!db){
+        decir('Descargando SQLite…');
+        const bd=await bdListo();
+        db=await bd.sqlite();
+      }
+      const bd=window.bdSQL;
+      const r=bd.correr(db,TABLA+'\n'+TRG);
+      if(r.error){decir('El motor rechazó la definición: '+r.error);return;}
+      const p=bd.correr(db,'SELECT id, nombre, precio FROM productos ORDER BY id').resultados[0].filas;
+      prod.textContent='';
+      p.forEach(f=>{const o=document.createElement('option');o.value=f[0];o.textContent=f[1]+' ('+coma(f[2])+')';prod.appendChild(o);});
+      prod.value='3';
+      listo=true;habilita(true);act.checked=true;pintaSQL();tablas();bPrep.disabled=true;
+      decir('Base lista: 21 productos, historial_precios vacío y un disparador que lo llena cuando cambia productos.precio. Elige un producto y cambia su precio.');
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  function ejecutar(t){
+    const bd=window.bdSQL;ult.textContent=t.replace(/\s+/g,' ');
+    return bd.correr(db,t);
+  }
+  function refresca(){
+    const sel=prod.value;
+    const p=window.bdSQL.correr(db,'SELECT id, nombre, precio FROM productos ORDER BY id').resultados[0].filas;
+    prod.textContent='';
+    p.forEach(f=>{const o=document.createElement('option');o.value=f[0];o.textContent=f[1]+' ('+coma(f[2])+')';prod.appendChild(o);});
+    prod.value=sel;tablas();
+  }
+  function uno(){
+    const antes=cuenta(),id=+prod.value,v=parseFloat(precio.value);
+    if(!isFinite(v)){decir('Escribe un precio numérico.');return;}
+    const r=ejecutar('UPDATE productos SET precio = '+v+' WHERE id = '+id+';');
+    if(r.error){decir('El motor rechazó el UPDATE y no cambió nada: '+r.error+'. Esa es una restricción del esquema, no del disparador.');return;}
+    const d=cuenta()-antes;
+    refresca();
+    const nom=prod.options[prod.selectedIndex].textContent;
+    if(d>0)decir('UPDATE cambió '+r.cambios+' fila de productos y el disparador agregó '+d+' fila al historial. Nadie escribió en el historial: lo hizo el motor.');
+    else if(act.checked)decir('UPDATE cambió '+r.cambios+' fila, pero el precio es el mismo que ya tenía: la condición WHEN OLD.precio <> NEW.precio dio falso y el historial no se movió.');
+    else decir('UPDATE cambió '+r.cambios+' fila y el historial no se movió, porque el disparador está apagado. El cambio quedó sin auditar y nadie recibió un aviso.');
+  }
+  function todos(rollback){
+    const bd=window.bdSQL,antes=cuenta();
+    if(rollback)bd.correr(db,'BEGIN;');
+    const r=ejecutar('UPDATE productos SET precio = ROUND(precio * 1.10, 2);');
+    const d=cuenta()-antes;
+    if(rollback){bd.correr(db,'ROLLBACK;');ult.textContent='BEGIN; UPDATE productos SET precio = ROUND(precio * 1.10, 2); ROLLBACK;';}
+    if(r.error){decir('El motor rechazó el UPDATE: '+r.error);refresca();return;}
+    refresca();
+    if(rollback)decir('Dentro de la transacción, el UPDATE sin WHERE tocó '+r.cambios+' productos y el disparador escribió '+d+' filas en el historial. Con ROLLBACK, los precios volvieron a su valor y el historial quedó con '+cuenta()+' filas: el disparador forma parte de la misma transacción.');
+    else decir('El UPDATE sin WHERE cambió '+r.cambios+' filas: subió 10 % a todos los productos, y el historial recibió '+d+' filas, una por producto. Si no era lo que querías, ya es tarde para el ROLLBACK: por eso se escribe el WHERE primero.');
+  }
+  function alterna(){
+    const bd=window.bdSQL;
+    const r=bd.correr(db,act.checked?TRG:'DROP TRIGGER trg_historial_precios;');
+    if(r.error){decir('El motor dijo: '+r.error);return;}
+    pintaSQL();
+    decir(act.checked?'Disparador creado de nuevo: los próximos cambios de precio se auditan.':'Disparador eliminado: los próximos cambios de precio no dejan rastro.');
+  }
+  function reinicia(){if(db){db.close();db=null;}listo=false;habilita(false);bPrep.disabled=false;act.checked=true;act.disabled=true;prod.textContent='';const o=document.createElement('option');o.textContent='Prepara la base primero';prod.appendChild(o);hist.textContent='';prods.textContent='';ult.textContent='';pintaSQL();decir('Base reiniciada: pulsa «Preparar la base y el disparador».');}
+  bPrep.addEventListener('click',preparar);
+  bUno.addEventListener('click',uno);
+  bTodos.addEventListener('click',()=>todos(false));
+  bRb.addEventListener('click',()=>todos(true));
+  act.addEventListener('change',alterna);
+  $('#c6l2-reset').addEventListener('click',reinicia);
+  pintaSQL();
+})();
+</script>
+</body>
+</html>

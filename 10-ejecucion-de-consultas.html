@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ejecución de consultas · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="ejecucion-de-consultas">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 10 DE 14</span><h1>Cómo se ejecuta una consulta</h1><p class="lede">SQL dice qué datos quieres, no cómo traerlos. Entre la consulta y las filas hay un traductor que prueba caminos y elige el más barato: el optimizador. A veces acierta con una diferencia de miles de veces en tiempo, y a veces se equivoca, casi siempre porque sus estadísticas están viejas o porque una función le tapó el índice. Este capítulo sigue el viaje de una consulta, enseña los tres algoritmos para reunir tablas y a leer `EXPLAIN`, la lupa con la que se ve el camino elegido.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>El viaje de una consulta: análisis, reescritura, optimización y ejecución</h2><div class="prose"><p>SQL (<i>Structured Query Language</i>, lenguaje de consulta estructurado) es un lenguaje <b>declarativo</b> (<i>declarative</i>): describes <b>qué</b> resultado quieres y el motor decide <b>cómo</b> obtenerlo. Cuando escribes <code>SELECT … FROM pedidos JOIN clientes …</code>, no dices si se debe recorrer primero una tabla o la otra, ni si usar un índice. Es el reparto de siempre entre un cliente y un taxista: tú das la dirección y él elige la ruta, mirando el tráfico.</p></div><div class="analogia"><b>Imagínalo así</b><p>Pides a un asistente: «tráeme los pedidos de la clienta 15 con el nombre de su sucursal». El asistente tiene varias maneras: ir al archivo de pedidos y leerlo todo, o consultar primero el fichero por cliente; buscar la sucursal una vez o por cada pedido. Un asistente torpe elige la primera que se le ocurre. Uno bueno <b>estima el esfuerzo de cada camino</b> con lo que sabe de los archivos (cuántas fichas tienen, qué está ordenado) y elige el más corto. Eso es el <b>optimizador de consultas</b> (<i>query optimizer</i>), y esa estimación se escribe con números llamados <b>costos</b>.</p></div><div class="prose"><p>Cada consulta pasa por cuatro etapas dentro del motor:</p><ol class="steps"><li><span><b>Análisis</b> (<i>parsing</i>). El texto se convierte en un <b>árbol de sintaxis</b> (<i>parse tree</i>), y el motor comprueba contra el <b>catálogo</b> (la tabla de tablas del motor) que las tablas y las columnas existan y que los tipos encajen. Es el mismo oficio que el de un compilador: lo tienes en <a href="https://aaramirez.github.io/compiladores/02-analisis-lexico.html" target="_blank" rel="noopener">Compiladores, capítulos 2 y 3</a>. Un error de nombre se detecta aquí, antes de leer un solo dato.</span></li><li><span><b>Reescritura</b> (<i>rewriting</i>). El árbol se transforma en otro equivalente y más simple: se expanden las vistas (una vista no es más que una consulta guardada), se eliminan condiciones redundantes y algunas subconsultas (<i>subqueries</i>, consultas escritas dentro de otra) se convierten en reuniones.</span></li><li><span><b>Optimización</b> (<i>optimization</i>). El motor genera <b>planes candidatos</b>, estima el costo de cada uno con las <b>estadísticas</b> que guarda de las tablas, y elige el más barato. Es la etapa más compleja, y la que más importa para la velocidad.</span></li><li><span><b>Ejecución</b> (<i>execution</i>). El <b>ejecutor</b> (<i>executor</i>) corre el plan elegido y va entregando filas.</span></li></ol></div><figure class="fig fig-flujo" id="10-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:780px" role="img" aria-label="Esquema del viaje de una consulta SQL dentro del motor, de izquierda a derecha, en cinco etapas. Uno: el texto SQL entra al analizador, que lo convierte en un árbol de sintaxis y comprueba que las tablas y columnas existan en el catálogo. Dos: la reescritura, que expande vistas y simplifica. Tres: el optimizador genera planes candidatos, estima el costo de cada uno con las estadísticas y elige el más barato. Cuatro: el plan, un árbol de operadores. Cinco: el ejecutor lo corre y devuelve filas. El catálogo y las estadísticas alimentan al analizador y al optimizador." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c101-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c101-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c101-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c101-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c101-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c101-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c101-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL VIAJE DE UNA CONSULTA: DEL TEXTO A LAS FILAS</text>
+<rect x="20" y="60" width="110" height="80" rx="6" class="c-apl"/>
+<text x="75.0" y="96.5" class="t t-s t-b" text-anchor="middle">① texto SQL</text>
+<text x="75.0" y="111.5" class="t t-xs t-mono" text-anchor="middle">SELECT …</text>
+<rect x="160" y="60" width="130" height="80" rx="6" class="c-tra"/>
+<text x="225.0" y="81.5" class="t t-s t-b" text-anchor="middle">② análisis</text>
+<text x="225.0" y="96.5" class="t t-xs t-m" text-anchor="middle">(parser)</text>
+<text x="225.0" y="111.5" class="t t-xs" text-anchor="middle">árbol de sintaxis,</text>
+<text x="225.0" y="126.5" class="t t-xs" text-anchor="middle">¿existen las tablas?</text>
+<rect x="320" y="60" width="120" height="80" rx="6" class="c-red"/>
+<text x="380.0" y="81.5" class="t t-s t-b" text-anchor="middle">③ reescritura</text>
+<text x="380.0" y="96.5" class="t t-xs" text-anchor="middle">vistas expandidas,</text>
+<text x="380.0" y="111.5" class="t t-xs" text-anchor="middle">subconsultas</text>
+<text x="380.0" y="126.5" class="t t-xs" text-anchor="middle">simplificadas</text>
+<rect x="470" y="60" width="140" height="80" rx="6" class="c-enl"/>
+<text x="540.0" y="81.5" class="t t-s t-b" text-anchor="middle">④ optimizador</text>
+<text x="540.0" y="96.5" class="t t-xs" text-anchor="middle">muchos planes,</text>
+<text x="540.0" y="111.5" class="t t-xs" text-anchor="middle">un costo estimado</text>
+<text x="540.0" y="126.5" class="t t-xs" text-anchor="middle">para cada uno</text>
+<rect x="640" y="60" width="100" height="80" rx="6" class="c-fis"/>
+<text x="690.0" y="89.0" class="t t-s t-b" text-anchor="middle">⑤ plan</text>
+<text x="690.0" y="104.0" class="t t-xs" text-anchor="middle">árbol de</text>
+<text x="690.0" y="119.0" class="t t-xs" text-anchor="middle">operadores</text>
+<line x1="131" y1="100" x2="159" y2="100" class="ln" marker-end="url(#c101-m)"/>
+<line x1="291" y1="100" x2="319" y2="100" class="ln" marker-end="url(#c101-m)"/>
+<line x1="441" y1="100" x2="469" y2="100" class="ln" marker-end="url(#c101-m)"/>
+<line x1="611" y1="100" x2="639" y2="100" class="ln" marker-end="url(#c101-m)"/>
+<rect x="640" y="180" width="100" height="50" rx="6" class="c-apl"/>
+<text x="690.0" y="201.5" class="t t-s t-b" text-anchor="middle">⑥ ejecutor</text>
+<text x="690.0" y="216.5" class="t t-xs" text-anchor="middle">corre el plan</text>
+<line x1="690" y1="142" x2="690" y2="178" class="ln" marker-end="url(#c101-m)"/>
+<rect x="770" y="180" width="70" height="50" rx="6" class="c-apl"/>
+<text x="805.0" y="209.0" class="t t-s t-b" text-anchor="middle">filas</text>
+<line x1="742" y1="205" x2="768" y2="205" class="ln" marker-end="url(#c101-m)"/>
+<rect x="160" y="240" width="300" height="50" rx="6" class="c-fis"/>
+<text x="310.0" y="261.5" class="t t-s t-b" text-anchor="middle">catálogo y estadísticas</text>
+<text x="310.0" y="276.5" class="t t-xs t-m" text-anchor="middle">tablas, columnas, índices; filas, valores comunes</text>
+<line x1="225" y1="240" x2="225" y2="142" class="ln ln-d" marker-end="url(#c101-m)"/>
+<line x1="420" y1="240" x2="520" y2="142" class="ln ln-d" marker-end="url(#c101-m)"/>
+<text x="20" y="190" class="t t-s t-b" text-anchor="start">El texto dice qué</text>
+<text x="20" y="208" class="t t-s t-b" text-anchor="start">se quiere; el plan dice cómo</text>
+<text x="20" y="226" class="t t-s t-b" text-anchor="start">obtenerlo.</text>
+<text x="20" y="330" class="t t-s" text-anchor="start">EXPLAIN muestra el plan ⑤ sin ejecutarlo; EXPLAIN ANALYZE lo ejecuta de verdad y agrega lo que ocurrió.</text>
+<text x="20" y="352" class="t t-s t-m" text-anchor="start">El análisis del texto SQL es el mismo oficio que el de un compilador: Compiladores, capítulos 2 y 3.</text>
+</svg></div><figcaption><b>El viaje de una consulta.</b> De izquierda a derecha: el texto SQL entra al análisis (árbol de sintaxis y comprobación contra el catálogo), pasa a la reescritura (vistas expandidas), luego al optimizador (muchos planes, un costo estimado para cada uno), que produce el plan, un árbol de operadores, y el ejecutor lo corre y devuelve filas. Abajo, el catálogo y las estadísticas alimentan al análisis y al optimizador. La frase de la izquierda lo resume: el texto dice qué se quiere, el plan dice cómo obtenerlo.</figcaption></figure><div class="prose"><p>El <b>plan de ejecución</b> (<i>execution plan</i> o <i>query plan</i>) es el producto de la tercera etapa y la entrada de la cuarta. Es un árbol de <b>operadores</b>, y el comando <code>EXPLAIN</code> lo muestra sin ejecutar la consulta; <code>EXPLAIN ANALYZE</code> la ejecuta de verdad y agrega lo que ocurrió. Esos dos comandos son la herramienta principal de quien afina consultas, y ocupan las últimas secciones del capítulo.</p><p>La materia prima del plan es el <b>álgebra relacional</b> (<i>relational algebra</i>, las operaciones sobre tablas) del <a href="02-modelo-relacional.html">capítulo 2</a>: selección <span class="math">\sigma</span>, proyección <span class="math">\pi</span> y reunión <span class="math">\bowtie</span>. Cada operador de álgebra se puede ejecutar con varios <b>algoritmos</b>, y el trabajo del optimizador es doble: elegir el orden de los operadores (¿filtrar antes de reunir?) y el algoritmo de cada uno (¿recorrer o usar el índice?).</p></div></section>
+<section><h2>El plan como árbol de operadores y el modelo de iteradores</h2><div class="prose"><p>Un plan es un <b>árbol de operadores</b> (<i>operator tree</i>): las hojas leen tablas, y cada nodo de arriba toma filas de sus hijos y entrega filas a su padre. La raíz entrega el resultado al cliente. Consideremos la pregunta del gerente de cuánto vendió cada sucursal:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT s.nombre, SUM(d.cantidad * d.precio_unitario) AS ventas</span>
+<span class="ln">FROM pedidos p</span>
+<span class="ln">JOIN detalle_pedido d ON d.pedido_id = p.id</span>
+<span class="ln">JOIN sucursales s ON s.id = p.sucursal_id</span>
+<span class="ln">WHERE p.estado = 'pagado'</span>
+<span class="ln">GROUP BY s.nombre</span>
+<span class="ln">ORDER BY ventas DESC;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Su plan es, de abajo hacia arriba: recorrer <code>pedidos</code> quedándose con los pagados, recorrer <code>detalle_pedido</code>, reunirlos por <code>pedido_id</code>, agrupar por sucursal sumando, y ordenar por ventas.</p></div><figure class="fig fig-esquema" id="10-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:780px" role="img" aria-label="Esquema, simplificado, del plan de la consulta de ventas por sucursal como un árbol de operadores. Arriba, Ordenar por ventas, de la que sale el resultado. Debajo, Agrupar por sucursal con suma. Debajo, Reunión hash por pedido_id. Sus dos hijos son Recorrer detalle_pedido, que lee 3.237 filas y alimenta la parte de sondeo, y Construir tabla hash de pedidos, que recorre pedidos filtrando los pagados, 1.765 filas. Cada operador pide a su hijo la fila siguiente con la llamada next. Las filas suben, las peticiones bajan." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c102-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c102-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c102-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c102-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c102-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c102-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c102-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL PLAN COMO ÁRBOL: CADA OPERADOR PIDE FILAS A SUS HIJOS CON next()</text>
+<rect x="250" y="44" width="240" height="44" rx="6" class="c-red"/>
+<text x="370.0" y="62.5" class="t t-s t-b" text-anchor="middle">Ordenar</text>
+<text x="370.0" y="77.5" class="t t-xs t-m" text-anchor="middle">por ventas, de mayor a menor</text>
+<rect x="250" y="120" width="240" height="44" rx="6" class="c-red"/>
+<text x="370.0" y="138.5" class="t t-s t-b" text-anchor="middle">Agrupar y sumar</text>
+<text x="370.0" y="153.5" class="t t-xs t-m" text-anchor="middle">por sucursal: 5 grupos</text>
+<rect x="250" y="196" width="240" height="44" rx="6" class="c-enl"/>
+<text x="370.0" y="214.5" class="t t-s t-b" text-anchor="middle">Reunión hash</text>
+<text x="370.0" y="229.5" class="t t-xs t-m" text-anchor="middle">pedidos.id = detalle.pedido_id</text>
+<rect x="100" y="290" width="240" height="44" rx="6" class="c-tra"/>
+<text x="220.0" y="308.5" class="t t-s t-b" text-anchor="middle">Recorrer detalle_pedido</text>
+<text x="220.0" y="323.5" class="t t-xs t-m" text-anchor="middle">3.237 filas (sondea)</text>
+<rect x="400" y="290" width="280" height="44" rx="6" class="c-tra"/>
+<text x="540.0" y="308.5" class="t t-s t-b" text-anchor="middle">Construir tabla hash</text>
+<text x="540.0" y="323.5" class="t t-xs t-m" text-anchor="middle">de pedidos pagados</text>
+<rect x="400" y="364" width="280" height="44" rx="6" class="c-fis"/>
+<text x="540.0" y="382.5" class="t t-s t-b" text-anchor="middle">Recorrer pedidos</text>
+<text x="540.0" y="397.5" class="t t-xs t-m" text-anchor="middle">filtro estado = pagado: 1.765 filas</text>
+<line x1="370" y1="120" x2="370" y2="90" class="ln" marker-end="url(#c102-m)"/>
+<line x1="370" y1="196" x2="370" y2="166" class="ln" marker-end="url(#c102-m)"/>
+<line x1="260" y1="290" x2="330" y2="242" class="ln" marker-end="url(#c102-m)"/>
+<line x1="540" y1="290" x2="440" y2="242" class="ln" marker-end="url(#c102-m)"/>
+<line x1="540" y1="364" x2="540" y2="336" class="ln" marker-end="url(#c102-m)"/>
+<text x="386" y="108" class="t t-xs t-m" text-anchor="start">5 filas</text>
+<text x="386" y="184" class="t t-xs t-m" text-anchor="start">3.179 filas</text>
+<text x="530" y="70" class="t t-xs t-m" text-anchor="start">← next(): «dame la fila siguiente»</text>
+<text x="530" y="146" class="t t-xs t-m" text-anchor="start">sube la fila → </text>
+<text x="700" y="70" class="t t-xs t-b" text-anchor="start">abrir, pedir y cerrar:</text>
+<text x="700" y="86" class="t t-xs t-mono" text-anchor="start">open(), next(), close()</text>
+<text x="20" y="436" class="t t-s" text-anchor="start">Los operadores se encadenan como tubos: ninguno espera a que el de abajo termine (salvo los que deben ver todo, como Ordenar y la tabla hash).</text>
+<text x="20" y="456" class="t t-s t-m" text-anchor="start">Es el modelo de iteradores (o «Volcano», de Graefe): pocas piezas intercambiables, y el optimizador las combina como bloques.</text>
+</svg></div><figcaption><b>El plan como árbol de operadores (versión simplificada).</b> Arriba, Ordenar por ventas, de la que sale el resultado; debajo, Agrupar y sumar por sucursal (5 grupos); debajo, una reunión por hash entre <code>pedidos</code> y <code>detalle_pedido</code>. Sus dos hijos son recorrer <code>detalle_pedido</code> (3.237 filas) y construir la tabla hash a partir de <code>pedidos</code> filtrando los pagados (1.765 filas). Cada operador pide a su hijo la fila siguiente con <code>next()</code>; las peticiones bajan y las filas suben.</figcaption></figure><div class="prose"><p>¿Cómo se ejecuta un árbol así? El modelo clásico, descrito por Goetz Graefe en el sistema Volcano (años noventa), es el <b>modelo de iteradores</b> (<i>iterator model</i>, o «de extracción», <i>pull</i>). Todo operador ofrece la misma interfaz de tres llamadas:</p><ul><li><code>open()</code>: se prepara (abre la tabla, reserva memoria);</li><li><code>next()</code>: devuelve <b>la siguiente fila</b>, o avisa de que ya no hay;</li><li><code>close()</code>: libera lo que reservó.</li></ul><p>El operador de la raíz llama a <code>next()</code> de su hijo, ese al de su hijo, hasta las hojas; las filas suben una a una. Es como una cadena de montaje que trabaja <b>a demanda</b>: nadie fabrica una pieza hasta que el eslabón siguiente la pide. Tres consecuencias prácticas:</p><ul><li><b>Tubería</b> (<i>pipelining</i>). Un filtro no espera a que el recorrido termine: cada fila que sale del recorrido pasa por el filtro y sigue. Las primeras filas del resultado pueden llegar antes de que se haya leído la tabla entera, lo que importa con <code>LIMIT</code>.</li><li><b>Operadores bloqueantes</b> (<i>blocking operators</i>). Algunos necesitan <b>ver todas</b> las filas antes de entregar la primera: <code>ORDER BY</code> (la primera del orden puede ser la última que llegue), la agrupación con hash y la construcción de la tabla hash de una reunión. Ahí se detiene la tubería y se gasta memoria.</li><li><b>Piezas intercambiables.</b> Como todos hablan igual, el optimizador arma los planes combinando operadores como bloques, y un operador nuevo no obliga a cambiar los demás.</li></ul><p>Los motores modernos analíticos a veces cambian el «una fila a la vez» por lotes de miles (<b>ejecución vectorizada</b>, <i>vectorized execution</i>) o compilan el plan a código de máquina, para dejar de pagar una llamada por fila. La estructura de árbol es la misma.</p></div></section>
+<section><h2>Recorrido secuencial frente a recorrido por índice</h2><div class="prose"><p>Las hojas del plan son <b>métodos de acceso</b> (<i>access methods</i>): la manera de leer una tabla. Los dos básicos ya se vieron en el <a href="09-almacenamiento-e-indices.html">capítulo 9</a>:</p><ul><li><b>Recorrido secuencial</b> (<i>sequential scan</i>, <code>Seq Scan</code> en PostgreSQL, <code>SCAN</code> en SQLite): lee todas las páginas de la tabla, en orden, y aplica el filtro a cada fila.</li><li><b>Recorrido por índice</b> (<i>index scan</i>): baja por el árbol B+ hasta las llaves que cumplen, y por cada TID (<i>tuple identifier</i>, la dirección de la fila: página y ranura) visita la página de la fila.</li></ul><p>El segundo no siempre gana, y eso sorprende. Leer en orden páginas seguidas es barato; saltar a una página distinta por cada fila es caro (en discos magnéticos, muy caro; en memoria y en discos de estado sólido (SSD, <i>solid-state drive</i>), menos, pero sigue costando). Hay un <b>punto de cruce</b> que depende de la <b>selectividad</b> (<i>selectivity</i>), la fracción de filas que cumple la condición:</p><ul><li>Pocas filas (una fracción pequeña de las páginas): conviene el <b>índice</b>.</li><li>Muchas filas: conviene el <b>recorrido secuencial</b>, y el optimizador lo elige aunque exista el índice.</li><li>En medio, PostgreSQL ofrece un <b>recorrido por mapa de bits</b> (<i>bitmap scan</i>): el índice junta los TID, se ordenan por página y se visita cada página una vez.</li></ul><p>Con la base de Café Ejemplo se ve claro. Si se crea un índice sobre <code>estado</code> y se ejecuta <code>ANALYZE</code>, en PostgreSQL <code>SELECT * FROM pedidos WHERE estado = 'pagado'</code> devuelve 1.765 de 1.800 filas y el plan sigue siendo un <code>Seq Scan</code> (costo 36,50): el índice existe, pero el optimizador lo ignora. En cambio <code>WHERE estado = 'anulado'</code> devuelve 35 y el plan pasa a <code>Index Scan using pedidos_estado</code> (costo 13,11). La misma columna, el mismo índice, dos caminos distintos, según cuántas filas cumplan. Y un <code>WHERE id = 2000</code> usa <code>Index Scan using pedidos_pkey</code>: una fila entre 1.800 es muy selectiva. Cuando la selectividad lo permite y el índice contiene todas las columnas pedidas, queda el <b>recorrido solo por índice</b> (<i>index-only scan</i>), que no visita la tabla.</p><p>El primer laboratorio permite experimentarlo con PostgreSQL de verdad.</p></div><div class="lab" id="10-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Visor de planes: escribe una consulta y mira el árbol de operadores con las filas estimadas y reales de cada nodo</h3></div><p class="hint">Elige «los pedidos de un cliente» y mira el plan: sin índice, un <code>Seq Scan</code>. Crea el índice en <code>pedidos(cliente_id)</code> y vuelve a verlo: cambia el operador (y verás por qué, en una tabla tan chica, el costo baja pero no tanto). Prueba «pedidos con su cliente» y «ventas por sucursal» para ver reuniones y agrupaciones. Compara «est.» (lo que esperaba el optimizador) con «real»: la base recién cargada no tiene estadísticas, así que algunas estimaciones fallan; pulsa «ANALYZE» y vuelve a mirar.</p><style>
+[id="10-lab-1"] .c10l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="10-lab-1"] .c10l1-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+[id="10-lab-1"] .c10l1-ej button{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="10-lab-1"] .c10l1-ej button:hover,[id="10-lab-1"] .c10l1-ej button:focus-visible{border-color:var(--accent)}
+[id="10-lab-1"] .c10l1-caja{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card);margin:8px 0;padding:6px;max-height:30rem}
+[id="10-lab-1"] .c10l1-caja svg{display:block;margin:0 auto}
+[id="10-lab-1"] .c10l1-n{fill:var(--paper);stroke:var(--line);stroke-width:1.4}
+[id="10-lab-1"] .c10l1-n.c10l1-mal{stroke:var(--warm);stroke-width:2.4}
+[id="10-lab-1"] .c10l1-n.c10l1-idx{stroke:var(--good);stroke-width:2}
+[id="10-lab-1"] .c10l1-tit{font:700 12px var(--f-mono);fill:var(--ink)}
+[id="10-lab-1"] .c10l1-sub{font:500 10.5px var(--f-mono);fill:var(--muted)}
+[id="10-lab-1"] .c10l1-fil{font:600 11px var(--f-mono);fill:var(--ink)}
+[id="10-lab-1"] .c10l1-lin{stroke:var(--muted);stroke-width:1.4;fill:none}
+[id="10-lab-1"] .c10l1-meta{font:500 .8rem var(--f-mono);color:var(--muted);margin:2px 0}
+[id="10-lab-1"] .c10l1-pie{font:500 .72rem var(--f-mono);color:var(--muted);margin:2px 0 6px}
+</style>
+<span class="c10l1-rot">Tu consulta (se ejecuta en PostgreSQL, dentro de tu navegador)</span>
+<textarea class="bd-editor" id="c10l1-sql" spellcheck="false" aria-label="Consulta SQL">SELECT p.id, c.nombre FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE p.fecha &gt;= '2026-03-30';</textarea>
+<div class="c10l1-ej" role="group" aria-label="Consultas de ejemplo">
+  <button type="button" data-sql="SELECT * FROM pedidos WHERE id = 2000;">un pedido por su id</button>
+  <button type="button" data-sql="SELECT * FROM pedidos WHERE cliente_id = 15;">los pedidos de un cliente</button>
+  <button type="button" data-sql="SELECT p.id, c.nombre FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE p.fecha >= '2026-03-30';">pedidos con su cliente</button>
+  <button type="button" data-sql="SELECT s.nombre, SUM(d.cantidad * d.precio_unitario) AS ventas FROM pedidos p JOIN detalle_pedido d ON d.pedido_id = p.id JOIN sucursales s ON s.id = p.sucursal_id WHERE p.estado = 'pagado' GROUP BY s.nombre ORDER BY ventas DESC;">ventas por sucursal</button>
+  <button type="button" data-sql="SELECT pr.nombre, SUM(d.cantidad) AS unidades FROM detalle_pedido d JOIN productos pr ON pr.id = d.producto_id GROUP BY pr.nombre ORDER BY unidades DESC LIMIT 5;">los 5 más vendidos</button>
+</div>
+<span class="c10l1-rot">Ayudas para cambiar el plan</span>
+<div class="c10l1-ej" role="group" aria-label="Índices y estadísticas">
+  <button type="button" id="c10l1-i1">Crear índice en pedidos(cliente_id)</button>
+  <button type="button" id="c10l1-i2">Crear índice en pedidos(fecha)</button>
+  <button type="button" id="c10l1-an">ANALYZE (actualizar estadísticas)</button>
+  <button type="button" id="c10l1-qi">Quitar los índices creados aquí</button>
+</div>
+<div class="btns"><button type="button" class="primary" id="c10l1-correr">Ver el plan</button></div>
+<div class="c10l1-meta" id="c10l1-meta"></div>
+<div class="c10l1-caja" id="c10l1-caja" role="img" aria-label="Plan de ejecución como árbol de operadores"></div>
+<div class="c10l1-pie" id="c10l1-pie"></div>
+<div class="readout" id="c10l1-out" aria-live="polite"><span>Pulsa «Ver el plan»: la primera vez se descarga PostgreSQL (unos 3 MB). La base recién cargada todavía no tiene estadísticas.</span></div></div></section>
+<section><h2>Algoritmos de reunión: ciclos anidados, reunión por hash y reunión por mezcla</h2><div class="prose"><p>La reunión es el operador más caro y el más estudiado: relaciona dos tablas por una condición (<code>pedidos.id = detalle_pedido.pedido_id</code>). Para reunir <span class="math">R</span> y <span class="math">S</span> existen tres algoritmos clásicos, cada uno ganador en su terreno.</p></div><figure class="fig fig-esquema" id="10-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 430" style="min-width:860px" role="img" aria-label="Esquema de tres algoritmos de reunión entre pedidos y detalle_pedido. Ciclos anidados: para cada fila de pedidos se busca en detalle_pedido, con un índice si lo hay. Reunión por hash: se construye una tabla hash con la tabla más pequeña, y se recorre la otra tabla sondeando la tabla hash. Reunión por mezcla: ambas entradas se ordenan por la clave y se recorren a la vez con dos punteros que avanzan, como al mezclar dos barajas ordenadas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c103-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c103-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c103-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c103-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c103-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c103-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c103-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TRES MANERAS DE REUNIR DOS TABLAS</text>
+<rect x="20" y="44" width="260" height="34" rx="6" class="c-apl"/>
+<text x="150.0" y="65.0" class="t t-s t-b" text-anchor="middle">ciclos anidados</text>
+<rect x="20" y="90" width="260" height="150" rx="6" class="caja"/>
+<text x="150.0" y="124.0" class="t t-s t-mono" text-anchor="middle">para cada fila p de pedidos:</text>
+<text x="150.0" y="139.0" class="t t-s t-mono" text-anchor="middle">   buscar en detalle las filas</text>
+<text x="150.0" y="154.0" class="t t-s t-mono" text-anchor="middle">   con pedido_id = p.id</text>
+<text x="150.0" y="169.0" class="t t-xs" text-anchor="middle">el único que admite también &lt; y &gt;</text>
+<text x="150.0" y="184.0" class="t t-xs" text-anchor="middle">con índice: una búsqueda por fila</text>
+<text x="150.0" y="199.0" class="t t-xs" text-anchor="middle">sin índice: recorrer detalle</text>
+<text x="150.0" y="214.0" class="t t-xs" text-anchor="middle">completo, una vez por fila</text>
+<rect x="20" y="252" width="260" height="60" rx="6" class="c-apl"/>
+<text x="150.0" y="271.0" class="t t-xs" text-anchor="middle">Gana cuando la tabla de fuera</text>
+<text x="150.0" y="286.0" class="t t-xs" text-anchor="middle">es pequeña y la de dentro tiene</text>
+<text x="150.0" y="301.0" class="t t-xs" text-anchor="middle">índice: pocas filas, búsquedas finas</text>
+<rect x="300" y="44" width="260" height="34" rx="6" class="c-tra"/>
+<text x="430.0" y="65.0" class="t t-s t-b" text-anchor="middle">reunión por hash</text>
+<rect x="300" y="90" width="260" height="150" rx="6" class="caja"/>
+<text x="430.0" y="124.0" class="t t-s t-mono" text-anchor="middle">① construir: leer la tabla chica</text>
+<text x="430.0" y="139.0" class="t t-s t-mono" text-anchor="middle">   y meterla en una tabla hash</text>
+<text x="430.0" y="154.0" class="t t-s t-mono" text-anchor="middle">   por la clave de la reunión</text>
+<text x="430.0" y="169.0" class="t t-s t-mono" text-anchor="middle">② sondear: leer la grande y, por</text>
+<text x="430.0" y="184.0" class="t t-s t-mono" text-anchor="middle">   cada fila, buscar su cubo</text>
+<text x="430.0" y="199.0" class="t t-s" text-anchor="middle"></text>
+<text x="430.0" y="214.0" class="t t-xs" text-anchor="middle">una pasada por cada tabla</text>
+<rect x="300" y="252" width="260" height="60" rx="6" class="c-tra"/>
+<text x="430.0" y="271.0" class="t t-xs" text-anchor="middle">Gana en reuniones de igualdad</text>
+<text x="430.0" y="286.0" class="t t-xs" text-anchor="middle">sin índice y con tablas grandes;</text>
+<text x="430.0" y="301.0" class="t t-xs" text-anchor="middle">la tabla hash debe caber en memoria</text>
+<rect x="580" y="44" width="260" height="34" rx="6" class="c-red"/>
+<text x="710.0" y="65.0" class="t t-s t-b" text-anchor="middle">reunión por mezcla</text>
+<rect x="580" y="90" width="260" height="150" rx="6" class="caja"/>
+<text x="710.0" y="124.0" class="t t-s t-mono" text-anchor="middle">ordenar las dos por la clave</text>
+<text x="710.0" y="139.0" class="t t-s t-mono" text-anchor="middle">i = 0, j = 0</text>
+<text x="710.0" y="154.0" class="t t-s t-mono" text-anchor="middle">mientras haya filas:</text>
+<text x="710.0" y="169.0" class="t t-s t-mono" text-anchor="middle">  si A[i] = B[j]: emitir</text>
+<text x="710.0" y="184.0" class="t t-s t-mono" text-anchor="middle">  si A[i] &lt; B[j]: i++</text>
+<text x="710.0" y="199.0" class="t t-s t-mono" text-anchor="middle">  si no: j++</text>
+<text x="710.0" y="214.0" class="t t-xs" text-anchor="middle">(dos punteros, una pasada)</text>
+<rect x="580" y="252" width="260" height="60" rx="6" class="c-red"/>
+<text x="710.0" y="271.0" class="t t-xs" text-anchor="middle">Gana si ya vienen ordenadas (por</text>
+<text x="710.0" y="286.0" class="t t-xs" text-anchor="middle">un índice) o si se necesita el</text>
+<text x="710.0" y="301.0" class="t t-xs" text-anchor="middle">orden después; solo con =</text>
+<text x="20" y="346" class="t t-s" text-anchor="start">Ninguno es el mejor siempre: el optimizador elige según el tamaño de las tablas, los índices y la memoria disponible.</text>
+<text x="20" y="368" class="t t-s t-m" text-anchor="start">Costo en páginas leídas (M = páginas de memoria, p = páginas de cada tabla): ciclos en bloques ≈ pR + ⌈pR / (M − 2)⌉ · pS;</text>
+<text x="20" y="388" class="t t-s t-m" text-anchor="start">hash ≈ 3 (pR + pS) si no cabe en memoria, pR + pS si cabe; mezcla ≈ el costo de ordenar + pR + pS.</text>
+</svg></div><figcaption><b>Tres maneras de reunir dos tablas.</b> En tres columnas. Ciclos anidados: para cada fila de <code>pedidos</code> se buscan sus filas en <code>detalle_pedido</code>, con un índice si lo hay. Reunión por hash: se construye una tabla hash con la tabla más chica y se recorre la otra sondeando en ella. Reunión por mezcla: las dos entradas se ordenan por la clave y se recorren a la vez con dos punteros. Cada columna dice cuándo gana, y abajo están las fórmulas de costo en páginas.</figcaption></figure><div class="prose"><h3>Ciclos anidados</h3><p>El <b>ciclo anidado</b> (<i>nested-loop join</i>) es el algoritmo más simple: para cada fila de la tabla de fuera (<span class="math">R</span>), busca en la de dentro (<span class="math">S</span>) las filas que le corresponden.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">para cada fila r de R:</span>
+<span class="ln">    para cada fila s de S:</span>
+<span class="ln">        si r.clave = s.clave: emitir (r, s)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Si <span class="math">S</span> no tiene índice, cada fila de <span class="math">R</span> obliga a recorrer <span class="math">S</span> entera: el costo crece como el <b>producto</b> de los tamaños. Mejor es la versión <b>por bloques</b>, que trae a memoria muchas páginas de <span class="math">R</span> y recorre <span class="math">S</span> una vez por bloque: en páginas, <span class="math">p_R + \lceil p_R / (M - 2) \rceil \cdot p_S</span>, con <span class="math">M</span> páginas de memoria. Pero lo que lo vuelve excelente es un <b>índice sobre la clave de <span class="math">S</span></b>: entonces, por cada fila de <span class="math">R</span>, la búsqueda cuesta unas pocas páginas (la altura del árbol más una). Es lo que pasa en <code>SELECT … FROM pedidos p JOIN detalle_pedido d ON d.pedido_id = p.id WHERE p.id = 2000</code>: una fila de <code>pedidos</code> y una búsqueda en el índice de <code>detalle_pedido</code>; PostgreSQL elige un <code>Nested Loop</code>. <b>Gana cuando <span class="math">R</span> es chica y <span class="math">S</span> tiene índice.</b> Además es el único de los tres que admite cualquier condición, también <code>&lt;</code> y <code>&gt;</code>.</p><h3>Reunión por hash</h3><p>La <b>reunión por hash</b> (<i>hash join</i>) tiene dos fases. En la <b>construcción</b> (<i>build</i>) lee la tabla más chica y arma con ella una tabla hash en memoria, usando la clave de la reunión. En el <b>sondeo</b> (<i>probe</i>) lee la otra tabla y, por cada fila, calcula el cubo de su clave y busca ahí. Cada tabla se lee <b>una sola vez</b>: el costo es <span class="math">p_R + p_S</span> páginas si la tabla hash cabe en memoria. Si no cabe, se parten las dos tablas en cubos que se guardan en disco y se reúnen de a pares (<i>Grace hash join</i>), con unas <span class="math">3(p_R + p_S)</span> páginas. <b>Gana en reuniones por igualdad entre tablas grandes sin índice útil</b>, y es lo que el motor elige para <code>pedidos</code> con <code>detalle_pedido</code> al reunirlas enteras. No sirve para <code>&lt;</code> ni <code>&gt;</code>, y la fase de construcción es un operador bloqueante.</p><h3>Reunión por mezcla</h3><p>La <b>reunión por mezcla</b> (<i>sort-merge join</i>) ordena las dos entradas por la clave y las recorre en paralelo con dos punteros, como al mezclar dos barajas ya ordenadas: avanza el que va atrás y emite cuando los dos coinciden. Es el paso de mezcla del <a href="https://aaramirez.github.io/algoritmos/03-ordenamiento.html" target="_blank" rel="noopener">ordenamiento por mezcla</a>. Cuesta ordenar cada entrada (más de una pasada si no cabe en memoria) y luego <span class="math">p_R + p_S</span> para mezclar. <b>Gana si las entradas ya vienen ordenadas</b> (por un índice, o porque un <code>ORDER BY</code> posterior pide ese orden). Solo sirve para condiciones de igualdad: para <code>&lt;</code> o <code>&gt;</code> entre tablas, el recurso son los ciclos anidados.</p><div class="tbl"><table><thead><tr><th>Algoritmo</th><th>Costo aproximado (páginas)</th><th>Gana cuando…</th><th>Limitaciones</th></tr></thead><tbody><tr><td>Ciclos anidados con índice</td><td><span class="math">p_R + n_R \cdot (h_S + 1)</span></td><td><span class="math">R</span> tiene pocas filas y <span class="math">S</span> tiene índice</td><td>si <span class="math">R</span> es grande, se multiplica</td></tr><tr><td>Reunión por hash</td><td><span class="math">p_R + p_S</span> si cabe; <span class="math">3(p_R + p_S)</span> si no</td><td>tablas grandes, sin índice, igualdad</td><td>solo <code>=</code>; usa memoria</td></tr><tr><td>Reunión por mezcla</td><td>ordenar + <span class="math">p_R + p_S</span></td><td>entradas ya ordenadas</td><td>solo <code>=</code>; ordenar es caro si no lo están</td></tr></tbody></table></div><p>Los <span class="math">p</span> son páginas, los <span class="math">n</span> filas y <span class="math">h_S</span> la altura del índice de <span class="math">S</span>. El segundo laboratorio ofrece estas fórmulas con los deslizadores a la mano.</p></div><div class="lab" id="10-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Tres reuniones: cambia el tamaño de las tablas y mira cuándo el optimizador prefiere ciclos anidados, <i>hash</i> o mezcla</h3></div><p class="hint">Parte de «un pedido con su detalle»: con una sola fila de fuera y un índice, ganan los ciclos anidados. Pasa a «todos los pedidos con su detalle, sin índice»: con tablas de unas decenas de páginas los tres cuestan casi lo mismo. Elige «un millón con un millón, poca memoria»: gana el hash, y los ciclos anidados se disparan. Baja la memoria hasta que la tabla hash ya no quepa y mira cómo se encarece. Marca «ya vienen ordenadas» y mira cómo la mezcla pasa a ser la más barata. Las fórmulas son una versión simplificada de las de los libros de texto, no las de un motor concreto.</p><style>
+[id="10-lab-2"] .c10l2-ctl{display:grid;grid-template-columns:minmax(9rem,15rem) 1fr minmax(6rem,9rem);gap:6px 10px;align-items:center;margin:6px 0}
+[id="10-lab-2"] .c10l2-ctl label{font:500 .8rem var(--f-mono);color:var(--muted)}
+[id="10-lab-2"] .c10l2-ctl output{font:600 .85rem var(--f-mono);color:var(--ink);text-align:right}
+[id="10-lab-2"] .c10l2-ctl input[type=range]{width:100%}
+[id="10-lab-2"] .c10l2-chk{display:flex;flex-wrap:wrap;gap:16px;margin:8px 0;font:500 .8rem var(--f-mono);color:var(--ink)}
+[id="10-lab-2"] .c10l2-chk label{display:flex;gap:6px;align-items:center;cursor:pointer}
+[id="10-lab-2"] .c10l2-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+[id="10-lab-2"] .c10l2-ej button{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="10-lab-2"] .c10l2-ej button:hover,[id="10-lab-2"] .c10l2-ej button:focus-visible{border-color:var(--accent)}
+[id="10-lab-2"] .c10l2-fila{display:grid;grid-template-columns:minmax(7.5rem,10rem) 1fr;gap:8px;align-items:center;margin:8px 0}
+[id="10-lab-2"] .c10l2-rot{font:600 .8rem var(--f-mono);color:var(--ink)}
+[id="10-lab-2"] .c10l2-rot small{display:block;font:500 .68rem var(--f-mono);color:var(--muted)}
+[id="10-lab-2"] .c10l2-pista{background:var(--card);border:1px solid var(--line);border-radius:6px;height:28px;position:relative;overflow:hidden}
+[id="10-lab-2"] .c10l2-barra{height:100%;min-width:3px;border-radius:5px;background:var(--accent);transition:width .25s}
+[id="10-lab-2"] .c10l2-barra.c10l2-gana{outline:2px solid var(--good)}
+[id="10-lab-2"] .c10l2-val{position:absolute;right:8px;top:5px;font:600 .78rem var(--f-mono);color:var(--ink);text-shadow:0 0 3px var(--paper),0 0 3px var(--paper)}
+[id="10-lab-2"] .c10l2-eje{font:500 .72rem var(--f-mono);color:var(--muted);margin:0 0 4px}
+@media(max-width:620px){[id="10-lab"] .c10l2-ctl{grid-template-columns:1fr auto}[id="10-lab"] .c10l2-ctl label{grid-column:1/-1}[id="10-lab"] .c10l2-fila{grid-template-columns:1fr}}
+</style>
+<div class="c10l2-ej" role="group" aria-label="Casos">
+  <button type="button" data-r="0" data-s="3.510146" data-m="100" data-i="1" data-o="0">un pedido con su detalle</button>
+  <button type="button" data-r="3.255273" data-s="3.510146" data-m="100" data-i="0" data-o="0">todos los pedidos con su detalle, sin índice</button>
+  <button type="button" data-r="3.255273" data-s="1.778151" data-m="100" data-i="0" data-o="0">pedidos con clientes (tabla chica)</button>
+  <button type="button" data-r="6" data-s="6" data-m="100" data-i="0" data-o="0">un millón con un millón, poca memoria</button>
+  <button type="button" data-r="6" data-s="6" data-m="100" data-i="0" data-o="1">un millón con un millón, ya ordenadas</button>
+</div>
+<div class="c10l2-ctl">
+  <label for="c10l2-r">filas de R (la tabla de fuera) 10^x</label><input type="range" id="c10l2-r" min="0" max="8" step="any" value="3.255273"><output id="c10l2-rv"></output>
+  <label for="c10l2-s">filas de S (la de dentro) 10^x</label><input type="range" id="c10l2-s" min="0" max="8" step="any" value="3.510146"><output id="c10l2-sv"></output>
+  <label for="c10l2-m">páginas de memoria para el operador</label><input type="range" id="c10l2-m" min="10" max="10000" step="10" value="100"><output id="c10l2-mv"></output>
+</div>
+<div class="c10l2-chk">
+  <label><input type="checkbox" id="c10l2-i"> S tiene índice por la clave de la reunión</label>
+  <label><input type="checkbox" id="c10l2-o"> R y S ya vienen ordenadas por esa clave</label>
+</div>
+<div class="c10l2-eje">Páginas leídas y escritas, en escala logarítmica (cada 11 % de la pista multiplica por 10). 100 filas por página en las dos tablas; modelo simplificado.</div>
+<div class="c10l2-fila"><span class="c10l2-rot">Ciclos anidados<small id="c10l2-t1"></small></span><div class="c10l2-pista"><div class="c10l2-barra" id="c10l2-b1"></div><span class="c10l2-val" id="c10l2-v1"></span></div></div>
+<div class="c10l2-fila"><span class="c10l2-rot">Reunión por hash<small id="c10l2-t2"></small></span><div class="c10l2-pista"><div class="c10l2-barra" id="c10l2-b2"></div><span class="c10l2-val" id="c10l2-v2"></span></div></div>
+<div class="c10l2-fila"><span class="c10l2-rot">Reunión por mezcla<small id="c10l2-t3"></small></span><div class="c10l2-pista"><div class="c10l2-barra" id="c10l2-b3"></div><span class="c10l2-val" id="c10l2-v3"></span></div></div>
+<div class="readout" id="c10l2-out" aria-live="polite"><span>Mueve los deslizadores o elige un caso.</span></div></div></section>
+<section><h2>El optimizador por costos de System R: estadísticas, cardinalidades y orden de las reuniones</h2><div class="prose"><p>¿Cómo decide el optimizador entre tantos caminos? La respuesta clásica viene de <b>System R</b>, el prototipo de IBM de los años setenta (el que dio origen a SQL), y de su optimizador, descrito por Selinger y colegas en 1979, «Access Path Selection in a Relational Database Management System». Casi todos los optimizadores relacionales actuales siguen sus tres ideas.</p><p><b>Primera: un modelo de costo.</b> Cada plan tiene un costo estimado: el trabajo de leer páginas (E/S) más el de procesar filas (CPU, <i>Central Processing Unit</i>, la unidad central de procesamiento). Es una cifra sin unidad, pensada para comparar planes, no para predecir milisegundos.</p><p><b>Segunda: estadísticas para estimar cardinalidades.</b> Para costear un plan hay que saber <b>cuántas filas</b> saldrán de cada paso: la <b>cardinalidad</b> (<i>cardinality</i>). El motor no puede ejecutar para saber, así que usa <b>estadísticas</b> que guarda de cada tabla: el número de filas y de páginas, y por columna, la fracción de nulos, el número de valores distintos, los valores más comunes y un <b>histograma</b> (<i>histogram</i>, la distribución de los valores repartida en tramos con igual número de filas). PostgreSQL las llama así en la vista <code>pg_stats</code>. Con la base de Café Ejemplo, por ejemplo, <code>cliente_id</code> tiene una fracción de nulos de 0,546 (los 982 pedidos de mostrador, de 1.800) y 58 valores distintos (los 60 clientes menos los dos que nunca compraron). Con ellas, la <b>selectividad</b> de una condición se estima. La hipótesis de System R era de <b>uniformidad</b>: los valores se reparten parejo, así que <code>cliente_id = 15</code> valdría 1/58 de las filas no nulas, unas 14. PostgreSQL mejora eso: si el valor está entre los <b>valores más comunes</b> (<i>most common values</i>) de la columna, usa su frecuencia medida (para el cliente 15 estima 44, que es lo real) y solo recurre a la fracción 1/58 para los demás. System R multiplicaba las selectividades de varias condiciones, suponiendo que las columnas son <b>independientes</b>, una suposición cómoda que falla cuando no lo son.</p><p><b>Tercera: programación dinámica sobre el orden de las reuniones.</b> Con tres tablas hay 6 órdenes posibles de reunirlas; con diez, más de tres millones de órdenes. Probarlos todos no es posible. Selinger y colegas lo resolvieron con <b>programación dinámica</b> (<i>dynamic programming</i>, resolver un problema grande guardando las soluciones de sus partes para no repetirlas): se construye el mejor plan para cada <b>subconjunto</b> de tablas, de menor a mayor, y se reutiliza. Primero la mejor forma de leer cada tabla sola; luego la mejor forma de reunir cada pareja; luego las ternas a partir de las parejas. Del subconjunto más grande queda un solo plan. Además restringieron la búsqueda a árboles «que crecen por un solo lado» (<i>left-deep</i>, una tabla nueva por reunión) y evitaron los <b>productos cartesianos</b> (<i>Cartesian products</i>, combinar cada fila de una tabla con todas las de otra, sin condición) mientras hubiera una condición que reuniera algo. También guardaron planes que producen un orden útil (<i>interesting orders</i>), aunque no fueran los más baratos, por si evitan un ordenamiento después.</p></div><figure class="fig fig-esquema" id="10-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:780px" role="img" aria-label="Esquema del optimizador de System R para tres tablas: pedidos con 1.800 filas, detalle_pedido con 3.237 y sucursales con 6. El optimizador construye planes por tamaño creciente. Primero elige la mejor forma de leer cada tabla. Luego, para cada pareja, la mejor reunión: pedidos con detalle da 3.237 filas, pedidos con sucursales da 1.800 filas, y detalle con sucursales no tiene condición que las una y sería un producto cartesiano, 19.422 filas, que se descarta. Por último, con tres tablas, compara dos órdenes: reunir primero pedidos con sucursales, lo que deja 1.800 filas intermedias, o primero pedidos con detalle, lo que deja 3.237. Gana el primero, con menos filas intermedias." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c104-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c104-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c104-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c104-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c104-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c104-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c104-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL OPTIMIZADOR DE SYSTEM R: PROGRAMACIÓN DINÁMICA SOBRE SUBCONJUNTOS DE TABLAS</text>
+<text x="20" y="50" class="t t-s t-b" text-anchor="start">Nivel 1: cada tabla sola</text>
+<rect x="20" y="60" width="180" height="40" rx="6" class="caja"/>
+<text x="110.0" y="76.5" class="t t-s t-b" text-anchor="middle">P = pedidos</text>
+<text x="110.0" y="91.5" class="t t-xs t-m" text-anchor="middle">1.800 filas</text>
+<rect x="220" y="60" width="180" height="40" rx="6" class="caja"/>
+<text x="310.0" y="76.5" class="t t-s t-b" text-anchor="middle">D = detalle_pedido</text>
+<text x="310.0" y="91.5" class="t t-xs t-m" text-anchor="middle">3.237 filas</text>
+<rect x="420" y="60" width="180" height="40" rx="6" class="caja"/>
+<text x="510.0" y="76.5" class="t t-s t-b" text-anchor="middle">S = sucursales</text>
+<text x="510.0" y="91.5" class="t t-xs t-m" text-anchor="middle">6 filas</text>
+<text x="20" y="128" class="t t-s t-b" text-anchor="start">Nivel 2: cada pareja, con su mejor algoritmo</text>
+<rect x="20" y="138" width="220" height="50" rx="6" class="c-enl"/>
+<text x="130.0" y="159.5" class="t t-s t-b" text-anchor="middle">{P, D}</text>
+<text x="130.0" y="174.5" class="t t-xs t-m" text-anchor="middle">sale con 3.237 filas</text>
+<rect x="260" y="138" width="220" height="50" rx="6" class="c-enl"/>
+<text x="370.0" y="159.5" class="t t-s t-b" text-anchor="middle">{P, S}</text>
+<text x="370.0" y="174.5" class="t t-xs t-m" text-anchor="middle">sale con 1.800 filas</text>
+<rect x="500" y="138" width="340" height="50" rx="6" class="caja ln-d"/>
+<text x="670.0" y="159.5" class="t t-s t-b" text-anchor="middle">{D, S}: sin condición que las una</text>
+<text x="670.0" y="174.5" class="t t-xs t-m" text-anchor="middle">producto cartesiano: 19.422 filas: se descarta</text>
+<text x="20" y="216" class="t t-s t-b" text-anchor="start">Nivel 3: las tres, comparando los órdenes posibles</text>
+<rect x="20" y="226" width="400" height="70" rx="6" class="c-fis"/>
+<text x="220.0" y="250.0" class="t t-s t-b t-mono" text-anchor="middle">(P ⋈ S) ⋈ D</text>
+<text x="220.0" y="265.0" class="t t-s" text-anchor="middle">filas intermedias: 1.800</text>
+<text x="220.0" y="280.0" class="t t-xs t-m" text-anchor="middle">plan elegido: el más barato</text>
+<rect x="440" y="226" width="400" height="70" rx="6" class="caja"/>
+<text x="640.0" y="250.0" class="t t-s t-b t-mono" text-anchor="middle">(P ⋈ D) ⋈ S</text>
+<text x="640.0" y="265.0" class="t t-s" text-anchor="middle">filas intermedias: 3.237</text>
+<text x="640.0" y="280.0" class="t t-xs t-m" text-anchor="middle">más caro: se descarta</text>
+<text x="20" y="330" class="t t-s" text-anchor="start">El costo del plan = lo que cuesta leer cada tabla + lo que cuesta cada reunión, que crece con las filas que produce el paso anterior.</text>
+<text x="20" y="352" class="t t-s" text-anchor="start">Para no probar todos los órdenes (n! crece sin control), guarda solo el mejor plan de cada subconjunto y lo reutiliza: programación dinámica.</text>
+<text x="20" y="374" class="t t-s" text-anchor="start">Selinger y colegas lo publicaron en 1979 con System R, y casi todos los optimizadores relacionales siguen esa idea.</text>
+<text x="20" y="410" class="t t-xs t-m" text-anchor="start">Cifras: filas de la base de Café Ejemplo; el criterio de «costo» se simplifica a filas intermedias para dibujar. El optimizador real suma páginas y CPU.</text>
+<text x="20" y="428" class="t t-xs t-m" text-anchor="start">19.422 = 3.237 × 6, el producto cartesiano de detalle_pedido y sucursales.</text>
+</svg></div><figcaption><b>El optimizador de System R con tres tablas (cifras de Café Ejemplo).</b> Nivel 1: cada tabla sola (<code>pedidos</code>, 1.800 filas; <code>detalle_pedido</code>, 3.237; <code>sucursales</code>, 6). Nivel 2: cada pareja con su mejor algoritmo; <code>pedidos</code> con <code>detalle_pedido</code> produce 3.237 filas, <code>pedidos</code> con <code>sucursales</code> produce 1.800, y <code>detalle_pedido</code> con <code>sucursales</code> no tiene una condición que las una: sería un producto cartesiano de 19.422 filas y se descarta. Nivel 3: de los dos órdenes, el que reúne primero <code>pedidos</code> con <code>sucursales</code> deja 1.800 filas intermedias y gana contra el que deja 3.237. Se simplifica el costo a «filas intermedias».</figcaption></figure><div class="prose"><p>Los optimizadores actuales agregan mucho (árboles que no son <i>left-deep</i>, estadísticas multicolumna, reescrituras, algoritmos genéticos para decenas de tablas, como el GEQO, <i>Genetic Query Optimizer</i>, de PostgreSQL) pero conservan el esqueleto. Y mantienen el mismo punto débil: <b>todo depende de las estimaciones</b>. Un error pequeño de cardinalidad en el nivel de abajo se multiplica al subir, y puede cambiar un plan de milisegundos por uno de minutos.</p></div></section>
+<section><h2>Leer <code>EXPLAIN</code> y <code>EXPLAIN ANALYZE</code> en PostgreSQL</h2><div class="prose"><p><code>EXPLAIN</code> muestra el plan <b>sin ejecutar</b> la consulta, con las estimaciones del optimizador. <code>EXPLAIN ANALYZE</code> <b>la ejecuta de verdad</b> y agrega lo medido: filas reales, número de vueltas, tiempos. Como ejecuta, <b>también ejecuta los cambios</b> si la consulta es un <code>UPDATE</code> o un <code>DELETE</code>: envuélvela en una transacción que termines con <code>ROLLBACK</code> si no quieres que quede el cambio. Este es un plan real de PostgreSQL sobre la base de Café Ejemplo:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">Hash Join  (cost=2.35..38.97 rows=45 width=19) (actual rows=20.00 loops=1)</span>
+<span class="ln">  Hash Cond: (p.cliente_id = c.id)</span>
+<span class="ln">  -&gt;  Seq Scan on pedidos p  (cost=0.00..36.50 rows=45 width=8) (actual rows=44.00 loops=1)</span>
+<span class="ln">        Filter: (fecha &gt;= '2026-03-30 00:00:00'::timestamp without time zone)</span>
+<span class="ln">        Rows Removed by Filter: 1756</span>
+<span class="ln">  -&gt;  Hash  (cost=1.60..1.60 rows=60 width=19) (actual rows=60.00 loops=1)</span>
+<span class="ln">        -&gt;  Seq Scan on clientes c  (cost=0.00..1.60 rows=60 width=19) (actual rows=60.00 loops=1)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se lee así, de adentro hacia afuera, siguiendo la sangría:</p></div><figure class="fig fig-esquema" id="10-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:780px" role="img" aria-label="Esquema anotado de la salida de EXPLAIN ANALYZE de PostgreSQL para una reunión de pedidos de los últimos dos días con clientes. Cinco líneas de plan con sangría: una reunión hash arriba y, debajo, dos recorridos secuenciales, uno de pedidos con filtro por fecha y otro de clientes. Notas: cost dos números, el de arranque y el total, en unidades arbitrarias; rows estimadas contra actual rows reales: 45 estimadas y 44 reales en pedidos; Rows Removed by Filter cuenta las 1.756 filas descartadas; la sangría y las flechas indican quién es hijo de quién." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c105-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c105-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c105-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c105-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c105-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c105-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c105-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LEER UN EXPLAIN ANALYZE: LA SANGRÍA ES EL ÁRBOL</text>
+<rect x="20" y="40" width="820" height="168" rx="6" class="caja"/>
+<text x="30" y="62" class="t t-xs t-mono" text-anchor="start">Hash Join  (cost=2.35..38.97 rows=45 width=19) (actual rows=20.00 loops=1)</text>
+<text x="30" y="83" class="t t-xs t-mono" text-anchor="start">  Hash Cond: (p.cliente_id = c.id)</text>
+<text x="30" y="104" class="t t-xs t-mono" text-anchor="start">  -&gt;  Seq Scan on pedidos p  (cost=0.00..36.50 rows=45 width=8) (actual rows=44.00 loops=1)</text>
+<text x="30" y="125" class="t t-xs t-mono" text-anchor="start">        Filter: (fecha &gt;= '2026-03-30 00:00:00'::timestamp)</text>
+<text x="30" y="146" class="t t-xs t-mono" text-anchor="start">        Rows Removed by Filter: 1756</text>
+<text x="30" y="167" class="t t-xs t-mono" text-anchor="start">  -&gt;  Hash  (cost=1.60..1.60 rows=60 width=19) (actual rows=60.00 loops=1)</text>
+<text x="30" y="188" class="t t-xs t-mono" text-anchor="start">        -&gt;  Seq Scan on clientes c  (cost=0.00..1.60 rows=60 width=19) (actual rows=60.00 loops=1)</text>
+<rect x="20" y="232" width="260" height="76" rx="6" class="c-tra"/>
+<text x="150.0" y="259.0" class="t t-s t-b t-mono" text-anchor="middle">cost = 2.35..38.97</text>
+<text x="150.0" y="274.0" class="t t-xs" text-anchor="middle">arranque..total, en unidades</text>
+<text x="150.0" y="289.0" class="t t-xs" text-anchor="middle">arbitrarias del optimizador</text>
+<rect x="300" y="232" width="260" height="76" rx="6" class="c-enl"/>
+<text x="430.0" y="259.0" class="t t-s t-b t-mono" text-anchor="middle">rows = 45  /  actual rows = 44</text>
+<text x="430.0" y="274.0" class="t t-xs" text-anchor="middle">estimadas contra reales: si difieren</text>
+<text x="430.0" y="289.0" class="t t-xs" text-anchor="middle">mucho, las estadísticas mienten</text>
+<rect x="580" y="232" width="260" height="76" rx="6" class="c-red"/>
+<text x="710.0" y="259.0" class="t t-s t-b t-mono" text-anchor="middle">Rows Removed by Filter: 1756</text>
+<text x="710.0" y="274.0" class="t t-xs" text-anchor="middle">leyó 1.800 filas para quedarse</text>
+<text x="710.0" y="289.0" class="t t-xs" text-anchor="middle">con 44: un recorrido de más</text>
+<rect x="20" y="328" width="260" height="76" rx="6" class="c-fis"/>
+<text x="150.0" y="355.0" class="t t-s t-b" text-anchor="middle">sangría y «-&gt;»</text>
+<text x="150.0" y="370.0" class="t t-xs" text-anchor="middle">cada nodo con sangría es hijo del</text>
+<text x="150.0" y="385.0" class="t t-xs" text-anchor="middle">de arriba; se lee de adentro afuera</text>
+<rect x="300" y="328" width="260" height="76" rx="6" class="c-apl"/>
+<text x="430.0" y="355.0" class="t t-s t-b t-mono" text-anchor="middle">loops = 1</text>
+<text x="430.0" y="370.0" class="t t-xs" text-anchor="middle">cuántas veces corrió el nodo; en un</text>
+<text x="430.0" y="385.0" class="t t-xs" text-anchor="middle">ciclo anidado, rows es por vuelta</text>
+<rect x="580" y="328" width="260" height="76" rx="6" class="caja"/>
+<text x="710.0" y="355.0" class="t t-s t-b" text-anchor="middle">Seq Scan / Index Scan / Hash Join</text>
+<text x="710.0" y="370.0" class="t t-xs" text-anchor="middle">el nombre del operador: cómo se</text>
+<text x="710.0" y="385.0" class="t t-xs" text-anchor="middle">lee y cómo se reúne</text>
+<text x="20" y="440" class="t t-xs t-mono t-m" text-anchor="start">La consulta: SELECT p.id, c.nombre FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE p.fecha &gt;= '2026-03-30'</text>
+<text x="20" y="458" class="t t-xs t-m" text-anchor="start">Salida real de PostgreSQL (PGlite) sobre la base de Café Ejemplo, sin índice en fecha; los tiempos varían en cada corrida y no se muestran.</text>
+</svg></div><figcaption><b>Anatomía de un <code>EXPLAIN ANALYZE</code>.</b> El plan anterior con sus partes señaladas: <code>cost</code> son dos números, el de arranque y el total, en unidades arbitrarias; <code>rows</code> contra <code>actual rows</code> compara las filas que el optimizador esperaba con las que hubo, 45 contra 44 en <code>pedidos</code>; <code>Rows Removed by Filter</code> cuenta las filas leídas y descartadas, 1.756; la sangría y las flechas <code>-&gt;</code> muestran quién es hijo de quién; <code>loops</code> cuenta cuántas veces corrió el nodo.</figcaption></figure><div class="prose"><ul><li><b>El nombre del nodo</b> dice el algoritmo: <code>Seq Scan</code>, <code>Index Scan</code>, <code>Bitmap Heap Scan</code>, <code>Index Only Scan</code>, <code>Hash Join</code>, <code>Nested Loop</code>, <code>Merge Join</code>, <code>Sort</code>, <code>HashAggregate</code>.</li><li><b><code>cost=2.35..38.97</code></b> son dos números: el costo de <b>arrancar</b> (hasta entregar la primera fila) y el <b>total</b>. Un nodo bloqueante tiene un arranque alto. Las unidades son arbitrarias: sirven para comparar, no son milisegundos.</li><li><b><code>rows=45</code> contra <code>actual rows=44</code></b> es lo más valioso: lo que el optimizador <b>esperaba</b> contra lo que <b>pasó</b>. Aquí casi coinciden. Cuando difieren por un factor de 10 o más, el plan se eligió con datos falsos y hay que desconfiar de él.</li><li><b><code>loops</code></b> es cuántas veces se ejecutó el nodo. En un ciclo anidado, el nodo de adentro corre una vez por fila de fuera, y sus <code>rows</code> son <b>por vuelta</b>: hay que multiplicar.</li><li><b><code>Rows Removed by Filter: 1756</code></b> muestra que el recorrido leyó 1.800 filas para quedarse con 44: señal de que un índice sobre <code>fecha</code> ayudaría. Con el índice, el plan pasa a un <code>Index Scan using pedidos_fecha</code> que casi no lee filas de más.</li><li><b><code>Buffers</code></b> (con <code>EXPLAIN (ANALYZE, BUFFERS)</code>) cuenta las páginas leídas de la memoria y del disco, la medida que sí se compara con el <a href="09-almacenamiento-e-indices.html">capítulo 9</a>.</li></ul><p>Con una pequeña receta se lee casi cualquier plan: busca primero el nodo con el <b>costo total más alto</b>, mira si sus <b>filas estimadas y reales</b> difieren mucho, mira si hay un <code>Seq Scan</code> sobre una tabla grande con un <code>Filter</code> que descarta casi todo, y comprueba que el orden y el algoritmo de las reuniones tengan sentido para los tamaños.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mira cambiar el plan de SQLite al crear un índice</h3></div><p>Vas a pedirle a SQLite el plan de una consulta antes y después de crear un índice, y a comparar dos maneras de escribir una misma condición. Guarda primero esta pequeña herramienta como <code>plan.py</code> en la carpeta <code>bd</code>: imprime el plan de la consulta que le pases. Necesitas la base de Café Ejemplo cargada en <code>cafeteria.db</code>, en la carpeta <code>bd</code> (la práctica del capítulo 9 la deja lista; si empezaste aquí, descarga <code>cafeteria.sql</code> y cárgala como ahí se explica).</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect('cafeteria.db')</span>
+<span class="ln">for fila in db.execute('EXPLAIN QUERY PLAN ' + sys.argv[1]):</span>
+<span class="ln">    print(fila[3])</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python plan.py "SELECT p.id, c.nombre FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE p.fecha &gt;= '2026-03-30'"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "import sqlite3; db = sqlite3.connect('cafeteria.db'); db.execute('CREATE INDEX IF NOT EXISTS idx_pedidos_fecha ON pedidos(fecha)'); db.commit()"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python plan.py "SELECT p.id, c.nombre FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE p.fecha &gt;= '2026-03-30'"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python plan.py "SELECT * FROM pedidos WHERE date(fecha) = '2026-03-31'"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python plan.py "SELECT * FROM pedidos WHERE fecha &gt;= '2026-03-31' AND fecha &lt; '2026-04-01'"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 plan.py "SELECT p.id, c.nombre FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE p.fecha &gt;= '2026-03-30'"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "import sqlite3; db = sqlite3.connect('cafeteria.db'); db.execute('CREATE INDEX IF NOT EXISTS idx_pedidos_fecha ON pedidos(fecha)'); db.commit()"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 plan.py "SELECT p.id, c.nombre FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE p.fecha &gt;= '2026-03-30'"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 plan.py "SELECT * FROM pedidos WHERE date(fecha) = '2026-03-31'"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 plan.py "SELECT * FROM pedidos WHERE fecha &gt;= '2026-03-31' AND fecha &lt; '2026-04-01'"</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> el primer plan imprime <code>SCAN p</code> y <code>SEARCH c USING INTEGER PRIMARY KEY (rowid=?)</code>: recorre <code>pedidos</code> entera y, por cada fila, busca al cliente por su clave (un ciclo anidado con índice). Tras crear el índice, la primera línea pasa a <code>SEARCH p USING INDEX idx_pedidos_fecha (fecha&gt;?)</code>: ya no recorre todo. En el tercer plan, aunque el índice existe, <code>date(fecha) = '2026-03-31'</code> vuelve a <code>SCAN pedidos</code>, porque envuelve la columna en una función; el cuarto, que pide lo mismo como rango, vuelve a <code>SEARCH … USING INDEX</code>. Es el tema de la siguiente sección.</p></div></section>
+<section><h2>Por qué una consulta se vuelve lenta: estadísticas viejas, funciones sobre columnas y el problema N+1</h2><div class="prose"><p>Casi todas las consultas lentas de una aplicación caen en unas pocas causas. Cuatro merecen nombre.</p><h3>Estadísticas viejas</h3><p>El optimizador solo es tan bueno como su información. Las estadísticas se <b>recalculan</b> con <code>ANALYZE</code> (PostgreSQL lo hace solo en segundo plano, con el proceso <i>autovacuum</i>, cuando cambió cierta fracción de la tabla; SQLite lo hace cuando se le pide). Si se carga una tabla de golpe y no se recalculan, el optimizador <b>cree que la tabla está como antes</b>. En el laboratorio del visor de planes se ve: la base recién cargada no tiene estadísticas, y para <code>fecha &gt;= '2026-03-30'</code> PostgreSQL <b>estima 453 filas cuando en realidad son 44</b>. Tras <code>ANALYZE</code>, estima 45. Con una tabla de 1.800 filas da igual; con una de cien millones, esa estimación decide entre un índice y un recorrido completo, o entre ciclos anidados y un hash.</p><p>La <b>independencia</b> también engaña. Los pedidos sin cliente que están anulados: PostgreSQL multiplica la fracción de nulos (0,546) por la de anulados (35 de 1.800) y <b>estima 19 filas, pero hay 24</b>, porque los anulados son más a menudo de mostrador. Para columnas que se mueven juntas, PostgreSQL permite crear <b>estadísticas multicolumna</b> (<code>CREATE STATISTICS</code>).</p><h3>Funciones sobre la columna</h3><p>Un índice ordena los valores de la columna <b>tal como están</b>. Si la consulta aplica una función a la columna, el motor ya no puede buscar en el índice: tendría que aplicar la función a cada fila para saber si cumple. Es la razón más común de índices que «no se usan».</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- No usa el índice sobre fecha: aplica date() a cada fila</span>
+<span class="ln">SELECT * FROM pedidos WHERE date(fecha) = '2026-03-31';</span>
+<span class="ln"></span>
+<span class="ln">-- Usa el índice: la columna queda sola de un lado</span>
+<span class="ln">SELECT * FROM pedidos WHERE fecha &gt;= '2026-03-31' AND fecha &lt; '2026-04-01';</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con la base de Café Ejemplo en PostgreSQL, la primera forma hizo un <code>Seq Scan</code> con costo 41,00 y estimó 9 filas (eran 15); la segunda, un <code>Index Scan</code> con costo 8,57 y estimó 14 filas. El mismo resultado, un camino cinco veces más barato. Otras formas de lo mismo: <code>substr(fecha, 1, 10) = …</code>, <code>LIKE '%…'</code> con comodín al principio, <code>cliente_id + 0 = …</code>, comparar columnas de tipos distintos que obligan a convertir. Hay dos arreglos: <b>reescribir</b> la condición para dejar la columna sola, o crear un <b>índice sobre la expresión</b> (como <code>lower(correo)</code> en el capítulo 9).</p></div><div class="lab" id="10-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Rompe un índice a propósito con una función sobre la columna y mira cambiar el plan</h3></div><p class="hint">La tabla <code>pedidos</code> tiene índices sobre <code>fecha</code> y sobre <code>cliente_id</code>. Pide los pedidos del 31 de marzo de cuatro maneras y mira el plan de cada una: la del rango usa el índice (<code>SEARCH</code>), las que envuelven la columna en una función hacen <code>SCAN</code>, aunque den el mismo resultado. Prueba <code>cliente_id + 0 = 15</code>. Luego usa <code>lower(correo)</code>, mira que recorra la tabla, crea el índice sobre esa expresión y vuelve a mirar.</p><style>
+[id="10-lab-3"] .c10l3-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="10-lab-3"] .c10l3-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+[id="10-lab-3"] .c10l3-ej button{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer;text-align:left}
+[id="10-lab-3"] .c10l3-ej button:hover,[id="10-lab-3"] .c10l3-ej button:focus-visible{border-color:var(--accent)}
+[id="10-lab-3"] .c10l3-plan{margin:8px 0;display:grid;gap:6px}
+[id="10-lab-3"] .c10l3-paso{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 10px;font:500 .82rem var(--f-mono);color:var(--ink)}
+[id="10-lab-3"] .c10l3-ins{font:700 .72rem var(--f-mono);padding:3px 8px;border-radius:999px;white-space:nowrap}
+[id="10-lab-3"] .c10l3-ins.c10l3-bien{background:var(--good-soft);color:var(--ink);border:1px solid var(--good)}
+[id="10-lab-3"] .c10l3-ins.c10l3-mal{background:var(--warm-soft);color:var(--ink);border:1px solid var(--warm)}
+[id="10-lab-3"] .c10l3-ins.c10l3-neu{background:var(--accent-soft);color:var(--ink);border:1px solid var(--accent)}
+[id="10-lab-3"] .c10l3-meta{font:500 .8rem var(--f-mono);color:var(--muted);margin:2px 0 4px}
+[id="10-lab-3"] .c10l3-idx{font:500 .78rem var(--f-mono);color:var(--muted);margin:2px 0}
+[id="10-lab-3"] .c10l3-idx b{color:var(--ink)}
+</style>
+<span class="c10l3-rot">Tu consulta (SQLite, dentro de tu navegador)</span>
+<textarea class="bd-editor" id="c10l3-sql" spellcheck="false" aria-label="Consulta SQL">SELECT * FROM pedidos WHERE fecha &gt;= '2026-03-31' AND fecha &lt; '2026-04-01';</textarea>
+<span class="c10l3-rot">La misma pregunta escrita de varias maneras: los pedidos del 31 de marzo</span>
+<div class="c10l3-ej" role="group" aria-label="Maneras de pedir el 31 de marzo">
+  <button type="button" data-sql="SELECT * FROM pedidos WHERE fecha >= '2026-03-31' AND fecha < '2026-04-01';">fecha &gt;= … AND fecha &lt; … (un rango)</button>
+  <button type="button" data-sql="SELECT * FROM pedidos WHERE date(fecha) = '2026-03-31';">date(fecha) = …</button>
+  <button type="button" data-sql="SELECT * FROM pedidos WHERE substr(fecha, 1, 10) = '2026-03-31';">substr(fecha, 1, 10) = …</button>
+  <button type="button" data-sql="SELECT * FROM pedidos WHERE fecha LIKE '2026-03-31%';">fecha LIKE '2026-03-31%'</button>
+</div>
+<span class="c10l3-rot">Otras formas de romper (o arreglar) un índice</span>
+<div class="c10l3-ej" role="group" aria-label="Otros casos">
+  <button type="button" data-sql="SELECT * FROM pedidos WHERE cliente_id = 15;">cliente_id = 15</button>
+  <button type="button" data-sql="SELECT * FROM pedidos WHERE cliente_id + 0 = 15;">cliente_id + 0 = 15</button>
+  <button type="button" data-sql="SELECT * FROM clientes WHERE correo = 'simon.rios@correo.example';">correo = …</button>
+  <button type="button" data-sql="SELECT * FROM clientes WHERE lower(correo) = 'simon.rios@correo.example';">lower(correo) = …</button>
+  <button type="button" id="c10l3-crear">Crear índice sobre lower(correo)</button>
+  <button type="button" id="c10l3-quitar">Quitar ese índice</button>
+</div>
+<div class="btns"><button type="button" class="primary" id="c10l3-correr">Ver el plan</button></div>
+<div class="c10l3-idx" id="c10l3-idx"></div>
+<div class="c10l3-plan" id="c10l3-plan"></div>
+<div class="c10l3-meta" id="c10l3-meta"></div>
+<div class="readout" id="c10l3-out" aria-live="polite"><span>Pulsa «Ver el plan»: la primera vez se descarga SQLite (unos 700 KB). La tabla pedidos ya tiene índices en fecha y en cliente_id.</span></div></div><div class="prose"><h3>Pedir más de lo necesario</h3><p><code>SELECT *</code> trae todas las columnas aunque solo se usen dos: impide el recorrido solo por índice y mueve más datos. Una consulta sin <code>LIMIT</code> que devuelve cien mil filas a una aplicación que mostrará veinte desperdicia red y memoria. Y un <code>ORDER BY</code> sobre una columna sin índice obliga a un ordenamiento completo antes de entregar la primera fila.</p><h3>El problema N+1</h3><p>Se produce cuando una aplicación hace <b>una consulta para la lista y luego una por cada elemento</b> de la lista. Para mostrar 100 pedidos con el nombre de su cliente, la aplicación ejecuta una consulta que trae los pedidos (la «1») y después, en un ciclo, una consulta por cada pedido para buscar su cliente (las «N»): 101 consultas. Cada una es rápida, pero cada una paga el viaje a la base, el análisis y la planificación, y el total se multiplica.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- N+1: una consulta por pedido (se repite 100 veces)</span>
+<span class="ln">SELECT nombre FROM clientes WHERE id = 15;</span>
+<span class="ln"></span>
+<span class="ln">-- Una sola, con reunión</span>
+<span class="ln">SELECT p.id, c.nombre FROM pedidos p JOIN clientes c ON c.id = p.cliente_id LIMIT 100;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-flujo" id="10-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:780px" role="img" aria-label="Flujo del problema N+1 entre la aplicación y la base de datos, de arriba hacia abajo. Uno: la aplicación pide la lista de 100 pedidos. Dos: la base responde con las 100 filas. Después, repetido 100 veces: tres, la aplicación pide el nombre del cliente de un pedido; cuatro, la base devuelve una fila. En total son 101 viajes. La alternativa: cinco, una sola consulta con reunión de pedidos y clientes; seis, una sola respuesta con las 100 filas que ya traen el nombre. Un viaje en vez de 101." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c106-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c106-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c106-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<rect x="60" y="14" width="200" height="44" rx="8" class="caja"/>
+<text x="160" y="42" class="t t-b" text-anchor="middle">Aplicación</text>
+<rect x="400" y="14" width="200" height="44" rx="8" class="caja"/>
+<text x="500" y="42" class="t t-b" text-anchor="middle">Base de datos</text>
+<line x1="160" y1="58" x2="160" y2="450" class="vida"/>
+<line x1="500" y1="58" x2="500" y2="450" class="vida"/>
+<rect x="40" y="178" width="590" height="128" rx="8" class="caja" style="opacity:.55"/>
+<text x="52" y="196" class="t t-xs t-b t-m" text-anchor="start">REPETIR 100 VECES, UNA POR PEDIDO</text>
+<text x="172" y="84" class="t t-s" text-anchor="start">① SELECT … FROM pedidos LIMIT 100</text>
+<line x1="160" y1="92" x2="498" y2="92" class="ln s-apl" style="stroke-width:2" marker-end="url(#c106-apl)"/>
+<text x="488" y="124" class="t t-s" text-anchor="end">② 100 filas (la consulta «1»)</text>
+<line x1="500" y1="132" x2="162" y2="132" class="ln s-apl" style="stroke-width:2" marker-end="url(#c106-apl)"/>
+<text x="172" y="222" class="t t-s" text-anchor="start">③ SELECT nombre FROM clientes WHERE id = 15</text>
+<line x1="160" y1="230" x2="498" y2="230" class="ln s-red" style="stroke-width:2" marker-end="url(#c106-red)"/>
+<text x="488" y="262" class="t t-s" text-anchor="end">④ 1 fila: el nombre</text>
+<line x1="500" y1="270" x2="162" y2="270" class="ln s-red" style="stroke-width:2" marker-end="url(#c106-red)"/>
+<text x="172" y="296" class="t t-xs t-m" text-anchor="start">cada vuelta paga el viaje, el análisis y el plan</text>
+<text x="172" y="338" class="t t-s" text-anchor="start">⑤ SELECT … pedidos JOIN clientes …</text>
+<line x1="160" y1="346" x2="498" y2="346" class="ln s-tra" style="stroke-width:2" marker-end="url(#c106-tra)"/>
+<text x="488" y="388" class="t t-s" text-anchor="end">⑥ 100 filas con pedido y nombre juntos</text>
+<line x1="500" y1="396" x2="162" y2="396" class="ln s-tra" style="stroke-width:2" marker-end="url(#c106-tra)"/>
+<text x="172" y="428" class="t t-s t-b" text-anchor="start">Un viaje en vez de 101</text>
+<g class="t t-xs t-b">
+<path d="M650 78v62" class="ln s-apl" style="stroke-width:3"/><text x="662" y="104" class="k-apl">LA «1»</text><text x="662" y="118" class="t-m">una consulta</text>
+<path d="M650 180v122" class="ln s-red" style="stroke-width:3"/><text x="662" y="236" class="k-red">LAS «N»</text><text x="662" y="250" class="t-m">100 consultas</text><text x="662" y="264" class="t-m">1 + 100 = 101</text>
+<path d="M650 324v84" class="ln s-tra" style="stroke-width:3"/><text x="662" y="360" class="k-tra">CON REUNIÓN</text><text x="662" y="374" class="t-m">1 consulta</text>
+</g>
+</svg></div><figcaption><b>El problema N+1.</b> Dos participantes, la aplicación y la base de datos, y el tiempo corriendo hacia abajo. ① La aplicación pide la lista de 100 pedidos y ② recibe las 100 filas: es la consulta «1». Después, en un ciclo que se repite 100 veces, ③ pide el nombre del cliente de un pedido y ④ recibe una fila: son las «N». En total son 101 viajes, cada uno con su análisis y su plan. Abajo, la alternativa: ⑤ una sola consulta con la reunión y ⑥ una sola respuesta con el pedido y el nombre juntos.</figcaption></figure><div class="prose"><p>El plan de cada consulta pequeña es perfecto: el problema no aparece en <code>EXPLAIN</code> sino en el <b>conteo de consultas</b>. Lo suelen producir las bibliotecas que traducen objetos a tablas (los ORM, <i>object-relational mapping</i>), y se detecta contando las consultas por solicitud o con la vista <code>pg_stat_statements</code> de PostgreSQL. Su arreglo desde el código (carga anticipada, <i>eager loading</i>) está en el <a href="https://aaramirez.github.io/backend/09-persistencia.html" target="_blank" rel="noopener">capítulo de persistencia de Backend</a>; aquí basta con reconocerlo como un problema de <b>ejecución</b>, no de índices.</p></div><div class="caso"><b>Un caso real</b><p>Un equipo de finanzas de una cadena de tiendas tenía un cierre mensual que corría en segundos. Un mes, tras cargar de golpe el movimiento de varias sucursales nuevas, el mismo cierre pasó a tardar horas. Nadie había tocado la consulta ni los índices. La causa: la carga masiva dejó las estadísticas como estaban, y el optimizador seguía creyendo que la tabla de movimientos era diez veces más pequeña. Eligió ciclos anidados, que son excelentes para pocas filas, y los ejecutó sobre millones. La solución fue una sola orden, <code>ANALYZE</code>, y desde entonces la carga masiva la incluye al terminar. El plan anterior al arreglo mostraba la pista desde el principio: filas estimadas en miles, reales en millones.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Entre el SQL y las filas hay cuatro etapas: <b>análisis</b>, <b>reescritura</b>, <b>optimización</b> y <b>ejecución</b>. El optimizador, siguiendo a System R (Selinger, 1979), <b>estima el costo de cada plan con estadísticas</b> y elige el más barato, con programación dinámica sobre el orden de las reuniones. El plan es un árbol de operadores que el ejecutor corre con el modelo de <b>iteradores</b> (<code>open</code>, <code>next</code>, <code>close</code>). Las hojas son recorridos (secuencial, por índice, por mapa de bits); las reuniones se hacen con <b>ciclos anidados</b> (pocas filas e índice), <b>hash</b> (tablas grandes sin índice) o <b>mezcla</b> (entradas ordenadas). <code>EXPLAIN</code> muestra el plan; <code>EXPLAIN ANALYZE</code> agrega las filas reales, y comparar <b>estimadas con reales</b> es la manera de saber si el optimizador sabía lo que hacía. Las consultas lentas suelen venir de estadísticas viejas, de funciones sobre la columna o de pedir demasiado. <b>El mismo SQL puede ejecutarse de muchas maneras; el optimizador elige con estadísticas, y <code>EXPLAIN</code> muestra lo que eligió.</b></p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué diferencia hay entre <code>EXPLAIN</code> y <code>EXPLAIN ANALYZE</code>?</summary><p><code>EXPLAIN</code> muestra el plan con las estimaciones, sin ejecutar la consulta. <code>EXPLAIN ANALYZE</code> la ejecuta de verdad y agrega las filas reales, las vueltas y los tiempos; por eso también ejecuta los cambios de un <code>UPDATE</code> o <code>DELETE</code>.</p></details><details><summary>¿Por qué el optimizador puede preferir un <code>Seq Scan</code> aunque exista un índice sobre la columna del filtro?</summary><p>Porque si la condición devuelve una fracción grande de la tabla, leer todas las páginas en orden cuesta menos que saltar a una página distinta por cada fila que apunta el índice. Depende de la selectividad.</p></details><details><summary>¿Cuándo conviene cada algoritmo de reunión?</summary><p>Ciclos anidados con índice cuando hay pocas filas de fuera; hash para tablas grandes sin índice útil y condición de igualdad; mezcla cuando las entradas ya vienen ordenadas (y la condición es de igualdad). Para <code>&lt;</code> o <code>&gt;</code> entre tablas, solo sirven los ciclos anidados.</p></details><details><summary>La consulta <code>WHERE date(fecha) = '2026-03-31'</code> no usa el índice sobre <code>fecha</code>. ¿Por qué, y cómo se arregla?</summary><p>Porque el índice ordena la columna tal cual y la función obliga a calcularla fila por fila. Se arregla dejando la columna sola (<code>fecha &gt;= '2026-03-31' AND fecha &lt; '2026-04-01'</code>) o creando un índice sobre la expresión.</p></details><details><summary>En un <code>EXPLAIN ANALYZE</code> ves <code>rows=19</code> y <code>actual rows=24</code>. ¿Es grave? ¿Y si fuera <code>rows=10</code> y <code>actual rows=1000000</code>?</summary><p>El primero es una buena estimación. El segundo es un error de cien mil veces: el plan se eligió con datos falsos, y habría que ver si las estadísticas están viejas (<code>ANALYZE</code>) o si hay columnas correlacionadas.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué son las sugerencias (<i>hints</i>) al optimizador y por qué PostgreSQL no las trae, mientras que Oracle y SQL Server sí?<small>Pista: busca «PostgreSQL no hints optimizer pg_hint_plan».</small></li><li>¿Qué es un plan genérico y un plan personalizado en las consultas preparadas de PostgreSQL, y por qué un mismo texto SQL puede tener planes distintos?<small>Pista: busca «PostgreSQL prepared statement generic plan custom plan».</small></li><li>¿Cómo estima el optimizador cuántas filas devuelve una reunión de dos tablas, a partir de los histogramas y los valores distintos de las columnas de ambos lados, y cuándo falla esa estimación?<small>Pista: busca «PostgreSQL eqjoinsel join selectivity estimation».</small></li><li>¿Qué son los algoritmos de reunión «de peor caso óptimo» (<i>worst-case optimal joins</i>) y para qué consultas superan a los clásicos?<small>Pista: busca «worst-case optimal join algorithm leapfrog triejoin».</small></li><li>¿Qué es la ejecución paralela de una consulta (<i>parallel query</i>) y cómo aparece en un EXPLAIN (<code>Gather</code>, <code>Workers Planned</code>)?<small>Pista: busca «PostgreSQL parallel query Gather workers».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.postgresql.org/docs/current/using-explain.html" target="_blank" rel="noopener">PostgreSQL: Using EXPLAIN <small>el manual oficial para leer un plan, con ejemplos, en inglés</small></a><a class="vid" href="https://people.eecs.berkeley.edu/~brewer/cs262/3-selinger79.pdf" target="_blank" rel="noopener">Selinger y colegas, «Access Path Selection in a Relational Database Management System» (1979) <small>el artículo del optimizador de System R, en inglés</small></a><a class="vid" href="https://dsf.berkeley.edu/papers/fntdb07-architecture.pdf" target="_blank" rel="noopener">Hellerstein, Stonebraker y Hamilton, «Architecture of a Database System» <small>el procesamiento de consultas dentro de un motor real, en inglés</small></a><a class="vid" href="https://explain.dalibo.com/" target="_blank" rel="noopener">explain.dalibo.com <small>una herramienta pública para pegar un plan de PostgreSQL y verlo dibujado, en inglés</small></a><a class="vid" href="https://www.sqlite.org/eqp.html" target="_blank" rel="noopener">SQLite: EXPLAIN QUERY PLAN <small>cómo leer el plan de SQLite, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="10-lab-1"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const $=s=>raiz.querySelector(s);
+  const sql=$('#c10l1-sql'),out=$('#c10l1-out'),caja=$('#c10l1-caja');
+  const NS='http://www.w3.org/2000/svg';
+  let pg=null,analizada=false,creados=[];
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  async function base(){
+    if(pg)return pg;
+    decir('Descargando PostgreSQL…');
+    const bd=await bdListo();
+    pg=await bd.pg();
+    return pg;
+  }
+  const num=x=>(Math.round(x*100)/100).toLocaleString('es');
+  function nombreNodo(p){
+    let t=p['Node Type'];
+    if(p['Join Type']&&p['Join Type']!=='Inner'&&/Join|Loop/.test(t))t+=' ('+p['Join Type']+')';
+    return t;
+  }
+  function sobre(p){
+    if(p['Index Name'])return p['Index Name']+(p['Relation Name']?' en '+p['Relation Name']:'');
+    if(p['Relation Name'])return p['Relation Name']+(p['Alias']&&p['Alias']!==p['Relation Name']?' '+p['Alias']:'');
+    return '';
+  }
+  function cond(p){
+    const c=p['Index Cond']||p['Hash Cond']||p['Merge Cond']||p['Filter']||p['Join Filter']||p['Sort Key']&&('orden: '+p['Sort Key'].join(', '))||p['Group Key']&&('grupo: '+p['Group Key'].join(', '))||'';
+    return c;
+  }
+  function cortar(s,n){s=String(s).replace(/::[a-z ]+/g,'').replace(/\s+/g,' ');return s.length>n?s.slice(0,n-1)+'…':s;}
+  const NW=230,NH=84,GX=18,GY=34;
+  function dibujar(plan,ejecutado){
+    const hojasX=[];let x=8,maxD=0;
+    function lay(n,d){
+      maxD=Math.max(maxD,d);n._d=d;
+      const kids=n.Plans||[];
+      if(!kids.length){n._x=x;x+=NW+GX;}
+      else{kids.forEach(k=>lay(k,d+1));n._x=(kids[0]._x+kids[kids.length-1]._x)/2;}
+    }
+    lay(plan,0);
+    const W=Math.max(x+8-GX,NW+16),H=(maxD+1)*(NH+GY)+8-GY+8;
+    const svg=document.createElementNS(NS,'svg');
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('width',W);svg.setAttribute('height',H);svg.style.maxWidth='none';
+    function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;svg.appendChild(e);return e;}
+    let peor=1,nodos=0;
+    (function pintarNodo(n){
+      nodos++;
+      const y=8+n._d*(NH+GY);
+      (n.Plans||[]).forEach(k=>{pintarNodo(k);el('line',{x1:n._x+NW/2,y1:y+NH,x2:k._x+NW/2,y2:8+k._d*(NH+GY),class:'c10l1-lin'});});
+      const est=n['Plan Rows'],loops=n['Actual Loops']||1,real=ejecutado?(n['Actual Rows']*1):null;
+      let mal=false;
+      if(ejecutado&&real!==null){const a=Math.max(est,1),b=Math.max(real,1),r=Math.max(a/b,b/a);if(r>peor)peor=r;mal=r>=4;}
+      const usaIdx=/Index/.test(n['Node Type']);
+      el('rect',{x:n._x,y:y,width:NW,height:NH,rx:7,class:'c10l1-n'+(mal?' c10l1-mal':(usaIdx?' c10l1-idx':''))});
+      el('text',{x:n._x+10,y:y+17,class:'c10l1-tit'},cortar(nombreNodo(n),30));
+      el('text',{x:n._x+10,y:y+32,class:'c10l1-sub'},cortar(sobre(n),36));
+      el('text',{x:n._x+10,y:y+46,class:'c10l1-sub'},cortar(cond(n),36));
+      el('text',{x:n._x+10,y:y+62,class:'c10l1-fil'},'filas: est. '+num(est)+(ejecutado?'  real '+num(real)+(loops>1?' ×'+loops:''):''));
+      el('text',{x:n._x+10,y:y+77,class:'c10l1-sub'},'costo '+num(n['Startup Cost'])+'..'+num(n['Total Cost']));
+    })(plan);
+    caja.textContent='';caja.appendChild(svg);
+    caja.setAttribute('aria-label','Plan de ejecución con '+nodos+' operadores; el de arriba es '+plan['Node Type']);
+    return {peor,nodos};
+  }
+  async function ver(){
+    let q=sql.value.trim().replace(/;+\s*$/,'');
+    if(!/^(select|with)\b/i.test(q)){decir('Este visor solo muestra planes de SELECT (o WITH … SELECT). Para índices usa los botones de arriba.');return;}
+    try{
+      const d=await base(),bd=window.bdSQL;
+      const r=await bd.correrPG(d,'EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF, COSTS ON) '+q);
+      if(r.error){decir('El motor rechazó la consulta: '+r.error);return;}
+      let cel=r.resultados[0].filas[0][0];if(typeof cel==='string')cel=JSON.parse(cel);
+      const raizPlan=cel[0].Plan;
+      const info=dibujar(raizPlan,true);
+      $('#c10l1-meta').textContent=info.nodos+' operadores · estadísticas: '+(analizada?'actualizadas con ANALYZE':'sin ANALYZE todavía')+(creados.length?' · índices creados: '+creados.join(', '):'');
+      $('#c10l1-pie').textContent='Borde verde = usa un índice. Borde naranja = el optimizador se equivocó por 4 veces o más al estimar las filas. «est.» es lo que esperaba; «real», lo que pasó.';
+      const top=raizPlan,real=top['Actual Rows']*1;
+      decir('El plan empieza (arriba) con «'+nombreNodo(top)+'» y devuelve '+num(real)+' fila'+(real===1?'':'s')+'. '+(info.peor>=4?'Ojo: en algún operador la estimación falló por un factor de '+num(info.peor)+'. '+(analizada?'':'Prueba «ANALYZE» y vuelve a ver el plan.'):'Las estimaciones están cerca de la realidad (peor desvío: '+num(info.peor)+' veces).'));
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  async function ejecutar(cmd,msg,despues){
+    try{
+      const d=await base(),bd=window.bdSQL;
+      const r=await bd.correrPG(d,cmd);
+      if(r.error){decir('El motor dijo: '+r.error);return;}
+      if(despues)despues();
+      decir(msg+' Pulsa «Ver el plan» otra vez.');
+      if($('#c10l1-caja').firstChild)await ver();
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  $('#c10l1-correr').addEventListener('click',ver);
+  $('#c10l1-i1').addEventListener('click',()=>ejecutar('CREATE INDEX IF NOT EXISTS pedidos_cliente_lab ON pedidos(cliente_id)','Índice creado en pedidos(cliente_id).',()=>{if(!creados.includes('cliente_id'))creados.push('cliente_id');}));
+  $('#c10l1-i2').addEventListener('click',()=>ejecutar('CREATE INDEX IF NOT EXISTS pedidos_fecha_lab ON pedidos(fecha)','Índice creado en pedidos(fecha).',()=>{if(!creados.includes('fecha'))creados.push('fecha');}));
+  $('#c10l1-an').addEventListener('click',()=>ejecutar('ANALYZE','Estadísticas actualizadas: el optimizador volvió a contar filas y valores.',()=>{analizada=true;}));
+  $('#c10l1-qi').addEventListener('click',()=>ejecutar('DROP INDEX IF EXISTS pedidos_cliente_lab; DROP INDEX IF EXISTS pedidos_fecha_lab','Índices quitados.',()=>{creados=[];}));
+  raiz.querySelectorAll('.c10l1-ej button[data-sql]').forEach(b=>b.addEventListener('click',()=>{sql.value=b.dataset.sql;ver();}));
+  sql.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();ver();}});
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="10-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const FPP=100;
+  const sr=$('#c10l2-r'),ss=$('#c10l2-s'),sm=$('#c10l2-m'),ci=$('#c10l2-i'),co=$('#c10l2-o'),out=$('#c10l2-out');
+  const f=x=>Math.round(x).toLocaleString('es');
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  const lg=(x,b)=>Math.log(x)/Math.log(b);
+  function ordenar(p,M){ /* ordenamiento por mezcla externo: leer y escribir en cada pasada */
+    if(p<=M)return p; /* cabe en memoria: se ordena al leer */
+    const pasadas=1+Math.ceil(lg(Math.ceil(p/M),Math.max(M-1,2)));
+    return 2*p*pasadas;
+  }
+  function calc(){
+    const nR=Math.max(1,Math.round(Math.pow(10,+sr.value))),nS=Math.max(1,Math.round(Math.pow(10,+ss.value))),M=+sm.value;
+    const pR=Math.ceil(nR/FPP),pS=Math.ceil(nS/FPP);
+    const hS=Math.max(1,Math.ceil(lg(Math.max(nS,2),300)));
+    /* ciclos anidados */
+    const bloques=pR+Math.ceil(pR/Math.max(M-2,1))*pS;
+    const bloquesInv=pS+Math.ceil(pS/Math.max(M-2,1))*pR;
+    const conIdx=pR+nR*(hS+1);
+    let nl=Math.min(bloques,bloquesInv),nlTxt='en bloques';
+    if(ci.checked&&conIdx<nl){nl=conIdx;nlTxt='con índice: '+hS+'+1 páginas por fila de R';}
+    else if(bloquesInv<bloques)nlTxt='en bloques (S de fuera)';
+    /* hash */
+    const chica=Math.min(pR,pS);
+    const hs=chica<=M-2?pR+pS:3*(pR+pS);
+    const hsTxt=chica<=M-2?'la chica cabe en memoria: 1 pasada':'no cabe: se parte en cubos (3 pasadas)';
+    /* mezcla */
+    const mz=co.checked?pR+pS:ordenar(pR,M)+ordenar(pS,M)+pR+pS-(pR<=M?pR:0)-(pS<=M?pS:0);
+    const mzTxt=co.checked?'sin ordenar: solo mezclar':'ordenar las dos y mezclar';
+    return {nR,nS,M,pR,pS,nl,nlTxt,hs,hsTxt,mz,mzTxt};
+  }
+  function pintar(){
+    const c=calc();
+    $('#c10l2-rv').textContent=f(c.nR)+' filas';$('#c10l2-sv').textContent=f(c.nS)+' filas';$('#c10l2-mv').textContent=f(c.M)+' pág.';
+    const v=[c.nl,c.hs,c.mz],min=Math.min(...v);
+    const den=Math.log10(Math.max(1e9,Math.max(...v)*10));
+    [1,2,3].forEach((k,i)=>{
+      $('#c10l2-b'+k).style.width=Math.max(1,Math.log10(Math.max(v[i],1))/den*100)+'%';
+      $('#c10l2-v'+k).textContent=f(v[i])+' páginas';
+      $('#c10l2-b'+k).classList.toggle('c10l2-gana',v[i]===min);
+    });
+    $('#c10l2-t1').textContent=c.nlTxt;$('#c10l2-t2').textContent=c.hsTxt;$('#c10l2-t3').textContent=c.mzTxt;
+    const nom=['ciclos anidados','reunión por hash','reunión por mezcla'];
+    const ganadores=nom.filter((n,i)=>v[i]===min);
+    const orden=v.slice().sort((a,b)=>a-b);
+    const razon=orden[1]>min?(' (el siguiente cuesta '+(orden[1]/Math.max(min,1)).toFixed(1).replace('.',',')+' veces más)'):'';
+    decir('R ocupa '+f(c.pR)+' páginas y S, '+f(c.pS)+'. Elegiría: '+ganadores.join(' o ')+', con '+f(min)+' páginas'+razon+'. '+
+      (ganadores[0]==='ciclos anidados'?'Con pocas filas de fuera, buscar una por una es lo más barato.':ganadores[0]==='reunión por hash'?'La tabla hash evita ordenar y recorre cada tabla una sola vez.':'Mezclar dos entradas ordenadas es una pasada; el costo está en ordenarlas, y se esfuma si ya vienen ordenadas.'));
+  }
+  [sr,ss,sm,ci,co].forEach(e=>e.addEventListener('input',pintar));
+  raiz.querySelectorAll('.c10l2-ej button').forEach(b=>b.addEventListener('click',()=>{sr.value=b.dataset.r;ss.value=b.dataset.s;sm.value=b.dataset.m;ci.checked=b.dataset.i==='1';co.checked=b.dataset.o==='1';pintar();}));
+  pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="10-lab-3"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const $=s=>raiz.querySelector(s);
+  const sql=$('#c10l3-sql'),out=$('#c10l3-out');
+  let db=null,conLower=false;
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  async function base(){
+    if(db)return db;
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    db=await bd.sqlite();
+    db.exec('CREATE INDEX pedidos_fecha_lab ON pedidos(fecha); CREATE INDEX pedidos_cliente_lab ON pedidos(cliente_id);');
+    return db;
+  }
+  function indices(){
+    $('#c10l3-idx').innerHTML='';
+    const b=document.createElement('span');
+    b.textContent='Índices extra: pedidos(fecha), pedidos(cliente_id)'+(conLower?', clientes(lower(correo))':'')+'. Además, cada clave primaria y cada UNIQUE (como clientes.correo) tiene el suyo.';
+    $('#c10l3-idx').appendChild(b);
+  }
+  async function ver(){
+    try{
+      const d=await base(),bd=window.bdSQL;
+      const q=sql.value.trim().replace(/;+\s*$/,'');
+      if(!/^select\b/i.test(q)){decir('Este laboratorio solo mira consultas SELECT.');return;}
+      const r=bd.correr(d,'EXPLAIN QUERY PLAN '+q);
+      const caja=$('#c10l3-plan');caja.textContent='';
+      if(r.error){decir('El motor rechazó la consulta: '+r.error);$('#c10l3-meta').textContent='';return;}
+      const filas=r.resultados[0]?r.resultados[0].filas:[];
+      let busca=0,recorre=0;
+      filas.forEach(f=>{
+        const det=String(f[3]);
+        const p=document.createElement('div');p.className='c10l3-paso';
+        const ins=document.createElement('span');ins.className='c10l3-ins';
+        if(/^SEARCH/.test(det)){ins.classList.add('c10l3-bien');ins.textContent='SEARCH: usa índice';busca++;}
+        else if(/^SCAN/.test(det)){ins.classList.add('c10l3-mal');ins.textContent='SCAN: lee todo';recorre++;}
+        else{ins.classList.add('c10l3-neu');ins.textContent='otro paso';}
+        const t=document.createElement('span');t.textContent=det;
+        p.appendChild(ins);p.appendChild(t);caja.appendChild(p);
+      });
+      const r2=bd.correr(d,'SELECT COUNT(*) FROM ('+q+')');
+      const n=r2.resultados[0]?r2.resultados[0].filas[0][0]:'?';
+      $('#c10l3-meta').textContent='La consulta devuelve '+n+' fila'+(n===1?'':'s')+' ('+r2.ms.toFixed(1)+' ms en este navegador: con tan pocas filas el tiempo no distingue, el plan sí).';
+      indices();
+      const usa=/\bINDEX\b|PRIMARY KEY/.test(filas.map(f=>f[3]).join(' '));
+      decir(recorre&&!busca?'El motor recorre la tabla entera ('+recorre+' recorrido'+(recorre>1?'s':'')+'): la consulta devuelve '+n+' fila'+(n===1?'':'s')+' pero lee todas. Compara con la versión que escribe la condición sobre la columna «desnuda».':(usa?'El motor usa un índice para llegar a las '+n+' fila'+(n===1?'':'s')+' sin leer el resto.':'Plan sin recorridos de tabla.'));
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  async function idxLower(crear){
+    try{
+      const d=await base(),bd=window.bdSQL;
+      const r=bd.correr(d,crear?'CREATE INDEX IF NOT EXISTS clientes_correo_lower ON clientes(lower(correo))':'DROP INDEX IF EXISTS clientes_correo_lower');
+      if(r.error){decir('El motor dijo: '+r.error);return;}
+      conLower=crear;
+      sql.value="SELECT * FROM clientes WHERE lower(correo) = 'simon.rios@correo.example';";
+      await ver();
+      decir((crear?'Creaste un índice sobre la expresión lower(correo): ahora la consulta con lower() también encuentra su camino. ':'Quitaste el índice sobre lower(correo): la consulta vuelve a recorrer clientes. ')+out.textContent);
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  $('#c10l3-correr').addEventListener('click',ver);
+  $('#c10l3-crear').addEventListener('click',()=>idxLower(true));
+  $('#c10l3-quitar').addEventListener('click',()=>idxLower(false));
+  raiz.querySelectorAll('.c10l3-ej button[data-sql]').forEach(b=>b.addEventListener('click',()=>{sql.value=b.dataset.sql;ver();}));
+  sql.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();ver();}});
+  indices();
+})();
+</script>
+</body>
+</html>

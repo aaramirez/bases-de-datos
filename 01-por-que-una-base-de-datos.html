@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Por qué una base de datos · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="por-que-una-base-de-datos">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 01 DE 14</span><h1>De la hoja de cálculo a la base de datos</h1><p class="lede">Casi toda empresa empieza llevando sus datos en una hoja de cálculo, y casi toda empresa llega un día en que esa hoja ya no aguanta: hay tres copias del archivo, el mismo cliente escrito de cuatro formas y dos personas pisándose el trabajo. Este capítulo cuenta qué hace un sistema gestor de bases de datos que la hoja no puede hacer, de dónde viene la idea, qué familias existen hoy, cuándo conviene un servidor y cuándo una base dentro de la aplicación, y presenta la cadena de cafeterías cuya base recorrerá todo el curso.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>La hoja de cálculo que creció demasiado: copias, duplicados y dos personas editando a la vez</h2><div class="prose"><p>Una cadena de cafeterías, <b>Café Ejemplo</b>, nace con una sola sucursal y una hoja de cálculo. En la primera pestaña, la planilla de pedidos: una fila por cada producto vendido, con la fecha, la sucursal, el cliente, su correo, el producto, la categoría, el precio y la cantidad. Funciona de maravilla durante meses. Cinco sucursales y tres meses después, esa misma planilla tiene 3.237 filas, y todo lo que era cómodo se vuelve una trampa.</p><p>Así se ven las primeras filas (abreviamos «Café Ejemplo Centro» a «Centro»):</p><div class="tbl"><table><thead><tr><th>pedido</th><th>fecha</th><th>sucursal</th><th>cliente</th><th>correo</th><th>producto</th><th>categoría</th><th>precio</th><th>cant.</th></tr></thead><tbody><tr><td>1001</td><td>2026-01-01</td><td>Centro</td><td>Leticia Serrano</td><td>leticia.serrano@correo.example</td><td>Café frío</td><td>Bebidas frías</td><td>3,25</td><td>1</td></tr><tr><td>1001</td><td>2026-01-01</td><td>Centro</td><td>Leticia Serrano</td><td>leticia.serrano@correo.example</td><td>Galleta de avena</td><td>Pastelería</td><td>1,25</td><td>1</td></tr><tr><td>1002</td><td>2026-01-01</td><td>Centro</td><td>Gloria Quintero</td><td>gloria.quintero@correo.example</td><td>Capuchino</td><td>Café</td><td>2,50</td><td>1</td></tr><tr><td>1002</td><td>2026-01-01</td><td>Centro</td><td>Gloria Quintero</td><td>gloria.quintero@correo.example</td><td>Croissant</td><td>Pastelería</td><td>1,75</td><td>1</td></tr><tr><td>1002</td><td>2026-01-01</td><td>Centro</td><td>Gloria Quintero</td><td>gloria.quintero@correo.example</td><td>Pastel de zanahoria</td><td>Pastelería</td><td>3,50</td><td>1</td></tr><tr><td>1002</td><td>2026-01-01</td><td>Centro</td><td>Gloria Quintero</td><td>gloria.quintero@correo.example</td><td>Sándwich de pavo</td><td>Salados</td><td>4,50</td><td>1</td></tr></tbody></table></div></div><div class="analogia"><b>Imagínalo así</b><p>Imagina una libreta de anotaciones donde, cada vez que vendes algo, copias de nuevo la dirección completa del cliente, el nombre del producto y su categoría. Mientras la libreta es corta, escribir de más es inofensivo. Cuando tiene miles de renglones, un solo cambio de dirección significa buscar y corregir cada renglón donde aparece, y basta olvidar uno para que la libreta diga dos cosas distintas. Un archivero con fichas (una ficha por cliente, otra por producto, y en la venta solo el número de cada ficha) resuelve el problema de raíz. Una base de datos es ese archivero, con un bibliotecario muy rápido.</p></div><div class="prose"><p>Miremos con calma qué se rompe, porque cada grieta tiene su propio remedio más adelante en el curso.</p><p><b>Datos repetidos.</b> El correo de cada cliente aparece en todas las líneas de todos sus pedidos, y el nombre y la categoría de cada producto aparecen en cada venta. Si un cliente cambia de correo hay que tocar decenas de celdas, y si se olvida una, la hoja se contradice a sí misma. Los especialistas llaman a esto <b>anomalías de actualización</b> (<i>update anomalies</i>); el <a href="08-normalizacion.html">capítulo 8</a> las estudia y da la cura sistemática, la <b>normalización</b> (<i>normalization</i>).</p><p><b>Copias.</b> Alguien quiere trabajar en casa y manda el archivo por correo. Otro lo guarda como <code>pedidos_final_v3_NUEVO.xlsx</code>. En una semana hay cuatro versiones y nadie sabe cuál es la verdadera. Una hoja es un <b>archivo</b>, y un archivo se copia con toda facilidad: no hay una única fuente de verdad.</p><p><b>Dos personas a la vez.</b> Si dos cajeras abren la misma planilla y cada una agrega sus ventas, quien guarda al final se lleva el archivo, y los cambios de la otra desaparecen sin aviso. Los programas de hojas en línea mejoran esto, pero siguen sin dar garantías sobre qué pasa cuando dos cambios chocan. Es el problema de la <b>concurrencia</b> (<i>concurrency</i>), que el <a href="12-concurrencia-y-aislamiento.html">capítulo 12</a> resuelve con <b>transacciones</b> y niveles de aislamiento.</p><p><b>Nada impide el error.</b> Una celda de precio acepta «2,50», «dos con cincuenta» y «n/a». Una fecha puede ser «31/02». El mismo producto puede estar escrito «Capuchino» y «capucino», y para la hoja son productos distintos. La hoja no sabe qué significa cada columna, así que no puede defenderla.</p><p><b>Un límite de tamaño.</b> Un libro de Excel moderno admite 1.048.576 filas por hoja, según las especificaciones publicadas por Microsoft. Parece mucho, pero una cadena con miles de ventas diarias lo alcanza, y mucho antes la hoja se vuelve lenta. El límite del formato antiguo, <code>.xls</code>, era de 65.536 filas.</p><p><b>Preguntar es trabajo manual.</b> «¿Cuántos capuchinos vendió Mirador en febrero?» obliga a filtrar, contar y rezar para que el filtro no se haya quedado a medio aplicar. Las tablas dinámicas ayudan, pero cada pregunta nueva se arma a mano. En una base de datos, la misma pregunta es una frase en <b>SQL</b> (<i>Structured Query Language</i>, lenguaje de consulta estructurado) y se responde en un instante.</p></div><figure class="fig fig-esquema" id="01-diagrama-1"><div class="lienzo"><svg viewBox="0 0 950 376" style="min-width:880px" role="img" aria-label="Dos formas de guardar los mismos pedidos de Café Ejemplo. A la izquierda, una hoja de cálculo plana de ocho filas con las columnas pedido, cliente, producto, categoría y precio, donde se resaltan las celdas repetidas: la cliente Gloria Quintero aparece tres veces, Capuchino y su categoría Café aparecen cuatro veces y Pastelería aparece tres. A la derecha, los mismos datos repartidos en cuatro tablas pequeñas: clientes, productos, pedidos y detalle de pedido, que se enlazan por números (id) y donde cada nombre vive en una sola fila." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s01d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA MISMA INFORMACIÓN, EN UNA HOJA PLANA Y EN TABLAS SEPARADAS</text>
+<text x="20" y="48" class="t t-s t-b" text-anchor="start">Hoja de cálculo: una fila por línea, todo repetido</text>
+<rect x="20" y="70" width="50" height="26" rx="3" class="c-red"/>
+<text x="45.0" y="87.0" class="t t-s t-b" text-anchor="middle">pedido</text>
+<rect x="70" y="70" width="124" height="26" rx="3" class="c-red"/>
+<text x="132.0" y="87.0" class="t t-s t-b" text-anchor="middle">cliente</text>
+<rect x="194" y="70" width="132" height="26" rx="3" class="c-red"/>
+<text x="260.0" y="87.0" class="t t-s t-b" text-anchor="middle">producto</text>
+<rect x="326" y="70" width="96" height="26" rx="3" class="c-red"/>
+<text x="374.0" y="87.0" class="t t-s t-b" text-anchor="middle">categoría</text>
+<rect x="422" y="70" width="48" height="26" rx="3" class="c-red"/>
+<text x="446.0" y="87.0" class="t t-s t-b" text-anchor="middle">precio</text>
+<rect x="20" y="96" width="50" height="26" rx="3" class="caja"/>
+<text x="45.0" y="113.0" class="t t-s" text-anchor="middle">1001</text>
+<rect x="70" y="96" width="124" height="26" rx="3" class="caja"/>
+<text x="132.0" y="113.0" class="t t-s" text-anchor="middle">Leticia Serrano</text>
+<rect x="194" y="96" width="132" height="26" rx="3" class="caja"/>
+<text x="260.0" y="113.0" class="t t-s" text-anchor="middle">Café frío</text>
+<rect x="326" y="96" width="96" height="26" rx="3" class="caja"/>
+<text x="374.0" y="113.0" class="t t-s" text-anchor="middle">Bebidas frías</text>
+<rect x="422" y="96" width="48" height="26" rx="3" class="caja"/>
+<text x="446.0" y="113.0" class="t t-s" text-anchor="middle">3,25</text>
+<rect x="20" y="122" width="50" height="26" rx="3" class="caja"/>
+<text x="45.0" y="139.0" class="t t-s" text-anchor="middle">1001</text>
+<rect x="70" y="122" width="124" height="26" rx="3" class="caja"/>
+<text x="132.0" y="139.0" class="t t-s" text-anchor="middle">Leticia Serrano</text>
+<rect x="194" y="122" width="132" height="26" rx="3" class="caja"/>
+<text x="260.0" y="139.0" class="t t-s" text-anchor="middle">Galleta de avena</text>
+<rect x="326" y="122" width="96" height="26" rx="3" class="c-fis"/>
+<text x="374.0" y="139.0" class="t t-s" text-anchor="middle">Pastelería</text>
+<rect x="422" y="122" width="48" height="26" rx="3" class="caja"/>
+<text x="446.0" y="139.0" class="t t-s" text-anchor="middle">1,25</text>
+<rect x="20" y="148" width="50" height="26" rx="3" class="caja"/>
+<text x="45.0" y="165.0" class="t t-s" text-anchor="middle">1002</text>
+<rect x="70" y="148" width="124" height="26" rx="3" class="c-fis"/>
+<text x="132.0" y="165.0" class="t t-s" text-anchor="middle">Gloria Quintero</text>
+<rect x="194" y="148" width="132" height="26" rx="3" class="c-fis"/>
+<text x="260.0" y="165.0" class="t t-s" text-anchor="middle">Capuchino</text>
+<rect x="326" y="148" width="96" height="26" rx="3" class="c-fis"/>
+<text x="374.0" y="165.0" class="t t-s" text-anchor="middle">Café</text>
+<rect x="422" y="148" width="48" height="26" rx="3" class="caja"/>
+<text x="446.0" y="165.0" class="t t-s" text-anchor="middle">2,50</text>
+<rect x="20" y="174" width="50" height="26" rx="3" class="caja"/>
+<text x="45.0" y="191.0" class="t t-s" text-anchor="middle">1002</text>
+<rect x="70" y="174" width="124" height="26" rx="3" class="c-fis"/>
+<text x="132.0" y="191.0" class="t t-s" text-anchor="middle">Gloria Quintero</text>
+<rect x="194" y="174" width="132" height="26" rx="3" class="caja"/>
+<text x="260.0" y="191.0" class="t t-s" text-anchor="middle">Croissant</text>
+<rect x="326" y="174" width="96" height="26" rx="3" class="c-fis"/>
+<text x="374.0" y="191.0" class="t t-s" text-anchor="middle">Pastelería</text>
+<rect x="422" y="174" width="48" height="26" rx="3" class="caja"/>
+<text x="446.0" y="191.0" class="t t-s" text-anchor="middle">1,75</text>
+<rect x="20" y="200" width="50" height="26" rx="3" class="caja"/>
+<text x="45.0" y="217.0" class="t t-s" text-anchor="middle">1002</text>
+<rect x="70" y="200" width="124" height="26" rx="3" class="c-fis"/>
+<text x="132.0" y="217.0" class="t t-s" text-anchor="middle">Gloria Quintero</text>
+<rect x="194" y="200" width="132" height="26" rx="3" class="caja"/>
+<text x="260.0" y="217.0" class="t t-s" text-anchor="middle">Pastel de zanahoria</text>
+<rect x="326" y="200" width="96" height="26" rx="3" class="c-fis"/>
+<text x="374.0" y="217.0" class="t t-s" text-anchor="middle">Pastelería</text>
+<rect x="422" y="200" width="48" height="26" rx="3" class="caja"/>
+<text x="446.0" y="217.0" class="t t-s" text-anchor="middle">3,50</text>
+<rect x="20" y="226" width="50" height="26" rx="3" class="caja"/>
+<text x="45.0" y="243.0" class="t t-s" text-anchor="middle">1004</text>
+<rect x="70" y="226" width="124" height="26" rx="3" class="caja"/>
+<text x="132.0" y="243.0" class="t t-s t-m" text-anchor="middle">—</text>
+<rect x="194" y="226" width="132" height="26" rx="3" class="c-fis"/>
+<text x="260.0" y="243.0" class="t t-s" text-anchor="middle">Capuchino</text>
+<rect x="326" y="226" width="96" height="26" rx="3" class="c-fis"/>
+<text x="374.0" y="243.0" class="t t-s" text-anchor="middle">Café</text>
+<rect x="422" y="226" width="48" height="26" rx="3" class="caja"/>
+<text x="446.0" y="243.0" class="t t-s" text-anchor="middle">2,50</text>
+<rect x="20" y="252" width="50" height="26" rx="3" class="caja"/>
+<text x="45.0" y="269.0" class="t t-s" text-anchor="middle">1007</text>
+<rect x="70" y="252" width="124" height="26" rx="3" class="caja"/>
+<text x="132.0" y="269.0" class="t t-s" text-anchor="middle">Gloria Orozco</text>
+<rect x="194" y="252" width="132" height="26" rx="3" class="c-fis"/>
+<text x="260.0" y="269.0" class="t t-s" text-anchor="middle">Capuchino</text>
+<rect x="326" y="252" width="96" height="26" rx="3" class="c-fis"/>
+<text x="374.0" y="269.0" class="t t-s" text-anchor="middle">Café</text>
+<rect x="422" y="252" width="48" height="26" rx="3" class="caja"/>
+<text x="446.0" y="269.0" class="t t-s" text-anchor="middle">2,50</text>
+<rect x="20" y="278" width="50" height="26" rx="3" class="caja"/>
+<text x="45.0" y="295.0" class="t t-s" text-anchor="middle">1010</text>
+<rect x="70" y="278" width="124" height="26" rx="3" class="caja"/>
+<text x="132.0" y="295.0" class="t t-s t-m" text-anchor="middle">—</text>
+<rect x="194" y="278" width="132" height="26" rx="3" class="c-fis"/>
+<text x="260.0" y="295.0" class="t t-s" text-anchor="middle">Capuchino</text>
+<rect x="326" y="278" width="96" height="26" rx="3" class="c-fis"/>
+<text x="374.0" y="295.0" class="t t-s" text-anchor="middle">Café</text>
+<rect x="422" y="278" width="48" height="26" rx="3" class="caja"/>
+<text x="446.0" y="295.0" class="t t-s" text-anchor="middle">2,50</text>
+<text x="20" y="322" class="t t-s" text-anchor="start">Resaltado: lo que se repite. Cambiar «Capuchino» o «Café»</text>
+<text x="20" y="338" class="t t-s" text-anchor="start">obliga a corregir cada fila donde aparece (en la planilla</text>
+<text x="20" y="354" class="t t-s" text-anchor="start">completa, 344 filas solo para el capuchino).</text>
+<line x1="476" y1="190" x2="530" y2="190" class="ln" marker-end="url(#s01d1-m)" style="stroke-width:2"/>
+<text x="503" y="176" class="t t-s t-m" text-anchor="middle">repartir</text>
+<text x="548" y="48" class="t t-s t-b" text-anchor="start">Tablas separadas: cada dato en un solo lugar</text>
+<text x="548" y="63" class="t t-xs t-b t-m" text-anchor="start">clientes</text>
+<rect x="548" y="70" width="34" height="22" rx="3" class="c-red"/>
+<text x="565.0" y="85.0" class="t t-s t-b" text-anchor="middle">id</text>
+<rect x="582" y="70" width="140" height="22" rx="3" class="c-red"/>
+<text x="652.0" y="85.0" class="t t-s t-b" text-anchor="middle">nombre</text>
+<rect x="548" y="92" width="34" height="22" rx="3" class="caja"/>
+<text x="565.0" y="107.0" class="t t-s" text-anchor="middle">42</text>
+<rect x="582" y="92" width="140" height="22" rx="3" class="c-fis"/>
+<text x="652.0" y="107.0" class="t t-s" text-anchor="middle">Gloria Quintero</text>
+<rect x="548" y="114" width="34" height="22" rx="3" class="caja"/>
+<text x="565.0" y="129.0" class="t t-s" text-anchor="middle">49</text>
+<rect x="582" y="114" width="140" height="22" rx="3" class="caja"/>
+<text x="652.0" y="129.0" class="t t-s" text-anchor="middle">Leticia Serrano</text>
+<rect x="548" y="136" width="34" height="22" rx="3" class="caja"/>
+<text x="565.0" y="151.0" class="t t-s" text-anchor="middle">55</text>
+<rect x="582" y="136" width="140" height="22" rx="3" class="caja"/>
+<text x="652.0" y="151.0" class="t t-s" text-anchor="middle">Gloria Orozco</text>
+<text x="736" y="63" class="t t-xs t-b t-m" text-anchor="start">productos</text>
+<rect x="736" y="70" width="30" height="22" rx="3" class="c-red"/>
+<text x="751.0" y="85.0" class="t t-s t-b" text-anchor="middle">id</text>
+<rect x="766" y="70" width="96" height="22" rx="3" class="c-red"/>
+<text x="814.0" y="85.0" class="t t-s t-b" text-anchor="middle">nombre</text>
+<rect x="862" y="70" width="34" height="22" rx="3" class="c-red"/>
+<text x="879.0" y="85.0" class="t t-s t-b" text-anchor="middle">cat.</text>
+<rect x="896" y="70" width="44" height="22" rx="3" class="c-red"/>
+<text x="918.0" y="85.0" class="t t-s t-b" text-anchor="middle">precio</text>
+<rect x="736" y="92" width="30" height="22" rx="3" class="caja"/>
+<text x="751.0" y="107.0" class="t t-s" text-anchor="middle">3</text>
+<rect x="766" y="92" width="96" height="22" rx="3" class="c-fis"/>
+<text x="814.0" y="107.0" class="t t-s" text-anchor="middle">Capuchino</text>
+<rect x="862" y="92" width="34" height="22" rx="3" class="caja"/>
+<text x="879.0" y="107.0" class="t t-s" text-anchor="middle">5</text>
+<rect x="896" y="92" width="44" height="22" rx="3" class="caja"/>
+<text x="918.0" y="107.0" class="t t-s" text-anchor="middle">2,75</text>
+<rect x="736" y="114" width="30" height="22" rx="3" class="caja"/>
+<text x="751.0" y="129.0" class="t t-s" text-anchor="middle">13</text>
+<rect x="766" y="114" width="96" height="22" rx="3" class="caja"/>
+<text x="814.0" y="129.0" class="t t-s" text-anchor="middle">Croissant</text>
+<rect x="862" y="114" width="34" height="22" rx="3" class="caja"/>
+<text x="879.0" y="129.0" class="t t-s" text-anchor="middle">7</text>
+<rect x="896" y="114" width="44" height="22" rx="3" class="caja"/>
+<text x="918.0" y="129.0" class="t t-s" text-anchor="middle">1,75</text>
+<rect x="736" y="136" width="30" height="22" rx="3" class="caja"/>
+<text x="751.0" y="151.0" class="t t-s" text-anchor="middle">14</text>
+<rect x="766" y="136" width="96" height="22" rx="3" class="caja"/>
+<text x="814.0" y="151.0" class="t t-s" text-anchor="middle">Pastel zanah.</text>
+<rect x="862" y="136" width="34" height="22" rx="3" class="caja"/>
+<text x="879.0" y="151.0" class="t t-s" text-anchor="middle">7</text>
+<rect x="896" y="136" width="44" height="22" rx="3" class="caja"/>
+<text x="918.0" y="151.0" class="t t-s" text-anchor="middle">3,50</text>
+<text x="548" y="193" class="t t-xs t-b t-m" text-anchor="start">pedidos</text>
+<rect x="548" y="200" width="56" height="22" rx="3" class="c-red"/>
+<text x="576.0" y="215.0" class="t t-s t-b" text-anchor="middle">id</text>
+<rect x="604" y="200" width="118" height="22" rx="3" class="c-red"/>
+<text x="663.0" y="215.0" class="t t-s t-b" text-anchor="middle">cliente_id</text>
+<rect x="548" y="222" width="56" height="22" rx="3" class="caja"/>
+<text x="576.0" y="237.0" class="t t-s" text-anchor="middle">1002</text>
+<rect x="604" y="222" width="118" height="22" rx="3" class="caja"/>
+<text x="663.0" y="237.0" class="t t-s" text-anchor="middle">42</text>
+<rect x="548" y="244" width="56" height="22" rx="3" class="caja"/>
+<text x="576.0" y="259.0" class="t t-s" text-anchor="middle">1004</text>
+<rect x="604" y="244" width="118" height="22" rx="3" class="caja"/>
+<text x="663.0" y="259.0" class="t t-s t-m" text-anchor="middle">—</text>
+<rect x="548" y="266" width="56" height="22" rx="3" class="caja"/>
+<text x="576.0" y="281.0" class="t t-s" text-anchor="middle">1007</text>
+<rect x="604" y="266" width="118" height="22" rx="3" class="caja"/>
+<text x="663.0" y="281.0" class="t t-s" text-anchor="middle">55</text>
+<text x="736" y="193" class="t t-xs t-b t-m" text-anchor="start">detalle_pedido</text>
+<rect x="736" y="200" width="48" height="22" rx="3" class="c-red"/>
+<text x="760.0" y="215.0" class="t t-s t-b" text-anchor="middle">pedido</text>
+<rect x="784" y="200" width="60" height="22" rx="3" class="c-red"/>
+<text x="814.0" y="215.0" class="t t-s t-b" text-anchor="middle">producto</text>
+<rect x="844" y="200" width="40" height="22" rx="3" class="c-red"/>
+<text x="864.0" y="215.0" class="t t-s t-b" text-anchor="middle">cant.</text>
+<rect x="884" y="200" width="48" height="22" rx="3" class="c-red"/>
+<text x="908.0" y="215.0" class="t t-s t-b" text-anchor="middle">precio</text>
+<rect x="736" y="222" width="48" height="22" rx="3" class="caja"/>
+<text x="760.0" y="237.0" class="t t-s" text-anchor="middle">1002</text>
+<rect x="784" y="222" width="60" height="22" rx="3" class="c-fis"/>
+<text x="814.0" y="237.0" class="t t-s" text-anchor="middle">3</text>
+<rect x="844" y="222" width="40" height="22" rx="3" class="caja"/>
+<text x="864.0" y="237.0" class="t t-s" text-anchor="middle">1</text>
+<rect x="884" y="222" width="48" height="22" rx="3" class="caja"/>
+<text x="908.0" y="237.0" class="t t-s" text-anchor="middle">2,50</text>
+<rect x="736" y="244" width="48" height="22" rx="3" class="caja"/>
+<text x="760.0" y="259.0" class="t t-s" text-anchor="middle">1002</text>
+<rect x="784" y="244" width="60" height="22" rx="3" class="caja"/>
+<text x="814.0" y="259.0" class="t t-s" text-anchor="middle">13</text>
+<rect x="844" y="244" width="40" height="22" rx="3" class="caja"/>
+<text x="864.0" y="259.0" class="t t-s" text-anchor="middle">1</text>
+<rect x="884" y="244" width="48" height="22" rx="3" class="caja"/>
+<text x="908.0" y="259.0" class="t t-s" text-anchor="middle">1,75</text>
+<rect x="736" y="266" width="48" height="22" rx="3" class="caja"/>
+<text x="760.0" y="281.0" class="t t-s" text-anchor="middle">1004</text>
+<rect x="784" y="266" width="60" height="22" rx="3" class="c-fis"/>
+<text x="814.0" y="281.0" class="t t-s" text-anchor="middle">3</text>
+<rect x="844" y="266" width="40" height="22" rx="3" class="caja"/>
+<text x="864.0" y="281.0" class="t t-s" text-anchor="middle">1</text>
+<rect x="884" y="266" width="48" height="22" rx="3" class="caja"/>
+<text x="908.0" y="281.0" class="t t-s" text-anchor="middle">2,50</text>
+<text x="548" y="322" class="t t-s" text-anchor="start">«Capuchino» vive en una sola fila de productos; las ventas</text>
+<text x="548" y="338" class="t t-s" text-anchor="start">apuntan a ella con su número (3). El precio de cada venta</text>
+<text x="548" y="354" class="t t-s" text-anchor="start">queda en detalle_pedido: el pasado no cambia.</text>
+</svg></div><figcaption><b>La misma información, en una hoja plana y en tablas separadas.</b> A la izquierda, la planilla: cada línea repite el cliente, su correo, el producto y su categoría, y se resaltan las celdas que dicen lo mismo («Capuchino», «Café», el nombre de Gloria). Solo se dibujan algunas filas de la planilla. A la derecha, el mismo contenido repartido: una tabla de clientes, una de productos, una de pedidos y una de líneas de detalle que apuntan a las demás con un número. Cada dato vive en un solo lugar.</figcaption></figure><div class="lab" id="01-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>La misma planilla en una hoja y en tablas: cambia un dato y cuenta cuántas celdas hay que tocar</h3></div><p class="hint">Elige qué quieres cambiar (el precio de un producto, el nombre de un cliente, el nombre de una sucursal) y mira cuántas celdas hay que tocar en la hoja y cuántas en las tablas. Después simula que solo alcanzas a corregir una parte de las filas de la hoja y mira qué dice entonces la planilla. Prueba con el capuchino: tiene dos precios en la historia, y la hoja no distingue «el precio» de «el precio de ese día».</p><style>
+[id="01-lab-1"] .c1l1-par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+[id="01-lab-1"] .c1l1-pan{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);min-width:0}
+[id="01-lab-1"] .c1l1-pan h4{margin:0 0 6px;font:700 .78rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="01-lab-1"] .c1l1-n{font:700 1.9rem var(--f-mono);line-height:1.1}
+[id="01-lab-1"] .c1l1-n small{display:block;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="01-lab-1"] .c1l1-hoja .c1l1-n{color:var(--warm)}
+[id="01-lab-1"] .c1l1-tab .c1l1-n{color:var(--accent)}
+[id="01-lab-1"] .c1l1-cuad{display:flex;flex-wrap:wrap;gap:2px;margin:8px 0 4px;min-height:14px}
+[id="01-lab-1"] .c1l1-cuad i{display:block;width:10px;height:10px;border-radius:2px;background:var(--warm)}
+[id="01-lab-1"] .c1l1-cuad i.ok{background:var(--good)}
+[id="01-lab-1"] .c1l1-cuad i.na{background:var(--line)}
+[id="01-lab-1"] .c1l1-nota{font:500 .8rem var(--f-display);color:var(--muted);margin:2px 0 0}
+[id="01-lab-1"] .c1l1-fila{overflow-x:auto;margin:6px 0 4px}
+[id="01-lab-1"] .c1l1-fila table{border-collapse:collapse;font:500 .82rem var(--f-mono)}
+[id="01-lab-1"] .c1l1-fila th,[id="01-lab-1"] .c1l1-fila td{border:1px solid var(--line);padding:3px 8px;text-align:left;white-space:nowrap}
+[id="01-lab-1"] .c1l1-fila th{background:var(--paper);font-weight:700}
+[id="01-lab-1"] .c1l1-fila td.sel{background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:-2px;font-weight:700}
+</style>
+<div class="opciones">
+  <label>Qué quieres cambiar
+    <select id="c1l1-ent" aria-label="Entidad que se cambia"></select>
+  </label>
+  <label>Qué dato de esa fila
+    <select id="c1l1-atr" aria-label="Dato que se cambia"></select>
+  </label>
+</div>
+<div class="ctls">
+  <div class="ctl"><label for="c1l1-k">Filas de la hoja que alcanzas a corregir</label><output id="c1l1-k-o"></output><input type="range" id="c1l1-k" min="0" max="1" step="1" value="0"></div>
+</div>
+<div class="btns" role="group" aria-label="Atajos">
+  <button type="button" id="c1l1-todo">Corregir todas las filas</button>
+  <button type="button" id="c1l1-cero">Empezar de nuevo</button>
+</div>
+<div class="c1l1-par">
+  <div class="c1l1-pan c1l1-hoja">
+    <h4>Hoja de cálculo (una fila por línea de pedido)</h4>
+    <div class="c1l1-n"><span id="c1l1-nh">0</span><small id="c1l1-nht">celdas por tocar</small></div>
+    <div class="c1l1-cuad" id="c1l1-cuad" aria-hidden="true"></div>
+    <p class="c1l1-nota" id="c1l1-esc"></p>
+  </div>
+  <div class="c1l1-pan c1l1-tab">
+    <h4>Tablas (cada dato en su sitio)</h4>
+    <div class="c1l1-n"><span id="c1l1-nt">1</span><small>celda por tocar</small></div>
+    <div class="c1l1-fila" id="c1l1-fila" aria-hidden="true"></div>
+    <p class="c1l1-nota" id="c1l1-ref"></p>
+  </div>
+</div>
+<div class="readout texto" id="c1l1-out" aria-live="polite"><span></span></div>
+<p class="hint">Los números salen de la base de Café Ejemplo: la planilla completa tiene 3.237 filas, una por cada línea de detalle de los 1.800 pedidos. Cada cuadro de la hoja representa una o varias filas que contienen el dato.</p></div><div class="caso"><b>Un caso real</b><p>En octubre de 2020, Public Health England, la agencia de salud pública de Inglaterra, dejó de reportar casi 16.000 casos de covid-19 durante unos días. La causa, según la BBC (<i>British Broadcasting Corporation</i>, la radiotelevisión pública británica), fue que unos procesos automáticos juntaban los resultados de las pruebas en plantillas de Excel en el formato antiguo <code>.xls</code>, que solo admite unas 65.000 filas. Como cada caso ocupaba varias filas, cada plantilla se llenaba con unos 1.400 casos y los demás se perdían sin que nadie lo notara. No fue un error de cálculo: fue usar una hoja de cálculo como si fuera una base de datos. Una base de datos habría rechazado o al menos avisado, y no habría tenido ese tope.</p></div></section>
+<section><h2>Qué hace un sistema gestor de bases de datos: guardar, consultar, proteger y compartir</h2><div class="prose"><p>Una <b>base de datos</b> (<i>database</i>) es un conjunto organizado de datos relacionados entre sí, guardados de forma que muchos programas y personas puedan usarlos a la vez. Un <b>sistema gestor de bases de datos</b>, SGBD (<i>database management system</i>, DBMS), es el programa que la administra: ejemplos son PostgreSQL, MySQL, SQLite, SQL Server y Oracle Database. En la conversación diaria se dice «la base de datos» para ambas cosas, y mientras no cause confusión, haremos lo mismo.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en una biblioteca con un bibliotecario excelente. Guarda cada libro en su sitio con un sistema de clasificación, te lo encuentra en segundos aunque haya cien mil, no deja que nadie se lleve un libro sin registrarlo ni que alguien rompa las páginas del archivo, y atiende a cuarenta lectores a la vez sin que dos se queden con el mismo ejemplar. Tú no vas a los estantes: le pides al bibliotecario lo que quieres. El SGBD es ese bibliotecario, y los datos de la empresa son los libros.</p></div><div class="prose"><p>Ese bibliotecario hace cuatro trabajos, y cada uno corresponde a una promesa que la hoja de cálculo no puede cumplir.</p><div class="tbl"><table><thead><tr><th>Trabajo</th><th>Qué promete</th><th>En Café Ejemplo</th><th>Dónde se estudia</th></tr></thead><tbody><tr><td><b>Guardar</b></td><td>Los datos tienen estructura, tipos y reglas, y se escriben en disco de forma ordenada</td><td>Un precio es un número positivo; un pedido tiene fecha</td><td>Capítulos 2, 6 y 9</td></tr><tr><td><b>Consultar</b></td><td>Preguntar «qué quiero» y recibir la respuesta rápido aunque haya millones de filas</td><td>«Ventas por sucursal en febrero»</td><td>Capítulos 3 a 5, 9 y 10</td></tr><tr><td><b>Proteger</b></td><td>Datos íntegros, cambios que se hacen completos o no se hacen, recuperación tras una caída y permisos</td><td>Un pedido no puede apuntar a una sucursal que no existe</td><td>Capítulos 2, 6 y 11</td></tr><tr><td><b>Compartir</b></td><td>Muchos usuarios a la vez sin pisarse</td><td>Dos cajeros cobrando en la misma sucursal</td><td>Capítulo 12</td></tr></tbody></table></div><p>Lo más importante no está en la tabla: el SGBD <b>separa los datos de los programas que los usan</b>. La caja registradora, la aplicación de reportes y la hoja de la contadora piden datos al mismo sistema; ninguna sabe en qué archivos ni en qué orden se guardan. Esa separación se llama <b>independencia de los datos</b> (<i>data independence</i>) y tiene dos mitades. Con la <b>independencia física</b>, el administrador puede cambiar cómo se guardan los datos (añadir un <b>índice</b> o <i>index</i>, una estructura auxiliar que acelera las búsquedas como el índice de un libro, o mover un archivo) sin que los programas cambien. Con la <b>independencia lógica</b>, puede agregar una columna o crear una <b>vista</b> (<i>view</i>, una consulta guardada con nombre que se usa como si fuera una tabla) sin romper los programas existentes. Esta idea viene de los años 70, cuando un comité de estándares de Estados Unidos propuso describir un sistema en tres niveles (la arquitectura <b>ANSI/SPARC</b>, del <i>American National Standards Institute</i>, el instituto estadounidense de normalización, y su comité SPARC, <i>Standards Planning and Requirements Committee</i>), y sigue siendo la razón de ser de todo el campo.</p><p>El lenguaje en que las aplicaciones y las personas le hablan al SGBD es SQL (se dice «ese-cu-ele» o «síquel»). SQL es <b>declarativo</b>: dices qué quieres, no cómo obtenerlo. Un ejemplo, ya contra la base de la cadena:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT nombre, precio FROM productos WHERE precio &gt;= 4 ORDER BY precio DESC;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cuando el SGBD recibe esa frase, la analiza (los compiladores hacen algo parecido con el código de un programa; está en <a href="https://aaramirez.github.io/compiladores/03-analisis-sintactico-descendente.html" target="_blank" rel="noopener">Compiladores</a>), un <b>optimizador</b> (<i>query optimizer</i>) elige la manera más barata de responderla, un <b>ejecutor</b> (<i>executor</i>) la lleva a cabo y un <b>gestor de almacenamiento</b> (<i>storage manager</i>) lee las páginas del disco que hagan falta. Ese recorrido, de la frase a las páginas leídas, tiene su propio capítulo: el <a href="10-ejecucion-de-consultas.html">capítulo 10</a> abre esa caja; por ahora basta saber que existe.</p></div><figure class="fig fig-arquitectura" id="01-diagrama-2"><div class="lienzo"><svg viewBox="0 0 940 490" style="min-width:860px" role="img" aria-label="Dónde está el sistema gestor de bases de datos. Arriba, tres programas distintos (la caja registradora, la aplicación de reportes y la hoja de la contadora) le envían consultas en SQL. Dentro del sistema gestor, de arriba abajo: analizador, optimizador, ejecutor, gestor de transacciones, control de concurrencia y gestor de almacenamiento. Debajo, los archivos en disco: tablas, índices y registro de cambios. A la derecha, los cuatro trabajos: consultar, proteger, compartir y guardar, cada uno ligado a las piezas que lo hacen." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s01d2-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s01d2-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DÓNDE ESTÁ EL SISTEMA GESTOR DE BASES DE DATOS</text>
+<rect x="40" y="40" width="175" height="44" rx="6" class="c-apl"/>
+<text x="127.5" y="67" class="t t-s t-b" text-anchor="middle">Caja registradora</text>
+<line x1="127.5" y1="84" x2="127.5" y2="116" class="ln s-apl" marker-end="url(#s01d2-apl)" style="stroke-width:1.6"/>
+<rect x="235" y="40" width="175" height="44" rx="6" class="c-apl"/>
+<text x="322.5" y="67" class="t t-s t-b" text-anchor="middle">App de reportes</text>
+<line x1="322.5" y1="84" x2="322.5" y2="116" class="ln s-apl" marker-end="url(#s01d2-apl)" style="stroke-width:1.6"/>
+<rect x="430" y="40" width="175" height="44" rx="6" class="c-apl"/>
+<text x="517.5" y="67" class="t t-s t-b" text-anchor="middle">Hoja de la contadora</text>
+<line x1="517.5" y1="84" x2="517.5" y2="116" class="ln s-apl" marker-end="url(#s01d2-apl)" style="stroke-width:1.6"/>
+<text x="520" y="104" class="t t-s t-m" text-anchor="start">consultas en SQL</text>
+<rect x="20" y="118" width="640" height="290" rx="10" class="caja"/>
+<text x="36" y="136" class="t t-xs t-b t-m" text-anchor="start">SISTEMA GESTOR (SGBD)</text>
+<rect x="40" y="146" width="600" height="36" rx="6" class="c-tra"/>
+<text x="56" y="161" class="t t-s t-b" text-anchor="start">Analizador</text>
+<text x="56" y="175" class="t t-xs t-m" text-anchor="start">revisa que el SQL esté bien escrito</text>
+<rect x="40" y="188" width="600" height="36" rx="6" class="c-tra"/>
+<text x="56" y="203" class="t t-s t-b" text-anchor="start">Optimizador</text>
+<text x="56" y="217" class="t t-xs t-m" text-anchor="start">elige la manera más barata de responder</text>
+<rect x="40" y="230" width="600" height="36" rx="6" class="c-tra"/>
+<text x="56" y="245" class="t t-s t-b" text-anchor="start">Ejecutor</text>
+<text x="56" y="259" class="t t-xs t-m" text-anchor="start">lleva a cabo el plan elegido</text>
+<rect x="40" y="272" width="600" height="36" rx="6" class="c-red"/>
+<text x="56" y="287" class="t t-s t-b" text-anchor="start">Gestor de transacciones</text>
+<text x="56" y="301" class="t t-xs t-m" text-anchor="start">cambios completos o ninguno; recuperación</text>
+<rect x="40" y="314" width="600" height="36" rx="6" class="c-enl"/>
+<text x="56" y="329" class="t t-s t-b" text-anchor="start">Control de concurrencia</text>
+<text x="56" y="343" class="t t-xs t-m" text-anchor="start">muchos usuarios sin pisarse</text>
+<rect x="40" y="356" width="600" height="36" rx="6" class="c-fis"/>
+<text x="56" y="371" class="t t-s t-b" text-anchor="start">Gestor de almacenamiento</text>
+<text x="56" y="385" class="t t-xs t-m" text-anchor="start">páginas, índices y archivos en disco</text>
+<line x1="340" y1="408" x2="340" y2="426" class="ln s-fis" marker-end="url(#s01d2-fis)" style="stroke-width:1.6"/>
+<rect x="40" y="428" width="190" height="40" rx="6" class="c-fis"/>
+<text x="135.0" y="453" class="t t-s t-b" text-anchor="middle">Tablas</text>
+<rect x="250" y="428" width="190" height="40" rx="6" class="c-fis"/>
+<text x="345.0" y="453" class="t t-s t-b" text-anchor="middle">Índices</text>
+<rect x="460" y="428" width="190" height="40" rx="6" class="c-fis"/>
+<text x="555.0" y="453" class="t t-s t-b" text-anchor="middle">Registro de cambios</text>
+<text x="660" y="453" class="t t-s t-m" text-anchor="start">archivos en disco</text>
+<path d="M 668 146 h 8 V 266 h -8" class="ln s-tra" style="stroke-width:1.6;fill:none"/>
+<line x1="676" y1="206.0" x2="692" y2="206.0" class="ln s-tra" style="stroke-width:1.6"/>
+<rect x="692" y="184.0" width="238" height="44" rx="6" class="c-tra"/>
+<text x="702" y="202.0" class="t t-s t-b" text-anchor="start">Consultar</text>
+<text x="702" y="218.0" class="t t-xs t-m" text-anchor="start">SQL y respuestas rápidas</text>
+<path d="M 668 272 h 8 V 308 h -8" class="ln s-red" style="stroke-width:1.6;fill:none"/>
+<line x1="676" y1="290.0" x2="692" y2="290.0" class="ln s-red" style="stroke-width:1.6"/>
+<rect x="692" y="268.0" width="238" height="44" rx="6" class="c-red"/>
+<text x="702" y="286.0" class="t t-s t-b" text-anchor="start">Proteger</text>
+<text x="702" y="302.0" class="t t-xs t-m" text-anchor="start">integridad y recuperación</text>
+<path d="M 668 314 h 8 V 350 h -8" class="ln s-enl" style="stroke-width:1.6;fill:none"/>
+<line x1="676" y1="332.0" x2="692" y2="332.0" class="ln s-enl" style="stroke-width:1.6"/>
+<rect x="692" y="310.0" width="238" height="44" rx="6" class="c-enl"/>
+<text x="702" y="328.0" class="t t-s t-b" text-anchor="start">Compartir</text>
+<text x="702" y="344.0" class="t t-xs t-m" text-anchor="start">muchos usuarios a la vez</text>
+<path d="M 668 356 h 8 V 392 h -8" class="ln s-fis" style="stroke-width:1.6;fill:none"/>
+<line x1="676" y1="374.0" x2="692" y2="374.0" class="ln s-fis" style="stroke-width:1.6"/>
+<rect x="692" y="352.0" width="238" height="44" rx="6" class="c-fis"/>
+<text x="702" y="370.0" class="t t-s t-b" text-anchor="start">Guardar</text>
+<text x="702" y="386.0" class="t t-xs t-m" text-anchor="start">estructura, tipos y reglas</text>
+</svg></div><figcaption><b>Dónde está el SGBD.</b> Arriba, tres programas distintos: la caja registradora, la aplicación de reportes y la hoja de la contadora. Todos le hablan en SQL al sistema gestor. Dentro del sistema gestor, de arriba abajo: el analizador del texto SQL, el optimizador, el ejecutor, el gestor de transacciones y de concurrencia, y el gestor de almacenamiento. Debajo, los archivos en disco: las tablas, los índices y el registro de cambios. A la derecha, los cuatro trabajos: guardar, consultar, proteger y compartir.</figcaption></figure><div class="prose"><p>Una última palabra sobre las promesas de «proteger». Los SGBD relacionales agrupan sus garantías en la sigla <b>ACID</b> (<i>atomicity, consistency, isolation, durability</i>: atomicidad, consistencia, aislamiento y durabilidad). Por ahora basta con quedarse con la intuición: un grupo de cambios se hace completo o no se hace, y lo que el sistema dijo que guardó sigue guardado aunque se vaya la luz. El <a href="11-transacciones-y-recuperacion.html">capítulo 11</a> explica cada letra con un ejemplo y el 12, la del aislamiento.</p></div></section>
+<section><h2>Historia: modelos jerárquico y en red, el artículo de Codd (1970), System R, SQL y la llegada de NoSQL</h2><div class="prose"><p>Las bases de datos actuales son la respuesta a una cadena de problemas, y conocer la cadena ahorra memorizar.</p><p><b>Antes de las bases de datos: archivos.</b> En los años 50, cada programa guardaba sus datos en archivos propios, con su propio formato. Si dos programas necesitaban los mismos datos, cada uno tenía su copia. Es la hoja de cálculo, pero con tarjetas perforadas.</p><p><b>Los modelos jerárquico y en red (años 60).</b> Charles Bachman diseñó en General Electric el <b>IDS</b> (<i>Integrated Data Store</i>, almacén integrado de datos, desde 1963), que guardaba los registros enlazados por <b>punteros</b> (<i>pointers</i>, la dirección donde está otro registro). De ahí salió el <b>modelo en red</b> (<i>network model</i>), que el comité CODASYL estandarizó en 1969: un registro puede apuntar a varios, y el programa «navega» siguiendo punteros. Por su lado, IBM construyó <b>IMS</b> (<i>Information Management System</i>) a partir de 1966 para el programa Apollo: el <b>modelo jerárquico</b> (<i>hierarchical model</i>) organiza los datos como un árbol, donde cada registro tiene un solo padre. Ambos modelos eran rápidos, pero obligaban al programador a conocer el camino físico hasta cada dato. Cambiar la estructura obligaba a reescribir los programas.</p><p><b>El artículo de Codd (1970).</b> Edgar F. Codd, matemático de IBM, publicó en junio de 1970 en <i>Communications of the ACM</i> (<i>Association for Computing Machinery</i>, asociación de computación) «A Relational Model of Data for Large Shared Data Banks». Su propuesta era simple y radical: guardar los datos como <b>relaciones</b> (lo que hoy llamamos tablas), basadas en la teoría de conjuntos, y que el usuario describa <b>qué</b> quiere sin decir <b>cómo</b> encontrarlo. Esa separación, la independencia de los datos, le daba la libertad al sistema de elegir el camino. El <a href="02-modelo-relacional.html">capítulo 2</a> desarrolla el modelo. Codd recibió el Premio Turing en 1981; Bachman, el de 1973.</p><p><b>System R, Ingres y SQL (años 70).</b> IBM Research, en San José, construyó entre 1974 y 1979 el prototipo <b>System R</b>, para probar que el modelo relacional podía ser tan rápido como los anteriores. Su lenguaje, creado por Donald Chamberlin y Raymond Boyce, se llamó <b>SEQUEL</b> (<i>Structured English Query Language</i>) y después, por un conflicto de marca, <b>SQL</b>. En paralelo, en la Universidad de California en Berkeley, Michael Stonebraker y Eugene Wong construían <b>Ingres</b>. System R dejó dos ideas que siguen vigentes: el optimizador de consultas basado en costos, que el <a href="10-ejecucion-de-consultas.html">capítulo 10</a> explica, y las transacciones, del <a href="11-transacciones-y-recuperacion.html">capítulo 11</a>.</p><p><b>Productos y estándar (años 80).</b> En 1979, Relational Software, Inc. (hoy Oracle) lanzó la primera base relacional comercial con SQL. IBM siguió con SQL/DS (1981) y DB2 (1983). En 1986, el instituto ANSI publicó el primer estándar de SQL, adoptado por ISO (<i>International Organization for Standardization</i>, organización internacional de normalización) en 1987. Desde entonces el estándar se amplía cada pocos años.</p><p><b>Código abierto y embebidas (años 90 y 2000).</b> MySQL salió en 1995. De Postgres, el sucesor de Ingres creado por Stonebraker en Berkeley, nació <b>PostgreSQL</b> en 1996, cuando el proyecto adoptó SQL y su nombre actual. Y en el año 2000, D. Richard Hipp publicó <b>SQLite</b>, una base completa que cabe en una biblioteca y un solo archivo.</p><p><b>La llegada de NoSQL (2006 a hoy).</b> Empresas como Google y Amazon tenían tanto tráfico que una sola máquina no alcanzaba y las garantías de las bases relacionales eran caras de mantener en muchas máquinas. Google publicó <b>Bigtable</b> en 2006 y Amazon, <b>Dynamo</b> en 2007. En 2009, una reunión en San Francisco sobre estas bases le dio el nombre <b>NoSQL</b>, hoy leído «no solo SQL» (<i>not only SQL</i>). Nacieron MongoDB, Cassandra, Redis y muchas más. Después, los sistemas <b>NewSQL</b> como Google Spanner (2012) intentaron combinar la escala de NoSQL con SQL y transacciones. En la década de 2020 aparecieron los índices <b>vectoriales</b> (<i>vector indexes</i>), para buscar por parecido de significado, que son la base de gran parte de las aplicaciones con inteligencia artificial.</p></div><figure class="fig fig-esquema" id="01-diagrama-3"><div class="lienzo"><svg viewBox="0 0 980 420" style="min-width:940px" role="img" aria-label="Línea de tiempo de las bases de datos, de los años 50 a hoy, en siete tramos. Años 50 y 60: archivos propios, IDS (1963) con el modelo en red e IMS (1966) con el jerárquico; el programa navega punteros. 1970: Codd propone el modelo relacional; queda la duda de si será rápido. 1974 a 1979: System R, Ingres y SQL. 1979 a 1987: Oracle, SQL/DS, DB2 y el estándar SQL-86. 1995 a 2000: MySQL, PostgreSQL y SQLite. 2006 a 2012: Bigtable, Dynamo, NoSQL y Spanner. Años 2020: bases vectoriales. Debajo de cada tramo, el problema que dejó abierto." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s01d3-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">SEIS DÉCADAS: CADA UNA ARREGLA UN PROBLEMA DE LA ANTERIOR</text>
+<line x1="20" y1="76" x2="960" y2="76" class="ln" style="stroke-width:2"/>
+<circle cx="83.0" cy="76" r="6" class="c-red"/>
+<text x="83.0" y="56" class="t t-b" text-anchor="middle">Años 50–60</text>
+<rect x="20" y="96" width="126" height="124" rx="6" class="c-red"/>
+<text x="83.0" y="118" class="t t-s" text-anchor="middle">Archivos propios</text>
+<text x="83.0" y="135" class="t t-s" text-anchor="middle">por programa;</text>
+<text x="83.0" y="152" class="t t-s" text-anchor="middle">IDS (1963):</text>
+<text x="83.0" y="169" class="t t-s" text-anchor="middle">modelo en red;</text>
+<text x="83.0" y="186" class="t t-s" text-anchor="middle">IMS (1966):</text>
+<text x="83.0" y="203" class="t t-s" text-anchor="middle">modelo jerárquico</text>
+<line x1="83.0" y1="220" x2="83.0" y2="244" class="ln s-fis" marker-end="url(#s01d3-fis)" style="stroke-width:1.4"/>
+<rect x="20" y="246" width="126" height="100" rx="6" class="c-fis"/>
+<text x="83.0" y="268" class="t t-s" text-anchor="middle">El programa</text>
+<text x="83.0" y="285" class="t t-s" text-anchor="middle">navega punteros;</text>
+<text x="83.0" y="302" class="t t-s" text-anchor="middle">cambiar la</text>
+<text x="83.0" y="319" class="t t-s" text-anchor="middle">estructura rompe</text>
+<text x="83.0" y="336" class="t t-s" text-anchor="middle">los programas</text>
+<circle cx="217.0" cy="76" r="6" class="c-red"/>
+<text x="217.0" y="56" class="t t-b" text-anchor="middle">1970</text>
+<rect x="154" y="96" width="126" height="124" rx="6" class="c-red"/>
+<text x="217.0" y="118" class="t t-s" text-anchor="middle">Codd: relaciones</text>
+<text x="217.0" y="135" class="t t-s" text-anchor="middle">y el «qué» sin el</text>
+<text x="217.0" y="152" class="t t-s" text-anchor="middle">«cómo»; indepen-</text>
+<text x="217.0" y="169" class="t t-s" text-anchor="middle">dencia de los</text>
+<text x="217.0" y="186" class="t t-s" text-anchor="middle">datos</text>
+<line x1="217.0" y1="220" x2="217.0" y2="244" class="ln s-fis" marker-end="url(#s01d3-fis)" style="stroke-width:1.4"/>
+<rect x="154" y="246" width="126" height="100" rx="6" class="c-fis"/>
+<text x="217.0" y="268" class="t t-s" text-anchor="middle">¿Podrá ser tan</text>
+<text x="217.0" y="285" class="t t-s" text-anchor="middle">rápido como los</text>
+<text x="217.0" y="302" class="t t-s" text-anchor="middle">punteros?</text>
+<circle cx="351.0" cy="76" r="6" class="c-red"/>
+<text x="351.0" y="56" class="t t-b" text-anchor="middle">1974–1979</text>
+<rect x="288" y="96" width="126" height="124" rx="6" class="c-red"/>
+<text x="351.0" y="118" class="t t-s" text-anchor="middle">System R (IBM)</text>
+<text x="351.0" y="135" class="t t-s" text-anchor="middle">e Ingres</text>
+<text x="351.0" y="152" class="t t-s" text-anchor="middle">(Berkeley);</text>
+<text x="351.0" y="169" class="t t-s" text-anchor="middle">SEQUEL, luego</text>
+<text x="351.0" y="186" class="t t-s" text-anchor="middle">SQL; optimizador</text>
+<text x="351.0" y="203" class="t t-s" text-anchor="middle">y transacciones</text>
+<line x1="351.0" y1="220" x2="351.0" y2="244" class="ln s-fis" marker-end="url(#s01d3-fis)" style="stroke-width:1.4"/>
+<rect x="288" y="246" width="126" height="100" rx="6" class="c-fis"/>
+<text x="351.0" y="268" class="t t-s" text-anchor="middle">Todavía no</text>
+<text x="351.0" y="285" class="t t-s" text-anchor="middle">hay productos</text>
+<text x="351.0" y="302" class="t t-s" text-anchor="middle">comerciales</text>
+<circle cx="485.0" cy="76" r="6" class="c-red"/>
+<text x="485.0" y="56" class="t t-b" text-anchor="middle">1979–1987</text>
+<rect x="422" y="96" width="126" height="124" rx="6" class="c-red"/>
+<text x="485.0" y="118" class="t t-s" text-anchor="middle">Oracle (1979),</text>
+<text x="485.0" y="135" class="t t-s" text-anchor="middle">SQL/DS (1981),</text>
+<text x="485.0" y="152" class="t t-s" text-anchor="middle">DB2 (1983);</text>
+<text x="485.0" y="169" class="t t-s" text-anchor="middle">estándar ANSI</text>
+<text x="485.0" y="186" class="t t-s" text-anchor="middle">SQL-86</text>
+<line x1="485.0" y1="220" x2="485.0" y2="244" class="ln s-fis" marker-end="url(#s01d3-fis)" style="stroke-width:1.4"/>
+<rect x="422" y="246" width="126" height="100" rx="6" class="c-fis"/>
+<text x="485.0" y="268" class="t t-s" text-anchor="middle">Costosos y</text>
+<text x="485.0" y="285" class="t t-s" text-anchor="middle">propietarios</text>
+<circle cx="619.0" cy="76" r="6" class="c-red"/>
+<text x="619.0" y="56" class="t t-b" text-anchor="middle">1995–2000</text>
+<rect x="556" y="96" width="126" height="124" rx="6" class="c-red"/>
+<text x="619.0" y="118" class="t t-s" text-anchor="middle">MySQL (1995),</text>
+<text x="619.0" y="135" class="t t-s" text-anchor="middle">PostgreSQL (1996),</text>
+<text x="619.0" y="152" class="t t-s" text-anchor="middle">SQLite (2000):</text>
+<text x="619.0" y="169" class="t t-s" text-anchor="middle">código abierto</text>
+<text x="619.0" y="186" class="t t-s" text-anchor="middle">y embebidas</text>
+<line x1="619.0" y1="220" x2="619.0" y2="244" class="ln s-fis" marker-end="url(#s01d3-fis)" style="stroke-width:1.4"/>
+<rect x="556" y="246" width="126" height="100" rx="6" class="c-fis"/>
+<text x="619.0" y="268" class="t t-s" text-anchor="middle">Una máquina no</text>
+<text x="619.0" y="285" class="t t-s" text-anchor="middle">alcanza para la</text>
+<text x="619.0" y="302" class="t t-s" text-anchor="middle">escala de Google</text>
+<text x="619.0" y="319" class="t t-s" text-anchor="middle">o de Amazon</text>
+<circle cx="753.0" cy="76" r="6" class="c-red"/>
+<text x="753.0" y="56" class="t t-b" text-anchor="middle">2006–2012</text>
+<rect x="690" y="96" width="126" height="124" rx="6" class="c-red"/>
+<text x="753.0" y="118" class="t t-s" text-anchor="middle">Bigtable (2006),</text>
+<text x="753.0" y="135" class="t t-s" text-anchor="middle">Dynamo (2007),</text>
+<text x="753.0" y="152" class="t t-s" text-anchor="middle">NoSQL (2009),</text>
+<text x="753.0" y="169" class="t t-s" text-anchor="middle">Spanner (2012):</text>
+<text x="753.0" y="186" class="t t-s" text-anchor="middle">NewSQL</text>
+<line x1="753.0" y1="220" x2="753.0" y2="244" class="ln s-fis" marker-end="url(#s01d3-fis)" style="stroke-width:1.4"/>
+<rect x="690" y="246" width="126" height="100" rx="6" class="c-fis"/>
+<text x="753.0" y="268" class="t t-s" text-anchor="middle">Cada una cede</text>
+<text x="753.0" y="285" class="t t-s" text-anchor="middle">algo: SQL,</text>
+<text x="753.0" y="302" class="t t-s" text-anchor="middle">consistencia o</text>
+<text x="753.0" y="319" class="t t-s" text-anchor="middle">facilidad</text>
+<circle cx="887.0" cy="76" r="6" class="c-red"/>
+<text x="887.0" y="56" class="t t-b" text-anchor="middle">Años 2020</text>
+<rect x="824" y="96" width="126" height="124" rx="6" class="c-red"/>
+<text x="887.0" y="118" class="t t-s" text-anchor="middle">Bases vectoriales</text>
+<text x="887.0" y="135" class="t t-s" text-anchor="middle">y búsqueda por</text>
+<text x="887.0" y="152" class="t t-s" text-anchor="middle">significado;</text>
+<text x="887.0" y="169" class="t t-s" text-anchor="middle">pgvector en</text>
+<text x="887.0" y="186" class="t t-s" text-anchor="middle">PostgreSQL</text>
+<line x1="887.0" y1="220" x2="887.0" y2="244" class="ln s-fis" marker-end="url(#s01d3-fis)" style="stroke-width:1.4"/>
+<rect x="824" y="246" width="126" height="100" rx="6" class="c-fis"/>
+<text x="887.0" y="268" class="t t-s" text-anchor="middle">Elegir la familia</text>
+<text x="887.0" y="285" class="t t-s" text-anchor="middle">adecuada para</text>
+<text x="887.0" y="302" class="t t-s" text-anchor="middle">cada dato</text>
+<text x="20" y="374" class="t t-s t-m" text-anchor="start">Arriba de cada flecha, lo que apareció; en el recuadro de abajo, lo que quedó por resolver y dio pie al siguiente tramo.</text>
+<text x="20" y="394" class="t t-s t-m" text-anchor="start">Las fechas son las de los artículos o lanzamientos citados en el texto del capítulo.</text>
+</svg></div><figcaption><b>Seis décadas, cada una arregla un problema de la anterior.</b> Línea de tiempo de 1960 a hoy. Años 60: archivos, IDS e IMS, rápidos pero atados a la estructura física. 1970: el artículo de Codd, que separa el qué del cómo. 1974–1979: System R, Ingres y SQL. 1979–1987: primeros productos comerciales y el estándar SQL. 1995–2000: MySQL, PostgreSQL y SQLite. 2006–2012: Bigtable, Dynamo, NoSQL y NewSQL. Años 2020: bases vectoriales. Debajo de cada tramo, el problema que dejó abierto.</figcaption></figure><div class="prose"><p>Para ver por qué importó el cambio de Codd, compara cómo se le pregunta algo a un modelo de punteros y a SQL. La pregunta es: «¿qué compró la cliente 15?».</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- Modelo navegacional (pseudocódigo): el programa recorre los punteros</span>
+<span class="ln">ir al registro de la cliente 15</span>
+<span class="ln">para cada pedido enlazado a ese registro:</span>
+<span class="ln">    para cada línea enlazada a ese pedido:</span>
+<span class="ln">        ir al producto enlazado y mostrar su nombre</span>
+<span class="ln"></span>
+<span class="ln">-- Modelo relacional (SQL): se describe el resultado</span>
+<span class="ln">SELECT DISTINCT pr.nombre</span>
+<span class="ln">FROM pedidos p</span>
+<span class="ln">JOIN detalle_pedido d ON d.pedido_id = p.id</span>
+<span class="ln">JOIN productos pr ON pr.id = d.producto_id</span>
+<span class="ln">WHERE p.cliente_id = 15;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La primera forma funciona mientras el camino sea ese. Si mañana la empresa decide guardar las líneas de otra manera, hay que reescribir el programa. La segunda no menciona caminos: el SGBD los elige, y si el diseño físico cambia, la consulta sigue valiendo.</p></div></section>
+<section><h2>Familias de hoy: relacionales, de documentos, clave-valor, de columnas, de grafos y vectoriales</h2><div class="prose"><p>Hoy no hay una sola clase de base de datos, sino varias familias, cada una con una forma distinta de guardar y de preguntar. No compiten como equipos: son herramientas, como en una cocina donde hay cuchillos, batidoras y ollas.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en cómo guardas cosas en casa. Los cubiertos van en una gaveta con divisiones, todos del mismo tipo y en filas ordenadas: eso es una tabla. Los recibos del mes los metes juntos en un sobre, cada uno con lo que trae: es un documento. La llave del auto cuelga de un gancho con su etiqueta: lo único que haces es pedirla por el nombre. Y el árbol genealógico es un dibujo de personas unidas por flechas: un grafo.</p></div><div class="prose"><div class="tbl"><table><thead><tr><th>Familia</th><th>Cómo guarda</th><th>Ejemplos</th><th>Buena para</th><th>En Café Ejemplo</th></tr></thead><tbody><tr><td><b>Relacional</b> (<i>relational</i>)</td><td>Tablas con filas y columnas, enlazadas por claves</td><td>PostgreSQL, MySQL, SQLite, SQL Server, Oracle</td><td>Datos estructurados con reglas, consultas variadas y transacciones</td><td>Pedidos, clientes, productos</td></tr><tr><td><b>De documentos</b> (<i>document</i>)</td><td>Documentos JSON (<i>JavaScript Object Notation</i>, notación de objetos de JavaScript) anidados</td><td>MongoDB, CouchDB</td><td>Datos que se leen como un todo y cambian de forma</td><td>El menú con sus productos incrustados</td></tr><tr><td><b>Clave-valor</b> (<i>key-value</i>)</td><td>Una clave y un valor opaco</td><td>Redis, DynamoDB</td><td>Búsquedas por clave a velocidad extrema, <b>cachés</b> (<i>caches</i>, copias rápidas de datos de uso frecuente) y <b>sesiones</b> (<i>sessions</i>, lo que se recuerda de un usuario mientras está conectado)</td><td>El carrito de un cliente</td></tr><tr><td><b>De columnas anchas</b> (<i>wide-column</i>)</td><td>Filas con columnas flexibles, repartidas por clave</td><td>Cassandra, HBase, Bigtable</td><td>Volúmenes enormes con escritura constante</td><td>Los pedidos de cada cliente, ordenados por fecha</td></tr><tr><td><b>De grafos</b> (<i>graph</i>)</td><td>Nodos y aristas con propiedades</td><td>Neo4j</td><td>Preguntas sobre relaciones y caminos</td><td>Quién compró qué (recomendaciones)</td></tr><tr><td><b>Vectoriales</b> (<i>vector</i>)</td><td>Listas de números que representan significado</td><td>pgvector, Qdrant, Milvus</td><td>Buscar lo más parecido, no lo igual</td><td>«Bebidas parecidas a un latte»</td></tr></tbody></table></div><p>Hay que aclarar un par de cosas. Primero, «columnas» significa dos ideas distintas: las bases de <b>columnas anchas</b> como Cassandra reparten filas flexibles por clave, mientras que las bases <b>columnares</b> como ClickHouse o DuckDB guardan cada columna junta para analizar millones de filas; las segundas, que pertenecen al análisis de datos, se estudian en <a href="https://aaramirez.github.io/ingenieria-de-datos/05-data-warehouse.html" target="_blank" rel="noopener">Ingeniería de datos</a>. Segundo, las fronteras se difuminan: PostgreSQL guarda documentos JSON con el tipo <code>jsonb</code> y búsquedas vectoriales con la extensión pgvector, así que una base relacional moderna puede cubrir varias familias. Por último, para las bases vectoriales como apoyo de un asistente de inteligencia artificial, mira <a href="https://aaramirez.github.io/aplicaciones-con-ia/08-rag.html" target="_blank" rel="noopener">Aplicaciones con inteligencia artificial</a>.</p></div><figure class="fig fig-comparacion" id="01-diagrama-4"><div class="lienzo"><svg viewBox="0 0 940 500" style="min-width:900px" role="img" aria-label="Seis familias de bases de datos guardando datos de Café Ejemplo. Relacional: tabla de pedidos con filas y columnas. Documentos: un documento JSON con el pedido 1002 y sus líneas incrustadas (se muestran 2 de sus 4). Clave-valor: la clave carrito:15 con su valor, 2 capuchinos y 1 croissant. Columnas anchas: la tabla pedidos_por_cliente, con cliente 15 como clave de partición y la fecha de más reciente a más antigua. Grafos: nodos de clientes y productos unidos por la arista COMPRO. Vectorial: puntos en un plano donde latte, capuchino y moca quedan cerca y el croissant, lejos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s01d4-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s01d4-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">SEIS FAMILIAS, EL MISMO NEGOCIO</text>
+<rect x="20" y="42" width="290" height="214" rx="10" class="caja"/>
+<text x="34" y="64" class="t t-b" text-anchor="start">Relacional</text>
+<text x="34" y="80" class="t t-xs t-m" text-anchor="start">tablas enlazadas por claves</text>
+<text x="34" y="99" class="t t-xs t-b t-m" text-anchor="start">pedidos</text>
+<rect x="34" y="106" width="56" height="26" rx="3" class="c-red"/>
+<text x="62.0" y="123.0" class="t t-s t-b" text-anchor="middle">id</text>
+<rect x="90" y="106" width="96" height="26" rx="3" class="c-red"/>
+<text x="138.0" y="123.0" class="t t-s t-b" text-anchor="middle">cliente_id</text>
+<rect x="186" y="106" width="100" height="26" rx="3" class="c-red"/>
+<text x="236.0" y="123.0" class="t t-s t-b" text-anchor="middle">sucursal_id</text>
+<rect x="34" y="132" width="56" height="26" rx="3" class="caja"/>
+<text x="62.0" y="149.0" class="t t-s" text-anchor="middle">1002</text>
+<rect x="90" y="132" width="96" height="26" rx="3" class="caja"/>
+<text x="138.0" y="149.0" class="t t-s" text-anchor="middle">42</text>
+<rect x="186" y="132" width="100" height="26" rx="3" class="caja"/>
+<text x="236.0" y="149.0" class="t t-s" text-anchor="middle">1</text>
+<rect x="34" y="158" width="56" height="26" rx="3" class="caja"/>
+<text x="62.0" y="175.0" class="t t-s" text-anchor="middle">1004</text>
+<rect x="90" y="158" width="96" height="26" rx="3" class="caja"/>
+<text x="138.0" y="175.0" class="t t-s t-m" text-anchor="middle">—</text>
+<rect x="186" y="158" width="100" height="26" rx="3" class="caja"/>
+<text x="236.0" y="175.0" class="t t-s" text-anchor="middle">1</text>
+<rect x="34" y="184" width="56" height="26" rx="3" class="caja"/>
+<text x="62.0" y="201.0" class="t t-s" text-anchor="middle">1007</text>
+<rect x="90" y="184" width="96" height="26" rx="3" class="caja"/>
+<text x="138.0" y="201.0" class="t t-s" text-anchor="middle">55</text>
+<rect x="186" y="184" width="100" height="26" rx="3" class="caja"/>
+<text x="236.0" y="201.0" class="t t-s" text-anchor="middle">3</text>
+<text x="34" y="232" class="t t-s t-m" text-anchor="start">cada fila tiene las mismas columnas</text>
+<rect x="325" y="42" width="290" height="214" rx="10" class="caja"/>
+<text x="339" y="64" class="t t-b" text-anchor="start">De documentos</text>
+<text x="339" y="80" class="t t-xs t-m" text-anchor="start">un JSON por entidad</text>
+<rect x="339" y="94" width="262" height="112" rx="6" class="c-red"/>
+<text x="347" y="114" class="t t-xs t-mono" text-anchor="start">{ "pedido": 1002,</text>
+<text x="359" y="132" class="t t-xs t-mono" text-anchor="start">"cliente": 42,</text>
+<text x="359" y="150" class="t t-xs t-mono" text-anchor="start">"lineas": [</text>
+<text x="371" y="168" class="t t-xs t-mono" text-anchor="start">{ "prod": "Capuchino", "n": 1 },</text>
+<text x="371" y="186" class="t t-xs t-mono" text-anchor="start">{ "prod": "Croissant", "n": 1 } ] }</text>
+<text x="339" y="228" class="t t-s t-m" text-anchor="start">las líneas viajan dentro del pedido</text>
+<text x="339" y="246" class="t t-xs t-m" text-anchor="start">(se muestran 2 de sus 4 líneas)</text>
+<rect x="630" y="42" width="290" height="214" rx="10" class="caja"/>
+<text x="644" y="64" class="t t-b" text-anchor="start">Clave-valor</text>
+<text x="644" y="80" class="t t-xs t-m" text-anchor="start">se pide por su clave</text>
+<rect x="650" y="122" width="100" height="36" rx="6" class="c-fis"/>
+<text x="700" y="145" class="t t-s t-b t-mono" text-anchor="middle">carrito:15</text>
+<line x1="750" y1="140" x2="786" y2="140" class="ln s-fis" marker-end="url(#s01d4-fis)" style="stroke-width:1.6"/>
+<rect x="788" y="112" width="118" height="56" rx="6" class="c-red"/>
+<text x="847" y="134" class="t t-s t-mono" text-anchor="middle">Capuchino: 2</text>
+<text x="847" y="152" class="t t-s t-mono" text-anchor="middle">Croissant: 1</text>
+<text x="644" y="232" class="t t-s t-m" text-anchor="start">búsqueda inmediata por clave</text>
+<rect x="20" y="270" width="290" height="214" rx="10" class="caja"/>
+<text x="34" y="292" class="t t-b" text-anchor="start">De columnas anchas</text>
+<text x="34" y="308" class="t t-xs t-m" text-anchor="start">filas agrupadas por una clave de partición</text>
+<text x="34" y="325" class="t t-xs t-b t-m" text-anchor="start">pedidos_por_cliente (cliente_id = 15)</text>
+<rect x="34" y="332" width="70" height="24" rx="3" class="c-red"/>
+<text x="69.0" y="348.0" class="t t-xs t-b" text-anchor="middle">cliente_id</text>
+<rect x="104" y="332" width="110" height="24" rx="3" class="c-red"/>
+<text x="159.0" y="348.0" class="t t-xs t-b" text-anchor="middle">fecha ↓</text>
+<rect x="214" y="332" width="72" height="24" rx="3" class="c-red"/>
+<text x="250.0" y="348.0" class="t t-xs t-b" text-anchor="middle">pedido</text>
+<rect x="34" y="356" width="70" height="24" rx="3" class="caja"/>
+<text x="69.0" y="372.0" class="t t-xs" text-anchor="middle">15</text>
+<rect x="104" y="356" width="110" height="24" rx="3" class="caja"/>
+<text x="159.0" y="372.0" class="t t-xs" text-anchor="middle">03-31</text>
+<rect x="214" y="356" width="72" height="24" rx="3" class="caja"/>
+<text x="250.0" y="372.0" class="t t-xs" text-anchor="middle">2800</text>
+<rect x="34" y="380" width="70" height="24" rx="3" class="caja"/>
+<text x="69.0" y="396.0" class="t t-xs" text-anchor="middle">15</text>
+<rect x="104" y="380" width="110" height="24" rx="3" class="caja"/>
+<text x="159.0" y="396.0" class="t t-xs" text-anchor="middle">03-30</text>
+<rect x="214" y="380" width="72" height="24" rx="3" class="caja"/>
+<text x="250.0" y="396.0" class="t t-xs" text-anchor="middle">2770</text>
+<rect x="34" y="404" width="70" height="24" rx="3" class="caja"/>
+<text x="69.0" y="420.0" class="t t-xs" text-anchor="middle">15</text>
+<rect x="104" y="404" width="110" height="24" rx="3" class="caja"/>
+<text x="159.0" y="420.0" class="t t-xs" text-anchor="middle">03-29</text>
+<rect x="214" y="404" width="72" height="24" rx="3" class="caja"/>
+<text x="250.0" y="420.0" class="t t-xs" text-anchor="middle">2756</text>
+<text x="34" y="460" class="t t-s t-m" text-anchor="start">ordenadas de la más reciente a la más antigua</text>
+<rect x="325" y="270" width="290" height="214" rx="10" class="caja"/>
+<text x="339" y="292" class="t t-b" text-anchor="start">De grafos</text>
+<text x="339" y="308" class="t t-xs t-m" text-anchor="start">nodos y aristas con nombre</text>
+<rect x="337" y="338" width="80" height="32" rx="16" class="c-apl"/>
+<text x="377" y="358" class="t t-xs t-b" text-anchor="middle">Cliente 15</text>
+<rect x="337" y="406" width="80" height="32" rx="16" class="c-apl"/>
+<text x="377" y="426" class="t t-xs t-b" text-anchor="middle">Cliente 2</text>
+<rect x="515" y="338" width="84" height="32" rx="16" class="c-fis"/>
+<text x="557" y="358" class="t t-xs t-b" text-anchor="middle">Capuchino</text>
+<rect x="515" y="406" width="84" height="32" rx="16" class="c-fis"/>
+<text x="557" y="426" class="t t-xs t-b" text-anchor="middle">Croissant</text>
+<line x1="417" y1="354" x2="513" y2="354" class="ln s-red" marker-end="url(#s01d4-red)" style="stroke-width:1.6"/>
+<line x1="417" y1="420" x2="513" y2="360" class="ln s-red" marker-end="url(#s01d4-red)" style="stroke-width:1.6"/>
+<line x1="417" y1="422" x2="513" y2="422" class="ln s-red" marker-end="url(#s01d4-red)" style="stroke-width:1.6"/>
+<text x="465" y="344" class="t t-xs t-b k-red" text-anchor="middle">COMPRO</text>
+<text x="339" y="460" class="t t-s t-m" text-anchor="start">preguntas sobre caminos y relaciones</text>
+<rect x="630" y="270" width="290" height="214" rx="10" class="caja"/>
+<text x="644" y="292" class="t t-b" text-anchor="start">Vectorial</text>
+<text x="644" y="308" class="t t-xs t-m" text-anchor="start">cada dato es un punto; lo parecido queda cerca</text>
+<rect x="650" y="322" width="250" height="130" rx="6" class="c-red"/>
+<circle cx="700" cy="370" r="6" class="c-fis"/>
+<circle cx="734" cy="352" r="6" class="c-fis"/>
+<circle cx="722" cy="400" r="6" class="c-fis"/>
+<circle cx="848" cy="360" r="6" class="c-apl"/>
+<circle cx="868" cy="420" r="6" class="c-apl"/>
+<text x="700" y="388" class="t t-xs" text-anchor="middle">Latte</text>
+<text x="754" y="350" class="t t-xs" text-anchor="start">Capuchino</text>
+<text x="734" y="418" class="t t-xs" text-anchor="start">Moca</text>
+<text x="848" y="348" class="t t-xs" text-anchor="middle">Croissant</text>
+<text x="868" y="440" class="t t-xs" text-anchor="middle">Té</text>
+<text x="644" y="470" class="t t-s t-m" text-anchor="start">«parecido a un latte»: los vecinos más cercanos</text>
+</svg></div><figcaption><b>Seis familias, un mismo pedido.</b> Cada recuadro muestra cómo guardaría esa familia un dato de Café Ejemplo: filas en tablas enlazadas (relacional), un documento con el pedido y sus líneas incrustadas (documentos), la clave <code>carrito:15</code> con su valor (clave-valor), una fila de <code>pedidos_por_cliente</code> agrupada por cliente y por fecha (columnas anchas), nodos de cliente y producto unidos por una arista «compró» (grafos) y un punto en un espacio donde los productos parecidos quedan cerca (vectorial).</figcaption></figure><div class="prose"><p>Una empresa real suele usar varias a la vez, una idea llamada <b>persistencia políglota</b> (<i>polyglot persistence</i>). Este curso dedica casi todo su tiempo a la familia relacional, porque es la base conceptual de las demás y la que más se usa para guardar los datos del negocio, y el <a href="13-bases-nosql.html">capítulo 13</a> recorre las otras con el mismo ejemplo de las cafeterías.</p></div></section>
+<section><h2>Cliente y servidor, o una base dentro de la aplicación: PostgreSQL frente a SQLite</h2><div class="prose"><p>Hay dos maneras de armar un SGBD, y se entienden con una cocina.</p></div><div class="analogia"><b>Imagínalo así</b><p>Un restaurante tiene una cocina central con cocineros que atienden las órdenes de todas las mesas: los comensales no entran, piden y esperan. Es la cocina de un <b>servidor</b>. En tu casa, en cambio, la cocina es tuya, vive dentro de tu casa y no necesita a nadie más: preparas lo que quieres cuando quieres, pero solo cocinas tú. Es una base <b>embebida</b>. Ninguna es mejor: una sirve a cientos de personas a la vez, y la otra no necesita personal ni horarios.</p></div><div class="prose"><p><b>Cliente y servidor</b> (<i>client-server</i>). El SGBD es un programa que corre por su cuenta (un <b>servidor</b>) y escucha en un puerto de red; la aplicación y las personas son <b>clientes</b> que se conectan, se identifican con un usuario y mandan consultas. PostgreSQL, MySQL, SQL Server y Oracle funcionan así: escuchan por defecto en los puertos 5432, 3306, 1433 y 1521. El servidor controla quién entra, reparte el trabajo entre muchas conexiones y es el único que toca los archivos de datos.</p><p><b>Embebida</b> (<i>embedded</i>). El SGBD es una <b>biblioteca</b> que la aplicación enlaza en su propio programa, y la base entera es <b>un solo archivo</b> en el disco. No hay servidor, ni puerto, ni usuarios de la base: la aplicación abre el archivo y lo lee y lo escribe directamente. <b>SQLite</b> es el ejemplo más conocido y, según el propio proyecto, el motor de bases de datos más desplegado y usado del mundo: está en teléfonos, navegadores, televisores y automóviles, y es probable que el aparato en que lees esto tenga varias bases SQLite.</p><div class="tbl"><table><thead><tr><th></th><th><b>PostgreSQL</b> (cliente y servidor)</th><th><b>SQLite</b> (embebida)</th></tr></thead><tbody><tr><td>Instalación</td><td>Un servicio que alguien instala y administra</td><td>Una biblioteca; el «servidor» es tu programa</td></tr><tr><td>Dónde viven los datos</td><td>Un directorio de archivos que solo el servidor toca</td><td>Un archivo <code>.db</code> que tu programa abre</td></tr><tr><td>Quién se conecta</td><td>Muchos clientes por red, con usuarios y permisos</td><td>El mismo programa que la incluye</td></tr><tr><td>Escrituras a la vez</td><td>Muchas, controladas por el servidor</td><td>Una a la vez (con el modo WAL, <i>write-ahead logging</i>, registro anticipado, las lecturas pueden seguir)</td></tr><tr><td>Tipos de datos</td><td>Estrictos: una columna de enteros rechaza texto</td><td>Flexibles: SQLite acepta casi cualquier valor en cualquier columna</td></tr><tr><td>Ideal para</td><td>Datos compartidos de una organización</td><td>Datos locales de una aplicación, pruebas, formatos de archivo</td></tr></tbody></table></div></div><figure class="fig fig-comparacion" id="01-diagrama-5"><div class="lienzo"><svg viewBox="0 0 940 350" style="min-width:880px" role="img" aria-label="Dos arquitecturas. A la izquierda, cliente y servidor: la caja de Centro, la caja de Puerto y la aplicación de reportes se conectan por la red al servidor PostgreSQL, que escucha en el puerto 5432, controla usuarios y permisos y es el único que toca los archivos de datos. A la derecha, la base embebida: una sola aplicación incluye la biblioteca SQLite y abre directamente el archivo cafeteria.db, sin red y sin servidor." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s01d5-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DOS ARQUITECTURAS: SERVIDOR APARTE O BIBLIOTECA DENTRO DEL PROGRAMA</text>
+<rect x="20" y="40" width="470" height="290" rx="10" class="caja"/>
+<text x="36" y="62" class="t t-s t-b" text-anchor="start">Cliente y servidor (PostgreSQL, MySQL, SQL Server, Oracle)</text>
+<rect x="36" y="84" width="130" height="44" rx="6" class="c-apl"/>
+<text x="101" y="110" class="t t-s t-b" text-anchor="middle">Caja de Centro</text>
+<line x1="166" y1="106" x2="236" y2="190" class="ln s-apl" style="stroke-width:1.6"/>
+<rect x="36" y="146" width="130" height="44" rx="6" class="c-apl"/>
+<text x="101" y="172" class="t t-s t-b" text-anchor="middle">Caja de Puerto</text>
+<line x1="166" y1="168" x2="236" y2="190" class="ln s-apl" style="stroke-width:1.6"/>
+<rect x="36" y="208" width="130" height="44" rx="6" class="c-apl"/>
+<text x="101" y="234" class="t t-s t-b" text-anchor="middle">App de reportes</text>
+<line x1="166" y1="230" x2="236" y2="190" class="ln s-apl" style="stroke-width:1.6"/>
+<text x="296" y="140" class="t t-xs t-m" text-anchor="middle">por la red</text>
+<rect x="236" y="150" width="120" height="80" rx="6" class="c-red"/>
+<text x="296" y="174" class="t t-s t-b" text-anchor="middle">Servidor</text>
+<text x="296" y="190" class="t t-s t-b" text-anchor="middle">PostgreSQL</text>
+<text x="296" y="214" class="t t-xs t-m" text-anchor="middle">puerto 5432</text>
+<line x1="356" y1="190" x2="392" y2="190" class="ln s-fis" marker-end="url(#s01d5-fis)" style="stroke-width:1.6"/>
+<rect x="394" y="160" width="82" height="60" rx="6" class="c-fis"/>
+<text x="435" y="184" class="t t-s" text-anchor="middle">archivos</text>
+<text x="435" y="199" class="t t-s" text-anchor="middle">de datos</text>
+<text x="36" y="288" class="t t-s t-m" text-anchor="start">Muchos clientes a la vez; el servidor reparte el trabajo,</text>
+<text x="36" y="303" class="t t-s t-m" text-anchor="start">controla usuarios y es el único que toca los archivos.</text>
+<rect x="510" y="40" width="410" height="290" rx="10" class="caja"/>
+<text x="526" y="62" class="t t-s t-b" text-anchor="start">Embebida (SQLite)</text>
+<rect x="530" y="84" width="250" height="150" rx="8" class="c-apl"/>
+<text x="545" y="104" class="t t-s t-b" text-anchor="start">Una aplicación (un solo programa)</text>
+<rect x="550" y="120" width="140" height="70" rx="6" class="c-red"/>
+<text x="620" y="146" class="t t-s t-b" text-anchor="middle">Biblioteca</text>
+<text x="620" y="162" class="t t-s t-b" text-anchor="middle">SQLite</text>
+<line x1="690" y1="155" x2="812" y2="155" class="ln s-fis" marker-end="url(#s01d5-fis)" style="stroke-width:1.6"/>
+<rect x="814" y="130" width="94" height="60" rx="6" class="c-fis"/>
+<text x="861" y="154" class="t t-s t-mono" text-anchor="middle">cafeteria</text>
+<text x="861" y="169" class="t t-s t-mono" text-anchor="middle">.db</text>
+<text x="750" y="148" class="t t-xs t-m" text-anchor="middle">abre el archivo</text>
+<text x="526" y="288" class="t t-s t-m" text-anchor="start">Sin red, sin servidor ni usuarios de la base: la base es</text>
+<text x="526" y="303" class="t t-s t-m" text-anchor="start">un archivo que el programa lee y escribe directamente.</text>
+</svg></div><figcaption><b>Dos arquitecturas.</b> A la izquierda, cliente y servidor: tres clientes (la caja de Centro, la caja de Puerto y la aplicación de reportes) se conectan por la red al servidor PostgreSQL, que es el único que accede a los archivos de datos. A la derecha, la base embebida: una sola aplicación contiene la biblioteca SQLite y lee el archivo <code>cafeteria.db</code> directamente, sin red.</figcaption></figure><div class="prose"><p>Entonces, ¿cuál se elige? La documentación de SQLite lo resume con una frase memorable: SQLite no compite con los servidores, <b>compite con <code>fopen()</code></b>, la función con que un programa abre un archivo de texto. Si necesitas guardar los datos de <b>una</b> aplicación en <b>un</b> dispositivo, SQLite casi siempre es mejor que inventar un formato de archivo. Si <b>muchos</b> programas o personas deben escribir al mismo tiempo sobre los datos de una organización, necesitas un servidor.</p><p>En este curso usamos las dos, y sin instalar nada: los laboratorios ejecutan <b>SQLite</b> y <b>PostgreSQL</b> dentro de tu navegador, compilados a <b>WebAssembly</b> (<i>WebAssembly</i>, un formato de código que los navegadores ejecutan casi a la velocidad de un programa instalado). Para las prácticas en tu equipo basta SQLite, que es lo más rápido de poner en marcha. Casi todo el SQL del curso corre igual en ambos; cuando difieren, el texto lo dice.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Crea la base de Café Ejemplo en tu equipo: una base completa que es un solo archivo</h3></div><p>Vas a descargar el script de la base de la cadena, cargarla en SQLite y comprobar que todo vive en un archivo. Te damos dos caminos: con la línea de órdenes de SQLite (<code>sqlite3</code>) o, sin instalar nada, con Python. Elige un solo camino de carga, el A o el B, no los dos. En Windows usa PowerShell; si instalas <code>sqlite3</code> con <code>winget</code>, abre una terminal nueva antes de usarlo.</p><p>Primero, la descarga, igual para los dos caminos:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>mkdir bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Camino A, con <code>sqlite3</code>:</b></p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>winget install SQLite.SQLite</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db ".read cafeteria.sql"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM pedidos;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>dir cafeteria.db</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>sqlite3 cafeteria.db ".read cafeteria.sql"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM pedidos;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls -l cafeteria.db</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>sudo apt install sqlite3</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db ".read cafeteria.sql"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM pedidos;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls -l cafeteria.db</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Camino B, solo con Python</b> (si ya hiciste el A, salta este bloque):</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python -c "import sqlite3; sqlite3.connect('cafeteria.db').executescript(open('cafeteria.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "import sqlite3; print(sqlite3.connect('cafeteria.db').execute('SELECT COUNT(*) FROM pedidos').fetchone())"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>dir cafeteria.db</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 -c "import sqlite3; sqlite3.connect('cafeteria.db').executescript(open('cafeteria.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "import sqlite3; print(sqlite3.connect('cafeteria.db').execute('SELECT COUNT(*) FROM pedidos').fetchone())"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls -l cafeteria.db</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Carga la base una sola vez: si repites la carga, el script intentará crear tablas que ya existen y dará error. Si pasa, borra <code>cafeteria.db</code> y empieza de nuevo.</span></li><li><span>Compara el tamaño de <code>cafeteria.sql</code> (unos 176 KB de texto) con el de <code>cafeteria.db</code>.</span></li></ol><p><b>Qué observar:</b> que la cuenta es <b>1800</b> pedidos, y que toda la base (ocho tablas, miles de filas) vive en el archivo <code>cafeteria.db</code>: puedes copiarlo, enviarlo o borrarlo como cualquier otro. Esa es la cara «embebida» de SQLite. Con PostgreSQL no habría un archivo tuyo: los datos estarían en el directorio del servidor, y solo tendrías una conexión.</p></div></section>
+<section><h2>La base de la cadena de cafeterías: el ejemplo de todo el curso</h2><div class="prose"><p>Desde aquí, todo el curso usa una misma base: la de <b>Café Ejemplo</b>, una cadena de cafeterías de <b>Ciudad Ejemplo</b>, con cinco sucursales que llevan el nombre de los barrios de la Línea 1 del metro (Centro, Puerto, Mirador, San Rafael y Bellavista) y una sexta, <b>Los Cedros</b>, que acaba de abrir y todavía no ha vendido nada. La base guarda los pedidos del 1 de enero al 31 de marzo de 2026, de 7:00 a 20:00. Es inventada, pero se comporta como una base de verdad: tiene datos faltantes, un producto descontinuado y un precio que cambió a mitad del trimestre.</p><p>La base tiene <b>ocho tablas</b>:</p><div class="tbl"><table><thead><tr><th>Tabla</th><th>Qué guarda</th><th>Filas</th></tr></thead><tbody><tr><td><code>sucursales</code></td><td>Las cafeterías: nombre, barrio y fecha de apertura</td><td>6</td></tr><tr><td><code>empleados</code></td><td>Gerentes, baristas, cajeros y el equipo central; cada uno con su jefe</td><td>21</td></tr><tr><td><code>categorias</code></td><td>Bebidas y comida, en un árbol de tres niveles</td><td>8</td></tr><tr><td><code>productos</code></td><td>El menú, con su categoría, su precio y si sigue activo</td><td>21</td></tr><tr><td><code>clientes</code></td><td>Quienes se registraron en el programa de fidelidad, con sus puntos</td><td>60</td></tr><tr><td><code>pedidos</code></td><td>Cada venta: quién la cobró, dónde, cuándo y si se pagó o se anuló</td><td>1.800</td></tr><tr><td><code>detalle_pedido</code></td><td>Las líneas de cada pedido: producto, cantidad y precio de ese día</td><td>3.237</td></tr><tr><td><code>inventario</code></td><td>Existencias de pastelería y salados por sucursal</td><td>48</td></tr></tbody></table></div><p>Cuatro detalles de los datos, que usaremos una y otra vez, merecen estar a la vista desde ahora:</p><ul><li><b>El precio del momento.</b> El Capuchino costaba 2,50 USD hasta el 28 de febrero y 2,75 desde el 1 de marzo. Por eso <code>detalle_pedido</code> guarda su propio <code>precio_unitario</code>, el de ese día, y no lo calcula a partir de <code>productos</code>: si lo hiciera, subir el precio reescribiría las ventas del pasado. De las 344 líneas de detalle que tienen capuchino, 205 se vendieron a 2,50 y 139 a 2,75.</li><li><b>Datos que faltan.</b> De los 1.800 pedidos, 982 no tienen cliente (<code>cliente_id</code> vacío): son ventas de mostrador de quien no se registró. Y 14 de los 60 clientes no dejaron teléfono. Vacío no quiere decir error; el <a href="02-modelo-relacional.html">capítulo 2</a> explica qué es exactamente ese vacío.</li><li><b>Una sucursal sin ventas y un cliente que nunca compró.</b> Los Cedros no tiene pedidos, y los clientes 51 y 60 nunca compraron. Sirven para ver qué pasa con lo que «no tiene pareja» al reunir tablas.</li><li><b>El dinero.</b> Las ventas pagadas del trimestre suman <b>9.933,00 USD</b> y el ticket promedio es de <b>5,63 USD</b>. Las ventas se calculan siempre sobre los pedidos pagados, no sobre los anulados (35 en total).</li></ul></div><figure class="fig fig-mapa" id="01-diagrama-6"><div class="lienzo"><svg viewBox="0 0 960 552" style="min-width:920px" role="img" aria-label="Mapa de la base de Café Ejemplo: ocho tablas y las claves foráneas que las enlazan. Categorías (8 filas), con una flecha a sí misma por categoría padre; productos (21), que apunta a su categoría; detalle de pedido (3.237 filas), que apunta al pedido y al producto; pedidos (1.800), que apunta a sucursal, cliente y empleado; inventario (48), que apunta a sucursal y producto; sucursales (6); empleados (21), que apunta a su sucursal y a su jefe; clientes (60)." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s01d6-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL MAPA DE LA BASE DE CAFÉ EJEMPLO: OCHO TABLAS</text>
+<rect x="10" y="60" width="190" height="80" rx="6" class="caja"/>
+<rect x="10" y="60" width="190" height="26" rx="6" class="c-red"/>
+<text x="18" y="77" class="t t-s t-b t-mono" text-anchor="start">categorias</text>
+<text x="192" y="77" class="t t-xs t-m" text-anchor="end">8 filas</text>
+<text x="18" y="99" class="t t-xs t-mono t-b" text-anchor="start">id</text>
+<text x="18" y="117" class="t t-xs t-mono" text-anchor="start">nombre</text>
+<text x="18" y="135" class="t t-xs t-mono k-fis" text-anchor="start">padre_id → categorias</text>
+<rect x="235" y="60" width="200" height="116" rx="6" class="caja"/>
+<rect x="235" y="60" width="200" height="26" rx="6" class="c-red"/>
+<text x="243" y="77" class="t t-s t-b t-mono" text-anchor="start">productos</text>
+<text x="427" y="77" class="t t-xs t-m" text-anchor="end">21 filas</text>
+<text x="243" y="99" class="t t-xs t-mono t-b" text-anchor="start">id</text>
+<text x="243" y="117" class="t t-xs t-mono" text-anchor="start">nombre</text>
+<text x="243" y="135" class="t t-xs t-mono k-fis" text-anchor="start">categoria_id → categorias</text>
+<text x="243" y="153" class="t t-xs t-mono" text-anchor="start">precio</text>
+<text x="243" y="171" class="t t-xs t-mono" text-anchor="start">activo</text>
+<rect x="470" y="60" width="210" height="98" rx="6" class="caja"/>
+<rect x="470" y="60" width="210" height="26" rx="6" class="c-red"/>
+<text x="478" y="77" class="t t-s t-b t-mono" text-anchor="start">detalle_pedido</text>
+<text x="672" y="77" class="t t-xs t-m" text-anchor="end">3.237 filas</text>
+<text x="478" y="99" class="t t-xs t-mono k-fis" text-anchor="start">pedido_id → pedidos</text>
+<text x="478" y="117" class="t t-xs t-mono k-fis" text-anchor="start">producto_id → productos</text>
+<text x="478" y="135" class="t t-xs t-mono" text-anchor="start">cantidad</text>
+<text x="478" y="153" class="t t-xs t-mono" text-anchor="start">precio_unitario</text>
+<rect x="715" y="60" width="235" height="134" rx="6" class="caja"/>
+<rect x="715" y="60" width="235" height="26" rx="6" class="c-red"/>
+<text x="723" y="77" class="t t-s t-b t-mono" text-anchor="start">pedidos</text>
+<text x="942" y="77" class="t t-xs t-m" text-anchor="end">1.800 filas</text>
+<text x="723" y="99" class="t t-xs t-mono t-b" text-anchor="start">id</text>
+<text x="723" y="117" class="t t-xs t-mono k-fis" text-anchor="start">sucursal_id → sucursales</text>
+<text x="723" y="135" class="t t-xs t-mono k-fis" text-anchor="start">cliente_id → clientes</text>
+<text x="723" y="153" class="t t-xs t-mono k-fis" text-anchor="start">empleado_id → empleados</text>
+<text x="723" y="171" class="t t-xs t-mono" text-anchor="start">fecha</text>
+<text x="723" y="189" class="t t-xs t-mono" text-anchor="start">estado</text>
+<rect x="10" y="312" width="190" height="80" rx="6" class="caja"/>
+<rect x="10" y="312" width="190" height="26" rx="6" class="c-red"/>
+<text x="18" y="329" class="t t-s t-b t-mono" text-anchor="start">inventario</text>
+<text x="192" y="329" class="t t-xs t-m" text-anchor="end">48 filas</text>
+<text x="18" y="351" class="t t-xs t-mono k-fis" text-anchor="start">sucursal_id → sucursales</text>
+<text x="18" y="369" class="t t-xs t-mono k-fis" text-anchor="start">producto_id → productos</text>
+<text x="18" y="387" class="t t-xs t-mono" text-anchor="start">existencias</text>
+<rect x="235" y="312" width="200" height="98" rx="6" class="caja"/>
+<rect x="235" y="312" width="200" height="26" rx="6" class="c-red"/>
+<text x="243" y="329" class="t t-s t-b t-mono" text-anchor="start">sucursales</text>
+<text x="427" y="329" class="t t-xs t-m" text-anchor="end">6 filas</text>
+<text x="243" y="351" class="t t-xs t-mono t-b" text-anchor="start">id</text>
+<text x="243" y="369" class="t t-xs t-mono" text-anchor="start">nombre</text>
+<text x="243" y="387" class="t t-xs t-mono" text-anchor="start">barrio</text>
+<text x="243" y="405" class="t t-xs t-mono" text-anchor="start">apertura</text>
+<rect x="470" y="312" width="210" height="152" rx="6" class="caja"/>
+<rect x="470" y="312" width="210" height="26" rx="6" class="c-red"/>
+<text x="478" y="329" class="t t-s t-b t-mono" text-anchor="start">empleados</text>
+<text x="672" y="329" class="t t-xs t-m" text-anchor="end">21 filas</text>
+<text x="478" y="351" class="t t-xs t-mono t-b" text-anchor="start">id</text>
+<text x="478" y="369" class="t t-xs t-mono" text-anchor="start">nombre</text>
+<text x="478" y="387" class="t t-xs t-mono" text-anchor="start">cargo</text>
+<text x="478" y="405" class="t t-xs t-mono k-fis" text-anchor="start">sucursal_id → sucursales</text>
+<text x="478" y="423" class="t t-xs t-mono k-fis" text-anchor="start">jefe_id → empleados</text>
+<text x="478" y="441" class="t t-xs t-mono" text-anchor="start">ingreso</text>
+<text x="478" y="459" class="t t-xs t-mono" text-anchor="start">salario</text>
+<rect x="715" y="312" width="235" height="152" rx="6" class="caja"/>
+<rect x="715" y="312" width="235" height="26" rx="6" class="c-red"/>
+<text x="723" y="329" class="t t-s t-b t-mono" text-anchor="start">clientes</text>
+<text x="942" y="329" class="t t-xs t-m" text-anchor="end">60 filas</text>
+<text x="723" y="351" class="t t-xs t-mono t-b" text-anchor="start">id</text>
+<text x="723" y="369" class="t t-xs t-mono" text-anchor="start">nombre</text>
+<text x="723" y="387" class="t t-xs t-mono" text-anchor="start">correo</text>
+<text x="723" y="405" class="t t-xs t-mono" text-anchor="start">telefono</text>
+<text x="723" y="423" class="t t-xs t-mono" text-anchor="start">barrio</text>
+<text x="723" y="441" class="t t-xs t-mono" text-anchor="start">alta</text>
+<text x="723" y="459" class="t t-xs t-mono" text-anchor="start">puntos</text>
+<line x1="235" y1="108" x2="200" y2="108" class="ln s-fis" marker-end="url(#s01d6-fis)" style="stroke-width:1.6"/>
+<path d="M 40 60 v -14 h 60 v 14" class="ln s-fis" style="stroke-width:1.6;fill:none" marker-end="url(#s01d6-fis)"/>
+<line x1="470" y1="108" x2="435" y2="108" class="ln s-fis" marker-end="url(#s01d6-fis)" style="stroke-width:1.6"/>
+<line x1="680" y1="108" x2="715" y2="108" class="ln s-fis" marker-end="url(#s01d6-fis)" style="stroke-width:1.6"/>
+<path d="M 110 312 V 236 H 270 V 176" class="ln s-fis" style="stroke-width:1.6;fill:none" marker-end="url(#s01d6-fis)"/>
+<line x1="200" y1="350" x2="235" y2="350" class="ln s-fis" marker-end="url(#s01d6-fis)" style="stroke-width:1.6"/>
+<line x1="470" y1="350" x2="435" y2="350" class="ln s-fis" marker-end="url(#s01d6-fis)" style="stroke-width:1.6"/>
+<path d="M 760 194 V 264 H 640 V 312" class="ln s-fis" style="stroke-width:1.6;fill:none" marker-end="url(#s01d6-fis)"/>
+<path d="M 740 194 V 232 H 335 V 312" class="ln s-fis" style="stroke-width:1.6;fill:none" marker-end="url(#s01d6-fis)"/>
+<line x1="850" y1="194" x2="850" y2="312" class="ln s-fis" marker-end="url(#s01d6-fis)" style="stroke-width:1.6"/>
+<path d="M 560 464 v 16 h -50 v -16" class="ln s-fis" style="stroke-width:1.6;fill:none" marker-end="url(#s01d6-fis)"/>
+<text x="535" y="498" class="t t-xs t-m" text-anchor="middle">jefe_id: cada empleado apunta a su jefe</text>
+<text x="70" y="40" class="t t-xs t-m" text-anchor="start">padre_id</text>
+<text x="20" y="524" class="t t-s t-m" text-anchor="start">Cada flecha va de una clave foránea (en ámbar) a la tabla que referencia.</text>
+<text x="20" y="540" class="t t-s t-m" text-anchor="start">Los Cedros (sucursal 6) no tiene pedidos; los clientes 51 y 60 nunca compraron.</text>
+</svg></div><figcaption><b>El mapa de la base de Café Ejemplo.</b> Ocho tablas con sus columnas principales y el número de filas. Las flechas van de cada <b>clave foránea</b> (<i>foreign key</i>, una columna cuyo valor apunta a una fila de otra tabla) a la tabla que apunta: los empleados y los pedidos apuntan a su sucursal, los pedidos apuntan al cliente y al empleado que los cobró, las líneas de detalle apuntan al pedido y al producto, los productos apuntan a su categoría, y las categorías y los empleados también apuntan a sí mismos (la categoría padre y el jefe).</figcaption></figure><div class="prose"><p>Ya puedes preguntarle algo. El editor siguiente ejecuta SQLite de verdad, dentro de tu navegador, contra esta base. Es la misma consulta que viste arriba, y puedes cambiarla.</p></div><div class="lab" id="01-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Primera consulta: escribe <code>SELECT * FROM productos</code> y mira la tabla que vuelve</h3></div><p class="hint">Pulsa «Ejecutar» o usa los botones de ejemplo. Cambia la consulta: pide solo el nombre y el precio, filtra los de 3 USD o más, ordena de mayor a menor precio. Después escribe mal a propósito el nombre de una tabla y lee el mensaje de error: el motor te dice exactamente qué no entendió.</p><style>
+[id="01-lab-2"] .c1l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="01-lab-2"] .c1l2-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+[id="01-lab-2"] .c1l2-ej button{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="01-lab-2"] .c1l2-ej button:hover,[id="01-lab-2"] .c1l2-ej button:focus-visible{border-color:var(--accent)}
+</style>
+<span class="c1l2-rot">Tu consulta (se ejecuta en SQLite, dentro de tu navegador)</span>
+<textarea class="bd-editor" id="c1l2-sql" spellcheck="false" aria-label="Consulta SQL">SELECT * FROM productos;</textarea>
+<div class="c1l2-ej" role="group" aria-label="Consultas de ejemplo">
+  <button type="button" data-sql="SELECT * FROM productos;">todos los productos</button>
+  <button type="button" data-sql="SELECT nombre, precio FROM productos WHERE precio &gt;= 3 ORDER BY precio DESC;">los de 3 USD o más</button>
+  <button type="button" data-sql="SELECT * FROM sucursales;">las sucursales</button>
+  <button type="button" data-sql="SELECT COUNT(*) AS pedidos FROM pedidos;">cuántos pedidos hay</button>
+  <button type="button" data-sql="SELECT * FROM productoz;">una tabla que no existe</button>
+</div>
+<div class="btns"><button type="button" class="primary" id="c1l2-correr">Ejecutar</button><button type="button" id="c1l2-limpiar">Volver a empezar</button></div>
+<div id="c1l2-res"></div>
+<div class="readout" id="c1l2-out" aria-live="polite"><span>Pulsa «Ejecutar»: la primera vez se descarga SQLite (unos 700 KB).</span></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Compara el precio del capuchino en el menú y en las ventas</h3></div><p>Vas a comprobar con dos consultas que el precio actual vive en una sola fila de <code>productos</code>, mientras que el precio de cada venta vive en <code>detalle_pedido</code>. Usa la base <code>cafeteria.db</code> de la práctica anterior, desde la carpeta <code>bd</code>.</p><p><b>Camino A, con <code>sqlite3</code>:</b></p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT nombre, precio FROM productos WHERE nombre = 'Capuchino';"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT precio_unitario, COUNT(*) FROM detalle_pedido WHERE producto_id = 3 GROUP BY precio_unitario;"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT nombre, precio FROM productos WHERE nombre = 'Capuchino';"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT precio_unitario, COUNT(*) FROM detalle_pedido WHERE producto_id = 3 GROUP BY precio_unitario;"</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Camino B, solo con Python:</b></p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python -c "import sqlite3; c = sqlite3.connect('cafeteria.db'); print(c.execute('SELECT nombre, precio FROM productos WHERE id = 3').fetchall()); print(c.execute('SELECT precio_unitario, COUNT(*) FROM detalle_pedido WHERE producto_id = 3 GROUP BY precio_unitario').fetchall())"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 -c "import sqlite3; c = sqlite3.connect('cafeteria.db'); print(c.execute('SELECT nombre, precio FROM productos WHERE id = 3').fetchall()); print(c.execute('SELECT precio_unitario, COUNT(*) FROM detalle_pedido WHERE producto_id = 3 GROUP BY precio_unitario').fetchall())"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Anota el precio que devuelve la primera consulta y los dos precios de la segunda, con sus cuentas.</span></li><li><span>Suma las dos cuentas y compáralas con las 344 líneas del laboratorio de la planilla.</span></li></ol><p><b>Qué observar:</b> <code>productos</code> dice que el capuchino cuesta 2,75 hoy, en <b>una</b> fila; <code>detalle_pedido</code> conserva el precio del día de cada venta: 205 líneas a 2,50 y 139 a 2,75, que suman las 344. Cambiar el precio de hoy no toca el pasado, y en una hoja plana nada distingue los dos casos.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Una base de datos <b>separa los datos de los programas que los usan</b>, y por eso muchos programas pueden compartirlos sin romperlos. Una hoja de cálculo mezcla datos, reglas y presentación en un archivo que se copia, se repite y se pisa; un SGBD guarda cada dato <b>una vez</b>, lo defiende con reglas, responde preguntas en un lenguaje declarativo (SQL), protege los cambios y atiende a muchos a la vez. Las ideas de Codd (1970) hicieron posible esa separación, y hoy existen varias familias para distintos problemas, desde el servidor compartido hasta el archivo único dentro de un teléfono. El resto del curso abre esa caja, empezando por el modelo relacional.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué problema tiene repetir el correo de un cliente en cada línea de la planilla de pedidos?</summary><p>Que un cambio obliga a corregir todas las filas donde aparece, y si se olvida una, la hoja dice dos cosas distintas (una anomalía de actualización). En tablas separadas, el correo vive en una sola fila de <code>clientes</code>.</p></details><details><summary>¿Cuáles son los cuatro trabajos de un sistema gestor de bases de datos?</summary><p>Guardar (estructura, tipos y reglas), consultar (SQL y respuestas rápidas), proteger (integridad, transacciones, recuperación y permisos) y compartir (muchos usuarios a la vez).</p></details><details><summary>¿Qué es la independencia de los datos y qué ganan los programas con ella?</summary><p>Es la separación entre cómo se guardan los datos y cómo los ven los programas. Con ella, el administrador puede añadir un índice o una columna sin que los programas existentes tengan que reescribirse.</p></details><details><summary>¿Qué cambió Codd en 1970 respecto a los modelos jerárquico y en red?</summary><p>Propuso guardar los datos como relaciones y que el usuario describa qué quiere, no el camino para encontrarlo. Antes, el programa navegaba por punteros y dependía de la estructura física.</p></details><details><summary>¿Por qué <code>detalle_pedido</code> guarda su propio <code>precio_unitario</code> en lugar de usar el precio de <code>productos</code>?</summary><p>Porque el precio de un producto cambia con el tiempo y cada venta debe conservar el precio del día. Si lo tomara de <code>productos</code>, subir el precio reescribiría las ventas del pasado.</p></details><details><summary>¿Qué cambia el modo WAL de SQLite para lectores y escritores?</summary><p>Que las lecturas pueden seguir mientras alguien escribe, porque los cambios nuevos van primero a un registro aparte.</p></details><details><summary>¿Cuándo conviene SQLite y cuándo un servidor como PostgreSQL?</summary><p>SQLite, para los datos locales de una aplicación o dispositivo (un solo archivo, sin servidor). Un servidor, cuando muchos programas o personas escriben a la vez sobre los datos compartidos de una organización.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué era CODASYL y por qué su modelo en red perdió frente al relacional?<small>Pista: busca «CODASYL network model history».</small></li><li>¿Qué son las «12 reglas de Codd» y por qué casi ningún producto las cumple todas?<small>Pista: busca «Codd twelve rules relational».</small></li><li>¿Qué es la búsqueda del vecino más cercano aproximado en pgvector y qué es un índice HNSW (<i>Hierarchical Navigable Small World</i>)?<small>Pista: busca «pgvector HNSW index».</small></li><li>¿Qué fue el programa Apollo para IBM IMS y por qué esa base jerárquica todavía se usa en bancos?<small>Pista: busca «IBM IMS history Apollo».</small></li><li>¿Qué es DuckDB y por qué se le llama «el SQLite de la analítica»?<small>Pista: busca «DuckDB embedded analytical database».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.seas.upenn.edu/~zives/03f/cis550/codd.pdf" target="_blank" rel="noopener">Codd, «A Relational Model of Data for Large Shared Data Banks» (1970) <small>el artículo que lo empezó todo, en inglés</small></a><a class="vid" href="https://dsf.berkeley.edu/papers/fntdb07-architecture.pdf" target="_blank" rel="noopener">Hellerstein, Stonebraker y Hamilton, «Architecture of a Database System» <small>cómo está hecho por dentro un SGBD, en inglés</small></a><a class="vid" href="https://sqlite.org/whentouse.html" target="_blank" rel="noopener">SQLite: «Appropriate Uses For SQLite» <small>cuándo sí y cuándo no, en inglés</small></a><a class="vid" href="https://sqlite.org/mostdeployed.html" target="_blank" rel="noopener">SQLite: «Most Widely Deployed and Used Database Engine» <small>por qué SQLite está en todos lados, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/tutorial-arch.html" target="_blank" rel="noopener">PostgreSQL: «Architectural Fundamentals» <small>el modelo cliente-servidor de PostgreSQL, en inglés</small></a><a class="vid" href="https://www.bbc.com/news/technology-54423988" target="_blank" rel="noopener">BBC: «Covid: Test and trace error because of Excel limit» <small>el caso de las 16.000 pruebas perdidas, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="01-lab-1"]');
+const $=s=>raiz.querySelector(s);
+const D={"prods": [{"id": 1, "n": "Espresso", "c": "Café", "p": 1.75, "l": 222, "ps": [[1.75, 222]]}, {"id": 2, "n": "Americano", "c": "Café", "p": 2, "l": 290, "ps": [[2, 290]]}, {"id": 3, "n": "Capuchino", "c": "Café", "p": 2.75, "l": 344, "ps": [[2.5, 205], [2.75, 139]]}, {"id": 4, "n": "Latte", "c": "Café", "p": 3, "l": 269, "ps": [[3, 269]]}, {"id": 5, "n": "Mocca", "c": "Café", "p": 3.25, "l": 112, "ps": [[3.25, 112]]}, {"id": 6, "n": "Té verde", "c": "Té e infusiones", "p": 1.75, "l": 107, "ps": [[1.75, 107]]}, {"id": 7, "n": "Manzanilla", "c": "Té e infusiones", "p": 1.5, "l": 86, "ps": [[1.5, 86]]}, {"id": 8, "n": "Chocolate caliente", "c": "Bebidas calientes", "p": 2.5, "l": 154, "ps": [[2.5, 154]]}, {"id": 9, "n": "Café frío", "c": "Bebidas frías", "p": 3.25, "l": 158, "ps": [[3.25, 158]]}, {"id": 10, "n": "Limonada", "c": "Bebidas frías", "p": 2.25, "l": 126, "ps": [[2.25, 126]]}, {"id": 11, "n": "Batido de fresa", "c": "Bebidas frías", "p": 3.5, "l": 67, "ps": [[3.5, 67]]}, {"id": 12, "n": "Agua mineral", "c": "Bebidas frías", "p": 1, "l": 105, "ps": [[1, 105]]}, {"id": 13, "n": "Croissant", "c": "Pastelería", "p": 1.75, "l": 244, "ps": [[1.75, 244]]}, {"id": 14, "n": "Pastel de zanahoria", "c": "Pastelería", "p": 3.5, "l": 135, "ps": [[3.5, 135]]}, {"id": 15, "n": "Brownie", "c": "Pastelería", "p": 2.25, "l": 156, "ps": [[2.25, 156]]}, {"id": 16, "n": "Galleta de avena", "c": "Pastelería", "p": 1.25, "l": 145, "ps": [[1.25, 145]]}, {"id": 17, "n": "Cheesecake", "c": "Pastelería", "p": 3.75, "l": 60, "ps": [[3.75, 60]]}, {"id": 18, "n": "Empanada de queso", "c": "Salados", "p": 2.5, "l": 175, "ps": [[2.5, 175]]}, {"id": 19, "n": "Sándwich de pavo", "c": "Salados", "p": 4.5, "l": 151, "ps": [[4.5, 151]]}, {"id": 20, "n": "Tostada de aguacate", "c": "Salados", "p": 4.25, "l": 105, "ps": [[4.25, 105]]}, {"id": 21, "n": "Quiche de espinaca", "c": "Salados", "p": 3.75, "l": 26, "ps": [[3.75, 26]]}], "cats": [{"id": 3, "n": "Bebidas calientes", "l": 154}, {"id": 4, "n": "Bebidas frías", "l": 456}, {"id": 5, "n": "Café", "l": 1237}, {"id": 7, "n": "Pastelería", "l": 740}, {"id": 8, "n": "Salados", "l": 457}, {"id": 6, "n": "Té e infusiones", "l": 193}], "cli": [{"id": 2, "n": "Simón Ríos", "e": "simon.rios@correo.example", "l": 121}, {"id": 10, "n": "Mauricio Tapia", "e": "mauricio.tapia@correo.example", "l": 82}, {"id": 15, "n": "Cecilia Salazar", "e": "cecilia.salazar@correo.example", "l": 82}, {"id": 27, "n": "Salvador Pacheco", "e": "salvador.pacheco@correo.example", "l": 62}, {"id": 36, "n": "Vanesa Bustos", "e": "vanesa.bustos@correo.example", "l": 74}], "suc": [{"id": 1, "n": "Café Ejemplo Centro", "b": "Centro", "l": 872}, {"id": 2, "n": "Café Ejemplo Puerto", "b": "Puerto", "l": 705}, {"id": 3, "n": "Café Ejemplo Mirador", "b": "Mirador", "l": 651}, {"id": 4, "n": "Café Ejemplo San Rafael", "b": "San Rafael", "l": 482}, {"id": 5, "n": "Café Ejemplo Bellavista", "b": "Bellavista", "l": 527}, {"id": 6, "n": "Café Ejemplo Los Cedros", "b": "Los Cedros", "l": 0}], "total": 3237};
+const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const usd=x=>x.toFixed(2).replace('.',',');
+const ENT=[
+  {g:'Un producto',items:D.prods.map(p=>({k:'p'+p.id,t:p.n,tipo:'prod',o:p})),atr:[['precio','el precio'],['nombre','el nombre'],['categoria','el nombre de su categoría']]},
+  {g:'Una categoría',items:D.cats.map(c=>({k:'c'+c.id,t:c.n,tipo:'cat',o:c})),atr:[['nombre','el nombre']]},
+  {g:'Un cliente',items:D.cli.map(c=>({k:'u'+c.id,t:c.n,tipo:'cli',o:c})),atr:[['correo','el correo'],['nombre','el nombre']]},
+  {g:'Una sucursal',items:D.suc.map(s=>({k:'s'+s.id,t:s.n,tipo:'suc',o:s})),atr:[['nombre','el nombre']]}
+];
+const selE=$('#c1l1-ent'),selA=$('#c1l1-atr'),rng=$('#c1l1-k');
+ENT.forEach(g=>{const og=document.createElement('optgroup');og.label=g.g;g.items.forEach(it=>{const o=document.createElement('option');o.value=it.k;o.textContent=it.t;og.appendChild(o);});selE.appendChild(og);});
+selE.value='p3';
+function actual(){for(const g of ENT)for(const it of g.items)if(it.k===selE.value)return {g,it};}
+function llenarAtr(){const a=actual();const prev=selA.value;selA.innerHTML='';a.g.atr.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;selA.appendChild(o);});if(a.g.atr.some(x=>x[0]===prev))selA.value=prev;}
+function filasHoja(){const a=actual();const o=a.it.o;
+  if(a.it.tipo==='prod'&&selA.value==='categoria'){return D.prods.filter(p=>p.c===o.c).reduce((s,p)=>s+p.l,0);}
+  return o.l;}
+function tablaFila(){
+  const a=actual(),o=a.it.o,at=selA.value,t=a.it.tipo;
+  let tab,cab,val;
+  if(t==='prod'&&at==='categoria'){const c=D.cats.find(x=>x.n===o.c);tab='categorias';cab=['id','nombre'];val=[c?String(c.id):'—',o.c];return {tab,cab,val,sel:1};}
+  if(t==='prod'){tab='productos';cab=['id','nombre','precio'];val=[o.id,o.n,usd(o.p)];return {tab,cab,val,sel:at==='precio'?2:1};}
+  if(t==='cat'){return {tab:'categorias',cab:['id','nombre'],val:[o.id,o.n],sel:1};}
+  if(t==='cli'){return {tab:'clientes',cab:['id','nombre','correo'],val:[o.id,o.n,o.e],sel:at==='correo'?2:1};}
+  return {tab:'sucursales',cab:['id','nombre','barrio'],val:[o.id,o.n,o.b],sel:1};
+}
+function pintar(){
+  const a=actual(),N=filasHoja(),k=Math.min(+rng.value,N);
+  rng.max=Math.max(N,1);rng.disabled=N===0;
+  if(+rng.value>N)rng.value=N;
+  $('#c1l1-k-o').textContent=fmt(k)+' de '+fmt(N);
+  $('#c1l1-nh').textContent=fmt(N);
+  $('#c1l1-nht').textContent=N===0?'celdas: no hay ninguna fila':(N-k>0?'celdas por tocar ('+fmt(N-k)+' sin corregir)':'celdas tocadas, todas');
+  // cuadros
+  const cu=$('#c1l1-cuad');cu.textContent='';
+  const u=Math.max(1,Math.ceil(N/300)),m=Math.ceil(N/u),buenos=Math.round(k/u);
+  for(let i=0;i<m;i++){const e=document.createElement('i');e.className=i<buenos?'ok':'';cu.appendChild(e);}
+  if(N===0){const e=document.createElement('i');e.className='na';cu.appendChild(e);}
+  $('#c1l1-esc').textContent=N===0?'Sin ventas, la sucursal no aparece en la hoja.':'Cada cuadro = '+(u===1?'1 fila':fmt(u)+' filas')+'. Verde: ya corregida. Naranja: todavía con el dato viejo.';
+  // tablas
+  const f=tablaFila(),tb=document.createElement('table');
+  const tr0=tb.insertRow();f.cab.forEach(c=>{const th=document.createElement('th');th.textContent=c;tr0.appendChild(th);});
+  const tr1=tb.insertRow();f.val.forEach((v,i)=>{const td=tr1.insertCell();td.textContent=v;if(i===f.sel)td.className='sel';});
+  const cf=$('#c1l1-fila');cf.textContent='';const ti=document.createElement('div');ti.className='c1l1-nota';ti.textContent='Tabla '+f.tab;cf.appendChild(ti);cf.appendChild(tb);
+  $('#c1l1-ref').textContent=N===0?'La fila existe aunque todavía no haya ventas: así se registra una sucursal nueva.':fmt(N)+' líneas de detalle apuntan a esta fila por su número y no cambian.';
+  // lectura
+  const nombre='«'+a.it.t+'»';let msg;
+  const at=selA.options[selA.selectedIndex].text;
+  if(N===0){msg='La hoja no tiene ni una fila de '+nombre+': una sucursal que no ha vendido no existe en la planilla, y no hay dónde anotar que abrió. En las tablas basta una fila de sucursales, y se cambia '+at+' tocando una celda.';}
+  else if(k===0){msg='Para cambiar '+at+' de '+nombre+' hay que corregir '+fmt(N)+' celdas en la hoja. En las tablas, 1 celda. Mueve la barra para ir corrigiendo filas de la hoja a mano.';}
+  else if(k<N){msg='Vas '+fmt(k)+' de '+fmt(N)+': la hoja ahora dice dos cosas distintas sobre '+nombre+' ('+fmt(k)+' filas con el dato nuevo y '+fmt(N-k)+' con el viejo). Quien filtre o sume por este dato obtiene resultados contradictorios y no hay forma de saber cuál es el bueno. En las tablas esto no puede pasar: la fila es una sola.';}
+  else{msg='Corregiste las '+fmt(N)+' celdas de la hoja, una por una, sin olvidar ninguna. Es lo que hace falta cada vez que ese dato cambia. En las tablas se tocó 1 celda y las '+fmt(N)+' líneas de detalle ya lo ven.';}
+  if(a.it.tipo==='prod'&&at==='el precio'&&a.it.o.ps.length>1){const [x,y]=a.it.o.ps;
+    msg+=' Ojo con el precio: en la historia, '+nombre+' se vendió a '+usd(x[0])+' ('+fmt(x[1])+' filas) y a '+usd(y[0])+' ('+fmt(y[1])+' filas). La hoja no distingue «el precio» de «el precio de ese día»; si corriges todo, falsificas el pasado. En las tablas, el precio de hoy vive en productos y el de cada venta en detalle_pedido.precio_unitario.';}
+  else if(a.it.tipo==='prod'&&at==='el precio'){msg+=' Además, si solo quieres que el precio nuevo valga de aquí en adelante, la hoja no tiene dónde guardar «el precio de hoy»: cada venta futura se teclea a mano. En las tablas, las ventas pasadas conservan su precio en detalle_pedido.';}
+  const out=$('#c1l1-out');out.textContent='';const sp=document.createElement('span');sp.textContent=msg;out.appendChild(sp);
+}
+selE.addEventListener('change',()=>{llenarAtr();rng.value=0;pintar();});
+selA.addEventListener('change',()=>{rng.value=0;pintar();});
+rng.addEventListener('input',pintar);
+$('#c1l1-todo').addEventListener('click',()=>{rng.value=rng.max;pintar();});
+$('#c1l1-cero').addEventListener('click',()=>{rng.value=0;pintar();});
+llenarAtr();pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="01-lab-2"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const sql=raiz.querySelector('#c1l2-sql'),res=raiz.querySelector('#c1l2-res'),out=raiz.querySelector('#c1l2-out');
+  let db=null;
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  async function base(){
+    if(db)return db;
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    db=await bd.sqlite();
+    return db;
+  }
+  async function correr(){
+    try{
+      const d=await base(),bd=window.bdSQL;
+      const r=bd.correr(d,sql.value);
+      bd.tabla(res,r);
+      if(r.error)decir('El motor rechazó la consulta: '+r.error);
+      else{
+        const t=r.resultados[r.resultados.length-1];
+        decir(t?('Volvieron '+t.filas.length+' filas y '+t.columnas.length+' columnas en '+r.ms.toFixed(1)+' ms.'):('Listo: '+r.cambios+' filas cambiadas.'));
+      }
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  raiz.querySelector('#c1l2-correr').addEventListener('click',correr);
+  raiz.querySelector('#c1l2-limpiar').addEventListener('click',()=>{if(db){db.close();db=null;}sql.value='SELECT * FROM productos;';res.textContent='';decir('Base reiniciada: pulsa «Ejecutar».');});
+  raiz.querySelectorAll('.c1l2-ej button').forEach(b=>b.addEventListener('click',()=>{sql.value=b.dataset.sql;correr();}));
+  sql.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();correr();}});
+})();
+</script>
+</body>
+</html>

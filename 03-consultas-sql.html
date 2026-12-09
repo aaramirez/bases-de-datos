@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Primeras consultas · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="consultas-sql">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 03 DE 14</span><h1>Primeras consultas en SQL</h1><p class="lede">El gerente de Café Ejemplo quiere saber cuántos pedidos se anularon, cuáles productos cuestan 3 USD o más y qué clientes nunca dejaron un teléfono. Antes dependía de que alguien le armara el reporte; ahora le puede preguntar a la base directamente. Este capítulo enseña a hacerlo con SQL, el lenguaje de casi todas las bases de datos: elegir filas y columnas, ordenar, calcular, saber preguntar por lo que falta (NULL) y reconocer qué parte del lenguaje es de todos los motores y cuál es de cada uno.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Anatomía de un <code>SELECT</code>: el orden en que se escribe y el orden en que se evalúa</h2><div class="prose"><p>Hasta aquí la base de datos ha sido algo que se mira. Ahora se le habla. Imagina que la base es un archivo enorme con ocho carpetas (sucursales, empleados, productos, clientes, pedidos y las demás) y que tú le escribes una nota al <b>archivista</b>: «de la carpeta de productos, tráeme el nombre y el precio de los que cuestan 3 dólares o más, del más caro al más barato, y solo los tres primeros». No le dices dónde está cada hoja ni cómo recorrer los estantes: le dices <b>qué</b> quieres, y él decide <b>cómo</b> conseguirlo.</p></div><div class="analogia"><b>Imagínalo así</b><p>El archivista es el motor de la base de datos y tu nota es la consulta. Una nota bien escrita describe el resultado («los tres productos más caros de 3 USD o más») y no el camino («abre el cajón 4, revisa hoja por hoja…»). Por eso se dice que SQL es <b>declarativo</b> (<i>declarative</i>): declaras lo que quieres y el motor elige el plan. Si mañana el archivo se reorganiza con un listado nuevo para encontrar cosas más rápido, tu nota sigue valiendo igual y simplemente se atiende más rápido.</p></div><div class="prose"><p><b>SQL</b> (<i>Structured Query Language</i>, lenguaje estructurado de consultas) nació en los laboratorios de IBM a principios de los años setenta, con el nombre SEQUEL, de la mano de Donald Chamberlin y Raymond Boyce (su artículo es de 1974). Estaba pensado para que alguien sin formación de programador pudiera consultar los datos relacionales de Codd. ANSI (<i>American National Standards Institute</i>, el instituto de normas de Estados Unidos) lo estandarizó en 1986 y la ISO (<i>International Organization for Standardization</i>, organización internacional de normalización) en 1987, y desde entonces el estándar se revisa cada pocos años (SQL-92, SQL:1999, SQL:2003, SQL:2011, SQL:2016 y SQL:2023). Una <b>consulta</b> (<i>query</i>) es una sentencia de SQL que lee datos, y la más usada de todas es el <code>SELECT</code>. Esta es la primera:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT nombre, precio</span>
+<span class="ln">FROM productos</span>
+<span class="ln">WHERE precio &gt;= 3</span>
+<span class="ln">ORDER BY precio DESC, id</span>
+<span class="ln">LIMIT 3;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resultado es una tabla de tres filas y dos columnas: Sándwich de pavo (4,50), Tostada de aguacate (4,25) y Cheesecake (3,75). La consulta termina con <code>, id</code> para desempatar: Cheesecake y la Quiche de espinaca cuestan lo mismo (3,75) y, sin ese desempate, el motor podría entregar cualquiera de las dos (la sección 3 lo explica). Cada trozo que empieza con una palabra reservada es una <b>cláusula</b> (<i>clause</i>): <code>SELECT</code> dice qué columnas quieres, <code>FROM</code> de qué tabla, <code>WHERE</code> qué filas, <code>ORDER BY</code> en qué orden y <code>LIMIT</code> cuántas. Las cláusulas van siempre en ese orden, y el punto y coma cierra la sentencia. Las mayúsculas en las palabras reservadas son costumbre y no obligación (<code>select</code> funciona igual), y los saltos de línea tampoco importan: sirven para leer.</p><p>Fíjate en dos cosas de la consulta. Primero, filtra <b>filas</b> con <code>WHERE</code> y elige <b>columnas</b> con <code>SELECT</code>. Esas son las dos operaciones más básicas del álgebra relacional del <a href="02-modelo-relacional.html">capítulo 2</a>: la <b>selección</b> (σ, recorta en horizontal) y la <b>proyección</b> (π, recorta en vertical). Segundo, el resultado de una consulta es otra tabla, y por eso se puede volver a consultar (cap. 4 y 5).</p></div><figure class="fig fig-esquema" id="03-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 430" style="min-width:720px" role="img" aria-label="Filtrar filas y elegir columnas. A la izquierda, las nueve primeras filas de la tabla productos (ids 1 a 9) con las columnas id, nombre, categoria_id y precio. WHERE precio &gt;= 3 conserva tres filas, Latte, Mocca y Café frío, y descarta las otras seis (selección: recorta en horizontal). SELECT nombre, precio conserva dos columnas y descarta las otras dos (proyección: recorta en vertical). A la derecha, el resultado: tres filas y dos columnas. La figura solo filtra esas nueve filas, sin ORDER BY ni LIMIT." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s032-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s032-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s032-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s032-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s032-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s032-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">WHERE RECORTA FILAS Y SELECT RECORTA COLUMNAS</text>
+<rect x="20" y="60" width="36" height="26" rx="3" class="c-fis" style="opacity:.45"/>
+<text x="38.0" y="77" class="t t-xs t-b" text-anchor="middle">id</text>
+<rect x="56" y="60" width="150" height="26" rx="3" class="c-apl"/>
+<text x="131.0" y="77" class="t t-xs t-b" text-anchor="middle">nombre</text>
+<rect x="206" y="60" width="80" height="26" rx="3" class="c-fis" style="opacity:.45"/>
+<text x="246.0" y="77" class="t t-xs t-b" text-anchor="middle">categoria_id</text>
+<rect x="286" y="60" width="60" height="26" rx="3" class="c-apl"/>
+<text x="316.0" y="77" class="t t-xs t-b" text-anchor="middle">precio</text>
+<rect x="20" y="86" width="36" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="38.0" y="103" class="t t-xs t-mono" text-anchor="middle">1</text>
+<rect x="56" y="86" width="150" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="131.0" y="103" class="t t-xs t-mono" text-anchor="middle">Espresso</text>
+<rect x="206" y="86" width="80" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="246.0" y="103" class="t t-xs t-mono" text-anchor="middle">5</text>
+<rect x="286" y="86" width="60" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="316.0" y="103" class="t t-xs t-mono" text-anchor="middle">1,75</text>
+<rect x="20" y="112" width="36" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="38.0" y="129" class="t t-xs t-mono" text-anchor="middle">2</text>
+<rect x="56" y="112" width="150" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="131.0" y="129" class="t t-xs t-mono" text-anchor="middle">Americano</text>
+<rect x="206" y="112" width="80" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="246.0" y="129" class="t t-xs t-mono" text-anchor="middle">5</text>
+<rect x="286" y="112" width="60" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="316.0" y="129" class="t t-xs t-mono" text-anchor="middle">2,00</text>
+<rect x="20" y="138" width="36" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="38.0" y="155" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="56" y="138" width="150" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="131.0" y="155" class="t t-xs t-mono" text-anchor="middle">Capuchino</text>
+<rect x="206" y="138" width="80" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="246.0" y="155" class="t t-xs t-mono" text-anchor="middle">5</text>
+<rect x="286" y="138" width="60" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="316.0" y="155" class="t t-xs t-mono" text-anchor="middle">2,75</text>
+<rect x="20" y="164" width="36" height="26" rx="2" class="c-enl" style="opacity:.45"/>
+<text x="38.0" y="181" class="t t-xs t-mono" text-anchor="middle">4</text>
+<rect x="56" y="164" width="150" height="26" rx="2" class="c-enl"/>
+<text x="131.0" y="181" class="t t-xs t-mono" text-anchor="middle">Latte</text>
+<rect x="206" y="164" width="80" height="26" rx="2" class="c-enl" style="opacity:.45"/>
+<text x="246.0" y="181" class="t t-xs t-mono" text-anchor="middle">5</text>
+<rect x="286" y="164" width="60" height="26" rx="2" class="c-enl"/>
+<text x="316.0" y="181" class="t t-xs t-mono" text-anchor="middle">3,00</text>
+<rect x="20" y="190" width="36" height="26" rx="2" class="c-enl" style="opacity:.45"/>
+<text x="38.0" y="207" class="t t-xs t-mono" text-anchor="middle">5</text>
+<rect x="56" y="190" width="150" height="26" rx="2" class="c-enl"/>
+<text x="131.0" y="207" class="t t-xs t-mono" text-anchor="middle">Mocca</text>
+<rect x="206" y="190" width="80" height="26" rx="2" class="c-enl" style="opacity:.45"/>
+<text x="246.0" y="207" class="t t-xs t-mono" text-anchor="middle">5</text>
+<rect x="286" y="190" width="60" height="26" rx="2" class="c-enl"/>
+<text x="316.0" y="207" class="t t-xs t-mono" text-anchor="middle">3,25</text>
+<rect x="20" y="216" width="36" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="38.0" y="233" class="t t-xs t-mono" text-anchor="middle">6</text>
+<rect x="56" y="216" width="150" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="131.0" y="233" class="t t-xs t-mono" text-anchor="middle">Té verde</text>
+<rect x="206" y="216" width="80" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="246.0" y="233" class="t t-xs t-mono" text-anchor="middle">6</text>
+<rect x="286" y="216" width="60" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="316.0" y="233" class="t t-xs t-mono" text-anchor="middle">1,75</text>
+<rect x="20" y="242" width="36" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="38.0" y="259" class="t t-xs t-mono" text-anchor="middle">7</text>
+<rect x="56" y="242" width="150" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="131.0" y="259" class="t t-xs t-mono" text-anchor="middle">Manzanilla</text>
+<rect x="206" y="242" width="80" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="246.0" y="259" class="t t-xs t-mono" text-anchor="middle">6</text>
+<rect x="286" y="242" width="60" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="316.0" y="259" class="t t-xs t-mono" text-anchor="middle">1,50</text>
+<rect x="20" y="268" width="36" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="38.0" y="285" class="t t-xs t-mono" text-anchor="middle">8</text>
+<rect x="56" y="268" width="150" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="131.0" y="285" class="t t-xs t-mono" text-anchor="middle">Chocolate caliente</text>
+<rect x="206" y="268" width="80" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="246.0" y="285" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="286" y="268" width="60" height="26" rx="2" class="caja" style="opacity:.45"/>
+<text x="316.0" y="285" class="t t-xs t-mono" text-anchor="middle">2,50</text>
+<rect x="20" y="294" width="36" height="26" rx="2" class="c-enl" style="opacity:.45"/>
+<text x="38.0" y="311" class="t t-xs t-mono" text-anchor="middle">9</text>
+<rect x="56" y="294" width="150" height="26" rx="2" class="c-enl"/>
+<text x="131.0" y="311" class="t t-xs t-mono" text-anchor="middle">Café frío</text>
+<rect x="206" y="294" width="80" height="26" rx="2" class="c-enl" style="opacity:.45"/>
+<text x="246.0" y="311" class="t t-xs t-mono" text-anchor="middle">4</text>
+<rect x="286" y="294" width="60" height="26" rx="2" class="c-enl"/>
+<text x="316.0" y="311" class="t t-xs t-mono" text-anchor="middle">3,25</text>
+<text x="20" y="348" class="t t-s k-enl" text-anchor="start">WHERE precio &gt;= 3 deja tres de nueve filas (las verdes).</text>
+<text x="20" y="366" class="t t-s k-apl" text-anchor="start">SELECT nombre, precio deja dos de cuatro columnas (las rosadas).</text>
+<line x1="375" y1="190" x2="520" y2="190" class="ln" marker-end="url(#s032-m)"/>
+<text x="447" y="178" class="t t-xs t-m" text-anchor="middle">filtra y elige</text>
+<text x="540" y="84" class="t t-xs t-b t-m" text-anchor="start">RESULTADO</text>
+<rect x="540" y="94" width="150" height="26" rx="3" class="c-apl"/>
+<text x="615" y="111" class="t t-xs t-b" text-anchor="middle">nombre</text>
+<rect x="690" y="94" width="70" height="26" rx="3" class="c-apl"/>
+<text x="725" y="111" class="t t-xs t-b" text-anchor="middle">precio</text>
+<rect x="540" y="120" width="150" height="26" rx="2" class="caja"/>
+<text x="615" y="137" class="t t-xs t-mono" text-anchor="middle">Latte</text>
+<rect x="690" y="120" width="70" height="26" rx="2" class="caja"/>
+<text x="725" y="137" class="t t-xs t-mono" text-anchor="middle">3,00</text>
+<rect x="540" y="146" width="150" height="26" rx="2" class="caja"/>
+<text x="615" y="163" class="t t-xs t-mono" text-anchor="middle">Mocca</text>
+<rect x="690" y="146" width="70" height="26" rx="2" class="caja"/>
+<text x="725" y="163" class="t t-xs t-mono" text-anchor="middle">3,25</text>
+<rect x="540" y="172" width="150" height="26" rx="2" class="caja"/>
+<text x="615" y="189" class="t t-xs t-mono" text-anchor="middle">Café frío</text>
+<rect x="690" y="172" width="70" height="26" rx="2" class="caja"/>
+<text x="725" y="189" class="t t-xs t-mono" text-anchor="middle">3,25</text>
+<text x="540" y="215" class="t t-s t-m" text-anchor="start">En álgebra relacional (capítulo 2):</text>
+<text x="540" y="233" class="t t-s t-m" text-anchor="start">selección σ (filas) y proyección π (columnas).</text>
+<text x="540" y="255" class="t t-s t-m" text-anchor="start">El resultado de una consulta es otra tabla.</text>
+</svg></div><figcaption><b>Filtrar filas, elegir columnas.</b> A la izquierda, nueve filas de <code>productos</code>. <code>WHERE precio &gt;= 3</code> conserva tres (las verdes) y <code>SELECT nombre, precio</code> conserva dos de las cuatro columnas mostradas (las rosadas). A la derecha queda el resultado: tres filas y dos columnas. La figura solo filtra esas nueve filas, sin <code>ORDER BY</code> ni <code>LIMIT</code>; por eso no coincide con la consulta de arriba, que sí ordena y corta sobre toda la tabla.</figcaption></figure><div class="prose"><p>Ahora lo que hace especial a SQL, y que confunde a casi todos al principio: <b>el orden en que se escribe una consulta no es el orden en que el motor la lee.</b> Se escribe empezando por <code>SELECT</code>, pero el motor empieza por <code>FROM</code>: primero necesita saber de qué tabla hablamos; después descarta las filas con <code>WHERE</code>; si hay agrupación, la hace; recién entonces calcula las columnas del <code>SELECT</code>, quita duplicados con <code>DISTINCT</code>, ordena con <code>ORDER BY</code> y corta con <code>LIMIT</code>. Es como el archivista: antes de leer qué campos quieres, abre la carpeta.</p></div><figure class="fig fig-esquema" id="03-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 560" style="min-width:720px" role="img" aria-label="Orden de escritura y orden de evaluación de un SELECT. A la izquierda, el orden en que se escribe la consulta: SELECT DISTINCT barrio, FROM clientes, WHERE telefono IS NOT NULL, ORDER BY barrio, LIMIT 3. A la derecha, el orden en que el motor la lee, con las filas que quedan en cada paso: 1, FROM clientes, 60 filas; 2, WHERE telefono IS NOT NULL, 46 filas; 3, SELECT barrio, 46 filas con una columna; 4, DISTINCT, 8 filas; 5, ORDER BY barrio, 8 filas ordenadas; 6, LIMIT 3, 3 filas. GROUP BY y HAVING, que no están en este ejemplo, van entre WHERE y SELECT." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s031-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s031-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s031-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s031-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s031-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s031-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">SE ESCRIBE EN UN ORDEN Y SE EVALÚA EN OTRO</text>
+<text x="20" y="56" class="t t-xs t-b t-m" text-anchor="start">ASÍ SE ESCRIBE</text>
+<text x="560" y="56" class="t t-xs t-b t-m" text-anchor="start">ASÍ LO LEE EL MOTOR (Y CUÁNTAS FILAS QUEDAN)</text>
+<rect x="20" y="80" width="250" height="40" rx="6" class="c-apl"/>
+<text x="34" y="105" class="t t-s t-mono" text-anchor="start">SELECT DISTINCT barrio</text>
+<rect x="20" y="136" width="250" height="40" rx="6" class="c-fis"/>
+<text x="34" y="161" class="t t-s t-mono" text-anchor="start">FROM clientes</text>
+<rect x="20" y="192" width="250" height="40" rx="6" class="c-enl"/>
+<text x="34" y="217" class="t t-s t-mono" text-anchor="start">WHERE telefono IS NOT NULL</text>
+<rect x="20" y="248" width="250" height="40" rx="6" class="c-tra"/>
+<text x="34" y="273" class="t t-s t-mono" text-anchor="start">ORDER BY barrio</text>
+<rect x="20" y="304" width="250" height="40" rx="6" class="c-red"/>
+<text x="34" y="329" class="t t-s t-mono" text-anchor="start">LIMIT 3</text>
+<rect x="560" y="70" width="280" height="48" rx="6" class="c-fis"/>
+<text x="574" y="90" class="t t-s t-b t-mono" text-anchor="start">1  FROM clientes</text>
+<text x="574" y="108" class="t t-xs t-m" text-anchor="start">60 filas</text>
+<rect x="560" y="130" width="280" height="48" rx="6" class="c-enl"/>
+<text x="574" y="150" class="t t-s t-b t-mono" text-anchor="start">2  WHERE telefono IS NOT NULL</text>
+<text x="574" y="168" class="t t-xs t-m" text-anchor="start">46 filas</text>
+<rect x="560" y="190" width="280" height="48" rx="6" class="c-apl"/>
+<text x="574" y="210" class="t t-s t-b t-mono" text-anchor="start">3  SELECT barrio</text>
+<text x="574" y="228" class="t t-xs t-m" text-anchor="start">46 filas, 1 columna</text>
+<rect x="560" y="250" width="280" height="48" rx="6" class="c-apl"/>
+<text x="574" y="270" class="t t-s t-b t-mono" text-anchor="start">4  DISTINCT</text>
+<text x="574" y="288" class="t t-xs t-m" text-anchor="start">8 filas</text>
+<rect x="560" y="310" width="280" height="48" rx="6" class="c-tra"/>
+<text x="574" y="330" class="t t-s t-b t-mono" text-anchor="start">5  ORDER BY barrio</text>
+<text x="574" y="348" class="t t-xs t-m" text-anchor="start">8 filas en orden</text>
+<rect x="560" y="370" width="280" height="48" rx="6" class="c-red"/>
+<text x="574" y="390" class="t t-s t-b t-mono" text-anchor="start">6  LIMIT 3</text>
+<text x="574" y="408" class="t t-xs t-m" text-anchor="start">3 filas</text>
+<line x1="272" y1="100" x2="558" y2="214" class="ln ln-d" marker-end="url(#s031-m)"/>
+<line x1="272" y1="156" x2="558" y2="94" class="ln ln-d" marker-end="url(#s031-m)"/>
+<line x1="272" y1="212" x2="558" y2="154" class="ln ln-d" marker-end="url(#s031-m)"/>
+<line x1="272" y1="268" x2="558" y2="334" class="ln ln-d" marker-end="url(#s031-m)"/>
+<line x1="272" y1="324" x2="558" y2="394" class="ln ln-d" marker-end="url(#s031-m)"/>
+<line x1="700" y1="118" x2="700" y2="130" class="ln" marker-end="url(#s031-m)"/>
+<line x1="700" y1="178" x2="700" y2="190" class="ln" marker-end="url(#s031-m)"/>
+<line x1="700" y1="238" x2="700" y2="250" class="ln" marker-end="url(#s031-m)"/>
+<line x1="700" y1="298" x2="700" y2="310" class="ln" marker-end="url(#s031-m)"/>
+<line x1="700" y1="358" x2="700" y2="370" class="ln" marker-end="url(#s031-m)"/>
+<text x="20" y="448" class="t t-s t-m" text-anchor="start">Entre WHERE y SELECT, cuando existen, se evalúan GROUP BY y HAVING (capítulo 4).</text>
+<text x="20" y="466" class="t t-s t-m" text-anchor="start">Por eso un alias definido en SELECT no existe todavía en WHERE (en PostgreSQL es un error; SQLite lo tolera).</text>
+<text x="20" y="484" class="t t-s t-m" text-anchor="start">ORDER BY sí lo ve: se evalúa después de SELECT.</text>
+<rect x="20" y="504" width="820" height="36" rx="6" class="caja"/>
+<text x="430" y="527" class="t t-s t-b" text-anchor="middle">El resultado final son las tres primeras filas del orden alfabético: Bellavista, Centro y El Prado.</text>
+</svg></div><figcaption><b>Se escribe en un orden y se evalúa en otro.</b> A la izquierda, las cláusulas tal como las escribes. A la derecha, el orden en que el motor las aplica con una consulta sobre <code>clientes</code>, y cuántas filas quedan en cada paso: 60, 46, 46, 8, 8 y 3. Las flechas punteadas unen cada cláusula escrita con su turno de evaluación; <code>SELECT</code> es la que más se desplaza.</figcaption></figure><div class="prose"><p>La figura sigue esta consulta, que pide los tres primeros barrios, en orden alfabético, donde viven clientes con teléfono registrado:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT DISTINCT barrio</span>
+<span class="ln">FROM clientes</span>
+<span class="ln">WHERE telefono IS NOT NULL</span>
+<span class="ln">ORDER BY barrio</span>
+<span class="ln">LIMIT 3;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Esto no es un detalle académico: explica errores que verás todos los días. Un alias que defines en el <code>SELECT</code> (lo vemos en la sección 4) todavía no existe cuando corre el <code>WHERE</code>, así que PostgreSQL rechaza una consulta que lo use ahí (SQLite, más permisivo, la acepta). En cambio <code>ORDER BY</code> se evalúa después del <code>SELECT</code>, y sí ve los alias. Y explica por qué el <code>WHERE</code> no puede usar funciones de agregación como <code>SUM</code>: cuando se aplica, los grupos todavía no existen (para eso está <code>HAVING</code>, en el <a href="04-reunir-y-agrupar.html">capítulo 4</a>).</p></div><div class="lab" id="03-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Orden de evaluación: escribe una consulta y mira resaltarse cada cláusula en el orden en que el motor la aplica</h3></div><p class="hint">Pulsa «Siguiente paso» para recorrer las cláusulas en el orden del motor: verás cuál se resalta y cuántas filas quedan después de cada una (el motor de SQLite las cuenta de verdad). Cambia la consulta, por ejemplo el umbral de <code>precio</code> o el criterio de <code>ORDER BY</code>, y observa en qué paso cambia el número de filas. Una consulta con <code>DISTINCT</code> muestra por qué ese paso va después del <code>SELECT</code>. El ejemplo «alias en el WHERE» falla a propósito: el laboratorio sigue el orden del motor, el <code>WHERE</code> corre antes del <code>SELECT</code>, y su mensaje explica por qué PostgreSQL rechaza esa consulta aunque SQLite la acepte.</p><style>
+[id="03-lab-2"] .bd-editor{min-height:9rem}
+[id="03-lab-2"] .c3l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="03-lab-2"] .c3l2-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+[id="03-lab-2"] .c3l2-ej button{font:500 .78rem var(--f-display);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="03-lab-2"] .c3l2-ej button:hover,[id="03-lab-2"] .c3l2-ej button:focus-visible{border-color:var(--accent)}
+[id="03-lab-2"] .c3l2-dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+[id="03-lab-2"] .c3l2-caja{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);min-width:0}
+[id="03-lab-2"] .c3l2-caja h4{margin:0 0 6px;font:700 .72rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+[id="03-lab-2"] .c3l2-esc div{font:500 .84rem var(--f-mono);padding:3px 6px;border-radius:5px;margin:2px 0;border-left:4px solid var(--line);overflow-wrap:anywhere;white-space:pre-wrap}
+[id="03-lab-2"] .c3l2-esc div.on{background:var(--accent-soft);border-left-color:var(--accent);font-weight:700}
+[id="03-lab-2"] .c3l2-esc div.ya{border-left-color:var(--good)}
+[id="03-lab-2"] .c3l2-esc i{font-style:normal;color:var(--muted);font-weight:700;margin-right:4px}
+[id="03-lab-2"] .c3l2-pasos{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+[id="03-lab-2"] .c3l2-pasos li{display:grid;grid-template-columns:1.6rem 1fr auto;align-items:center;gap:2px 8px;font:500 .84rem var(--f-mono);padding:3px 6px;border-radius:6px;border:1px solid transparent;opacity:.45}
+[id="03-lab-2"] .c3l2-pasos li.ya{opacity:1}
+[id="03-lab-2"] .c3l2-pasos li.on{opacity:1;background:var(--accent-soft);border-color:var(--accent)}
+[id="03-lab-2"] .c3l2-pasos b{font-weight:700;color:var(--accent)}
+[id="03-lab-2"] .c3l2-pasos .n{font-weight:700;text-align:right;white-space:nowrap}
+[id="03-lab-2"] .c3l2-pasos .bar{grid-column:2/4;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+[id="03-lab-2"] .c3l2-pasos .bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
+@media (prefers-reduced-motion: reduce){[id="03-lab-2"] .c3l2-pasos .bar i{transition:none}}
+</style>
+<span class="c3l2-rot">Tu consulta (una sola sentencia, sin subconsultas)</span>
+<textarea class="bd-editor" id="c3l2-sql" spellcheck="false" aria-label="Consulta SQL">SELECT DISTINCT barrio
+FROM clientes
+WHERE telefono IS NOT NULL
+ORDER BY barrio
+LIMIT 3;</textarea>
+<div class="c3l2-ej" role="group" aria-label="Consultas de ejemplo">
+  <button type="button" data-i="0">barrios con teléfono</button>
+  <button type="button" data-i="1">los tres más caros</button>
+  <button type="button" data-i="2">pedidos por sucursal</button>
+  <button type="button" data-i="3">pedidos de mostrador</button>
+  <button type="button" data-i="4">alias en el WHERE (falla a propósito)</button>
+</div>
+<div class="btns">
+  <button type="button" class="primary" id="c3l2-ana">Analizar</button>
+  <button type="button" id="c3l2-ant">Paso anterior</button>
+  <button type="button" id="c3l2-sig">Siguiente paso</button>
+  <button type="button" id="c3l2-fin">Hasta el final</button>
+</div>
+<div class="c3l2-dos">
+  <div class="c3l2-caja"><h4>Como la escribiste</h4><div class="c3l2-esc" id="c3l2-esc" aria-hidden="true"></div></div>
+  <div class="c3l2-caja"><h4>Como la lee el motor</h4><ol class="c3l2-pasos" id="c3l2-pasos"></ol></div>
+</div>
+<div id="c3l2-res"></div>
+<div class="readout texto" id="c3l2-out" aria-live="polite"><span>Pulsa «Analizar»: la primera vez se descarga SQLite (unos 700 KB).</span></div>
+<p class="hint">El laboratorio parte tu consulta en cláusulas y ejecuta de verdad, en SQLite, cada paso parcial para contar las filas que quedan. Entiende una sentencia con <code>SELECT</code>, <code>FROM</code> (con sus <code>JOIN</code>), <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, <code>ORDER BY</code>, <code>LIMIT</code> y <code>OFFSET</code>; no entiende subconsultas ni varias sentencias. El ejemplo del alias en el <code>WHERE</code> falla a propósito: es la forma de ver por qué.</p></div><div class="prose"><p>Las otras dos piezas del lenguaje que no son consultas se verán más adelante: las que definen tablas (<code>CREATE TABLE</code>) y las que cambian datos (<code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>) están en el <a href="06-definir-y-modificar.html">capítulo 6</a>. Y para el curioso: el motor, antes de ejecutar la nota, la <b>analiza</b> como un compilador analiza un programa, separando palabras y comprobando que la gramática esté bien (eso se cuenta en <a href="https://aaramirez.github.io/compiladores/02-analisis-lexico.html" target="_blank" rel="noopener">Compiladores, análisis léxico</a> y <a href="https://aaramirez.github.io/compiladores/03-analisis-sintactico-descendente.html" target="_blank" rel="noopener">análisis sintáctico</a>).</p></div></section>
+<section><h2>Filtrar con <code>WHERE</code>: comparaciones, <code>BETWEEN</code>, <code>IN</code> y <code>LIKE</code></h2><div class="prose"><p>El <code>WHERE</code> lleva un <b>predicado</b> (<i>predicate</i>): una condición que cada fila cumple o no. La fila entra al resultado solo si el predicado es verdadero. Los operadores de comparación son los de siempre: <code>=</code>, <code>&lt;&gt;</code> (distinto; casi todos los motores aceptan también <code>!=</code>), <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>. Se combinan con <code>AND</code>, <code>OR</code> y <code>NOT</code>, y se agrupan con paréntesis.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT nombre, cargo, salario</span>
+<span class="ln">FROM empleados</span>
+<span class="ln">WHERE cargo = 'Barista' AND salario &gt;= 950;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Los textos van entre <b>comillas simples</b> (<code>'Barista'</code>); las dobles son para nombres de tablas y columnas. Si el texto lleva una comilla, se duplica (<code>'L''Étoile'</code>). Un error clásico es mezclar <code>AND</code> y <code>OR</code> sin paréntesis: <code>AND</code> se evalúa antes que <code>OR</code>, igual que la multiplicación antes que la suma. <code>WHERE cargo = 'Gerente' OR cargo = 'Barista' AND salario &gt; 1000</code> significa «gerentes de cualquier sueldo, o baristas con más de 1.000», y quizá no es lo que querías. Cuando mezcles los dos, pon paréntesis aunque no hagan falta.</p><p>Para no escribir comparaciones largas hay tres atajos.</p><p><b><code>BETWEEN</code></b> pregunta si un valor está en un rango, <b>con los dos extremos incluidos</b>: <code>precio BETWEEN 2 AND 3</code> equivale a <code>precio &gt;= 2 AND precio &lt;= 3</code>.</p><p><b><code>IN</code></b> pregunta si un valor está en una lista: <code>barrio IN ('Centro', 'Puerto')</code> equivale a <code>barrio = 'Centro' OR barrio = 'Puerto'</code>, pero se lee mejor y escala a veinte opciones. La lista puede ser también el resultado de otra consulta (una subconsulta, en el capítulo 4).</p><p><b><code>LIKE</code></b> busca patrones en un texto, con dos <b>comodines</b> (<i>wildcards</i>): <code>%</code> reemplaza cualquier cantidad de caracteres (incluso ninguno) y <code>_</code> reemplaza exactamente uno. <code>nombre LIKE 'C%'</code> encuentra los productos cuyo nombre empieza con C (Café frío, Capuchino, Cheesecake, Chocolate caliente y Croissant); <code>'%ca%'</code> los que llevan «ca» en cualquier parte; <code>'_s%'</code>, los que tienen una <i>s</i> como segunda letra. Para buscar un <code>%</code> de verdad se le antepone un carácter de escape con <code>ESCAPE</code>. Si el patrón empieza con <code>%</code>, el motor no puede usar un <b>índice</b> (<i>index</i>, una estructura auxiliar ordenada que acelera las búsquedas, como el índice alfabético de un libro) ordenado (el capítulo 9 explica por qué): buscar «que empiece con» es barato y «que contenga» es caro.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT id, nombre, barrio</span>
+<span class="ln">FROM clientes</span>
+<span class="ln">WHERE barrio IN ('Centro', 'Puerto')</span>
+<span class="ln">  AND nombre LIKE 'M%';</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Hay una trampa en <code>BETWEEN</code> que arruina reportes enteros. Las fechas de los pedidos de Café Ejemplo no son solo días: son <b>marcas de tiempo</b> (<i>timestamps</i>) como <code>2026-02-28 14:30:00</code>. Entonces <code>fecha BETWEEN '2026-02-01' AND '2026-02-28'</code> se lee como «hasta las 00:00:00 del 28», y todos los pedidos del 28 de febrero después de la medianoche se quedan fuera. Con la base real da <b>503</b> pedidos y la respuesta correcta es <b>520</b>: se pierden 17. La forma segura de pedir un mes es un rango <b>semiabierto</b>, que incluye el inicio y excluye el final:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT COUNT(*) FROM pedidos</span>
+<span class="ln">WHERE fecha &gt;= '2026-02-01' AND fecha &lt; '2026-03-01';   -- 520</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="caso"><b>Un caso real</b><p>Una contadora compara las ventas de febrero de una cadena de cafeterías contra el cierre de caja y la caja registra más ventas que el reporte: faltan pedidos. El analista había escrito <code>BETWEEN '2026-02-01' AND '2026-02-28'</code> y, sin darse cuenta, descartó todo lo vendido el último día del mes después de la medianoche, porque la columna guardaba fecha y hora. El error no produce ningún mensaje: el reporte sale limpio, con cifras plausibles y equivocadas. Es el patrón de la mayor parte de los errores de SQL, los que no fallan sino que <b>responden otra pregunta</b>. La defensa es contrastar cada cifra con un total que ya conozcas (aquí, 520 pedidos de febrero) antes de enviarla.</p></div></section>
+<section><h2>Ordenar y paginar: <code>ORDER BY</code>, <code>LIMIT</code> y <code>OFFSET</code></h2><div class="prose"><p>Una tabla relacional <b>no tiene orden</b>: es un conjunto de filas, y la base puede devolverlas en el que le salga más barato. Si el orden importa, hay que pedirlo con <code>ORDER BY</code>. Sin él, que hoy salgan en el orden de inserción es una coincidencia, y puede cambiar mañana después de una actualización o un cambio de plan.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT nombre, salario</span>
+<span class="ln">FROM empleados</span>
+<span class="ln">ORDER BY salario DESC, nombre;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>ASC</code> (ascendente) es lo normal y se puede omitir; <code>DESC</code> invierte. Se pueden poner varias columnas: la segunda desempata la primera. Se puede ordenar por una expresión, por un alias del <code>SELECT</code> o por la posición de la columna (<code>ORDER BY 2</code>, que conviene evitar porque se rompe al cambiar el <code>SELECT</code>). Los textos se ordenan según la <b>colación</b> (<i>collation</i>), la regla de comparación del idioma: en la colación binaria de SQLite todas las mayúsculas van antes que las minúsculas, y en una colación española «Álvaro» va junto a «Alberto». Y dónde caen los NULL en el orden ascendente depende del motor (sección 7): en SQLite quedan al principio y en PostgreSQL, al final.</p><p><code>LIMIT n</code> corta el resultado a las primeras <i>n</i> filas, y <code>OFFSET m</code> se salta las primeras <i>m</i> antes de contar. Con ellos se <b>pagina</b> (<i>pagination</i>): una pantalla que muestra los productos de a tres por página pide <code>LIMIT 3 OFFSET 0</code>, luego <code>LIMIT 3 OFFSET 3</code>, luego <code>OFFSET 6</code>. <code>LIMIT</code> sin <code>ORDER BY</code> devuelve «las primeras n que encuentre», lo cual casi nunca es lo que se quiere: <code>LIMIT</code> y <code>ORDER BY</code> van juntos.</p></div><figure class="fig fig-esquema" id="03-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:720px" role="img" aria-label="Paginar con ORDER BY, LIMIT y OFFSET. Los 21 productos ordenados por precio descendente y por id para desempatar, repartidos en páginas de 3 filas. La página 1 es LIMIT 3 OFFSET 0 y trae Sándwich de pavo, Tostada de aguacate y Cheesecake. La página 2 es LIMIT 3 OFFSET 3 y trae Quiche de espinaca, Batido de fresa y Pastel de zanahoria. La página 3 es LIMIT 3 OFFSET 6. El motor ordena todas las filas y descarta las que están antes del OFFSET." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s036-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s036-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s036-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s036-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s036-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s036-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">PAGINAR: SE ORDENA TODO, SE SALTAN LAS DEL OFFSET Y SE TOMAN LAS DEL LIMIT</text>
+<text x="20" y="52" class="t t-xs t-b t-m" text-anchor="start">ORDER BY precio DESC, id  (las 9 primeras de 21)</text>
+<rect x="20" y="64" width="88" height="66" rx="4" class="c-red"/>
+<text x="64" y="84" class="t t-xs" text-anchor="middle">Sándwich</text>
+<text x="64" y="97" class="t t-xs" text-anchor="middle">de pavo</text>
+<text x="64" y="122" class="t t-xs t-b t-mono" text-anchor="middle">4,50</text>
+<rect x="112" y="64" width="88" height="66" rx="4" class="c-red"/>
+<text x="156" y="84" class="t t-xs" text-anchor="middle">Tostada</text>
+<text x="156" y="97" class="t t-xs" text-anchor="middle">de aguacate</text>
+<text x="156" y="122" class="t t-xs t-b t-mono" text-anchor="middle">4,25</text>
+<rect x="204" y="64" width="88" height="66" rx="4" class="c-red"/>
+<text x="248" y="84" class="t t-xs" text-anchor="middle">Cheesecake</text>
+<text x="248" y="122" class="t t-xs t-b t-mono" text-anchor="middle">3,75</text>
+<rect x="296" y="64" width="88" height="66" rx="4" class="c-tra"/>
+<text x="340" y="84" class="t t-xs" text-anchor="middle">Quiche</text>
+<text x="340" y="97" class="t t-xs" text-anchor="middle">de espinaca</text>
+<text x="340" y="122" class="t t-xs t-b t-mono" text-anchor="middle">3,75</text>
+<rect x="388" y="64" width="88" height="66" rx="4" class="c-tra"/>
+<text x="432" y="84" class="t t-xs" text-anchor="middle">Batido</text>
+<text x="432" y="97" class="t t-xs" text-anchor="middle">de fresa</text>
+<text x="432" y="122" class="t t-xs t-b t-mono" text-anchor="middle">3,50</text>
+<rect x="480" y="64" width="88" height="66" rx="4" class="c-tra"/>
+<text x="524" y="84" class="t t-xs" text-anchor="middle">Pastel</text>
+<text x="524" y="97" class="t t-xs" text-anchor="middle">de zanahoria</text>
+<text x="524" y="122" class="t t-xs t-b t-mono" text-anchor="middle">3,50</text>
+<rect x="572" y="64" width="88" height="66" rx="4" class="c-fis"/>
+<text x="616" y="84" class="t t-xs" text-anchor="middle">Café frío</text>
+<text x="616" y="122" class="t t-xs t-b t-mono" text-anchor="middle">3,25</text>
+<rect x="664" y="64" width="88" height="66" rx="4" class="c-fis"/>
+<text x="708" y="84" class="t t-xs" text-anchor="middle">Mocca</text>
+<text x="708" y="122" class="t t-xs t-b t-mono" text-anchor="middle">3,25</text>
+<rect x="756" y="64" width="88" height="66" rx="4" class="c-fis"/>
+<text x="800" y="84" class="t t-xs" text-anchor="middle">Latte</text>
+<text x="800" y="122" class="t t-xs t-b t-mono" text-anchor="middle">3,00</text>
+<path d="M20 146 v10 h272 v-10" class="ln" style="fill:none"/>
+<text x="158" y="174" class="t t-s t-b" text-anchor="middle">página 1</text>
+<text x="158" y="192" class="t t-xs t-mono" text-anchor="middle">LIMIT 3 OFFSET 0</text>
+<path d="M296 146 v10 h272 v-10" class="ln" style="fill:none"/>
+<text x="434" y="174" class="t t-s t-b" text-anchor="middle">página 2</text>
+<text x="434" y="192" class="t t-xs t-mono" text-anchor="middle">LIMIT 3 OFFSET 3</text>
+<path d="M572 146 v10 h272 v-10" class="ln" style="fill:none"/>
+<text x="710" y="174" class="t t-s t-b" text-anchor="middle">página 3</text>
+<text x="710" y="192" class="t t-xs t-mono" text-anchor="middle">LIMIT 3 OFFSET 6</text>
+<rect x="20" y="222" width="820" height="160" rx="6" class="caja"/>
+<text x="36" y="248" class="t t-b" text-anchor="start">Lo que hace el motor con OFFSET 3</text>
+<text x="36" y="270" class="t t-s" text-anchor="start">1. Ordena todas las filas que pasaron el WHERE (si hay un índice que ya las entrega en orden, se ahorra este paso).</text>
+<text x="36" y="288" class="t t-s" text-anchor="start">2. Cuenta y descarta las 3 primeras: las leyó, pero no las devuelve.</text>
+<text x="36" y="306" class="t t-s" text-anchor="start">3. Devuelve las 3 siguientes y se detiene.</text>
+<text x="36" y="332" class="t t-s k-apl" text-anchor="start">Con OFFSET grande el trabajo crece (hay que saltar cientos de filas); y sin id para desempatar,</text>
+<text x="36" y="350" class="t t-s k-apl" text-anchor="start">dos filas con el mismo precio pueden aparecer en la página 1 en una consulta y en la 2 en la siguiente.</text>
+</svg></div><figcaption><b>Paginar.</b> Los productos, ordenados por precio descendente y desempatados por <code>id</code>, en páginas de tres. Cada página es la misma consulta con un <code>OFFSET</code> distinto. El motor ordena todo, cuenta las filas del <code>OFFSET</code> y las descarta, y devuelve las siguientes; por eso un <code>OFFSET</code> enorme cuesta caro.</figcaption></figure><div class="prose"><p>Para que las páginas sean estables, el <code>ORDER BY</code> debe terminar con una columna <b>única</b> (casi siempre el <code>id</code>). Dos productos cuestan 3,75 (Cheesecake y Quiche de espinaca) y otros dos cuestan 3,50. Si ordenas solo por <code>precio</code>, el motor es libre de ponerlos en cualquier orden, y un producto podría saltarse o repetirse entre una página y la siguiente. Con <code>ORDER BY precio DESC, id</code> el orden es total y cada fila aparece una sola vez. <code>OFFSET</code> tiene otro defecto: para llegar a la página 500 el motor debe producir y tirar las 1.500 filas anteriores. Cuando eso importa se usa la <b>paginación por llave</b> (<i>keyset pagination</i>): en vez de «salta 1.500», se pide «los que vienen después del último que vi» (<code>WHERE id &gt; 1500 ORDER BY id LIMIT 3</code>), que aprovecha un índice (capítulo 9).</p><p>El estándar SQL llama a esto <code>OFFSET … ROWS FETCH FIRST n ROWS ONLY</code>; <code>LIMIT</code> es una abreviatura de PostgreSQL, SQLite y MySQL que, en la práctica, usa casi todo el mundo (SQL Server usa <code>TOP</code>; sección 7).</p></div><div class="lab" id="03-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Editor de SQL con la base de las cafeterías: responde diez preguntas del gerente y mira el resultado al instante</h3></div><p class="hint">Elige una pregunta, escribe tu consulta y pulsa «Ejecutar» para ver la tabla; «Comprobar» la compara con la respuesta correcta que calcula el mismo motor. Si te atascas, «Una pista» te dice qué cláusula usar y «Ver una solución» escribe una consulta que funciona. Las preguntas 3, 9 y 10 usan <code>IS NULL</code> y <code>DISTINCT</code>, que se explican en las secciones 5 y 6: puedes dejarlas para después. El editor también acepta cualquier otra consulta que se te ocurra.</p><style>
+[id="03-lab-1"] .bd-editor{min-height:8rem}
+[id="03-lab-1"] .c3l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="03-lab-1"] .c3l1-preg{font:600 1rem var(--f-display);margin:0;padding:8px 10px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0}
+[id="03-lab-1"] .c3l1-chips{display:flex;flex-wrap:wrap;gap:6px}
+[id="03-lab-1"] .c3l1-chips button{font:600 .8rem var(--f-mono);min-width:2.2rem;padding:4px 8px;border:1.5px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="03-lab-1"] .c3l1-chips button.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+[id="03-lab-1"] .c3l1-chips button.ok{background:var(--good-soft);border-color:var(--good);color:var(--good)}
+[id="03-lab-1"] .c3l1-pista{margin:0;font-size:.92rem;color:var(--muted)}
+[id="03-lab-1"] .c3l1-prog{font:600 .85rem var(--f-display);color:var(--muted)}
+</style>
+<span class="c3l1-rot">Elige una pregunta del gerente</span>
+<div class="c3l1-chips" id="c3l1-chips" role="group" aria-label="Preguntas del gerente"></div>
+<p class="c3l1-preg" id="c3l1-preg" aria-live="polite"></p>
+<span class="c3l1-rot">Tu consulta (se ejecuta en SQLite, dentro de tu navegador)</span>
+<textarea class="bd-editor" id="c3l1-sql" spellcheck="false" aria-label="Consulta SQL"></textarea>
+<div class="btns">
+  <button type="button" class="primary" id="c3l1-correr">Ejecutar</button>
+  <button type="button" id="c3l1-comp">Comprobar</button>
+  <button type="button" id="c3l1-pista">Una pista</button>
+  <button type="button" id="c3l1-sol">Ver una solución</button>
+  <button type="button" id="c3l1-limpiar">Volver a empezar</button>
+</div>
+<p class="c3l1-pista" id="c3l1-pistatxt" hidden></p>
+<div id="c3l1-res"></div>
+<div class="readout" id="c3l1-out" aria-live="polite"><span>Pulsa «Ejecutar»: la primera vez se descarga SQLite (unos 700 KB).</span></div>
+<div class="c3l1-prog" id="c3l1-prog"></div></div><div class="prose"><p>Las diez preguntas del gerente son estas, con la respuesta que debe dar la base:</p><div class="tbl"><table><thead><tr><th>#</th><th>Pregunta</th><th>Respuesta</th></tr></thead><tbody><tr><td>1</td><td>¿Cuántos pedidos hay registrados en el trimestre?</td><td>1.800</td></tr><tr><td>2</td><td>¿Qué productos cuestan 3 USD o más, del más caro al más barato?</td><td>9 productos, del Sándwich de pavo (4,50) al Latte (3,00)</td></tr><tr><td>3</td><td>¿Cuántos clientes no dejaron teléfono?</td><td>14</td></tr><tr><td>4</td><td>¿Cuáles son los cinco pedidos más recientes?</td><td>2791, 2786, 2797, 2799 y 2794 (todos del 31 de marzo)</td></tr><tr><td>5</td><td>¿Cuántos pedidos se anularon?</td><td>35</td></tr><tr><td>6</td><td>¿Qué clientes viven en Centro o Puerto?</td><td>17 clientes</td></tr><tr><td>7</td><td>¿Qué productos empiezan con la letra C?</td><td>Café frío, Capuchino, Cheesecake, Chocolate caliente y Croissant</td></tr><tr><td>8</td><td>¿Cuántos pedidos hubo en febrero de 2026?</td><td>520</td></tr><tr><td>9</td><td>¿Cuántos pedidos son de mostrador, sin cliente registrado?</td><td>982</td></tr><tr><td>10</td><td>¿En qué barrios hay clientes, sin repetir?</td><td>8 barrios</td></tr></tbody></table></div><p>Si la 4 te devuelve otro orden, mira cómo desempatas, y si la 8 te da 503, vuelve a la trampa de <code>BETWEEN</code>.</p></div></section>
+<section><h2>Expresiones, alias y funciones de texto, número y fecha</h2><div class="prose"><p>El <code>SELECT</code> no solo elige columnas: calcula. Cada elemento de su lista es una <b>expresión</b> (<i>expression</i>), que puede ser una columna, un literal, una operación entre ellas o una función. Y cada una puede llevar un <b>alias</b> (<i>alias</i>), un nombre nuevo para la columna del resultado, con <code>AS</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT nombre,</span>
+<span class="ln">       salario,</span>
+<span class="ln">       salario * 12 AS salario_anual</span>
+<span class="ln">FROM empleados</span>
+<span class="ln">WHERE cargo = 'Gerente'</span>
+<span class="ln">ORDER BY salario_anual DESC, nombre;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Tomando el salario como mensual, los dos gerentes mejor pagados ganan 18.000 al año, los dos siguientes 17.400 y los dos de las sucursales más nuevas, 16.800. Aritmética hay la de siempre (<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, y <code>%</code> para el resto), y con ella un cuidado de principiante: <b>la división de enteros</b>. En SQLite y PostgreSQL, <code>7 / 2</code> da <code>3</code>, no <code>3,5</code>, porque ambos operandos son enteros; para obtener decimales hay que escribir <code>7 / 2.0</code> o convertir el tipo con <code>CAST</code> (<i>cast</i>, conversión de un valor a otro tipo), como en <code>CAST(7 AS REAL)</code>. MySQL, en cambio, da 3,5 con el mismo <code>/</code> (para la división entera tiene <code>DIV</code>). Es el tipo de diferencia que no avisa.</p><p>Funciones hay cientos; las que más se usan, y que existen con el mismo nombre en casi todos los motores, son pocas:</p><ul><li><b>Texto:</b> <code>UPPER(x)</code> y <code>LOWER(x)</code> cambian mayúsculas; <code>LENGTH(x)</code> cuenta caracteres; <code>SUBSTR(x, inicio, largo)</code> extrae un trozo (se cuenta desde 1); <code>TRIM(x)</code> quita espacios de los extremos; <code>REPLACE(x, a, b)</code> cambia un texto por otro. Para pegar textos, el estándar usa <code>||</code>: <code>nombre || ' (' || barrio || ')'</code> da «Fabiola Cárdenas (Puerto)». MySQL y SQL Server usan otra forma (sección 7).</li><li><b>Número:</b> <code>ABS</code>, <code>ROUND(x, decimales)</code>, <code>MIN</code> y <code>MAX</code> de dos valores (en SQLite, <code>MAX(a, b)</code>; en otros, <code>GREATEST</code>).</li><li><b>Fecha:</b> aquí los dialectos divergen más. SQLite guarda las fechas como texto y ofrece <code>date(x)</code>, <code>strftime('%Y-%m', x)</code> para extraer partes y <code>julianday(x)</code> para restar fechas. PostgreSQL tiene tipos de fecha verdaderos y funciones como <code>EXTRACT(MONTH FROM x)</code>, <code>date_trunc('month', x)</code> y <code>to_char</code>. Todos tienen <code>CURRENT_DATE</code>.</li></ul><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT nombre,</span>
+<span class="ln">       ingreso,</span>
+<span class="ln">       CAST(julianday('2026-03-31') - julianday(ingreso) AS INTEGER) AS dias_en_la_empresa</span>
+<span class="ln">FROM empleados</span>
+<span class="ln">ORDER BY ingreso</span>
+<span class="ln">LIMIT 3;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Para Teresa Ibarra, la directora, eso da 2.637 días al cierre del trimestre. (El <code>CAST</code> convierte el resultado a entero. En PostgreSQL la misma cuenta se escribe <code>DATE '2026-03-31' - ingreso</code>, que ya da días.) Una fecha es un tipo, no un texto: no la guardes como <code>'31/03/2026'</code>, porque no se ordena bien y no se puede restar; usa siempre el formato <code>AAAA-MM-DD</code> (ISO 8601, la norma internacional para escribir fechas y horas), que además se ordena alfabéticamente como se ordena cronológicamente.</p><p>Dos precisiones sobre los alias. En SQLite se pueden usar en el <code>WHERE</code> (<code>SELECT precio + 0.5 AS grande FROM productos WHERE grande &gt;= 4</code> funciona), y en PostgreSQL no: ahí hay que repetir la expresión, porque el <code>SELECT</code> se evalúa después, como mostró la sección 1. Y un alias con espacios o tildes va entre comillas dobles; mejor evitarlo y usar <code>snake_case</code> (<i>snake case</i>, palabras en minúsculas unidas con guion bajo, como <code>salario_anual</code>), igual que las tablas del curso. Además, el <code>CASE</code> (una expresión condicional, «si precio ≥ 3 entonces 'caro' si no 'barato'») y las funciones de ventana llegan en el <a href="05-sql-avanzado.html">capítulo 5</a>.</p></div></section>
+<section><h2>NULL en las consultas: <code>IS NULL</code>, <code>COALESCE</code> y los conteos</h2><div class="prose"><p>Algunos clientes no dejaron teléfono. ¿Qué se guarda en esa columna? No un cero ni una cadena vacía: se guarda <b>NULL</b>, la marca de «aquí no hay valor». Y 982 de los 1.800 pedidos no tienen cliente (venta de mostrador, sin registrarse), así que su <code>cliente_id</code> también es NULL. Qué significa exactamente ese vacío, y por qué una comparación con él da <b>desconocido</b> en lugar de verdadero o falso, es la lógica de tres valores del <a href="02-modelo-relacional.html">capítulo 2</a>; aquí solo está lo que necesitas para escribir consultas con NULL sin que se te pierdan filas.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en una libreta de teléfonos con algunas casillas en blanco. Para saber a quién le falta el teléfono no le pides al archivista «los que tengan un teléfono igual a nada», porque «nada» no es un número con el que se pueda comparar: le pides «los que tengan la casilla vacía». Si vas a imprimir la libreta, tú decides qué escribir en las casillas vacías («sin teléfono»), y si cuentas cuántos teléfonos hay, no cuentas las casillas vacías. Preguntar por la casilla, rellenarla y contar sin ella son las tres herramientas de esta sección.</p></div><figure class="fig fig-esquema" id="03-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:720px" role="img" aria-label="Herramientas para trabajar con NULL en una consulta, con la base de Café Ejemplo. Preguntar si falta el teléfono: telefono IS NULL, 14 clientes. Preguntar si lo dejaron: telefono IS NOT NULL, 46 clientes. Contar filas y contar datos: COUNT(*) da 60 y COUNT(telefono) da 46. Mostrar un texto donde falta: COALESCE(telefono, 'sin teléfono'), 14 filas con el texto. Evitar dividir entre cero: a / NULLIF(b, 0) da NULL y no un error. Lo que no funciona: telefono = NULL, que no devuelve ninguna fila." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">NULL EN UNA CONSULTA: QUÉ ESCRIBIR PARA CADA PREGUNTA</text>
+<text x="20" y="52" class="t t-xs t-b t-m" text-anchor="start">QUIERO</text>
+<text x="290" y="52" class="t t-xs t-b t-m" text-anchor="start">SE ESCRIBE</text>
+<text x="650" y="52" class="t t-xs t-b t-m" text-anchor="start">DA, CON NUESTROS DATOS</text>
+<rect x="20" y="62" width="260" height="42" rx="3" class="caja"/>
+<text x="30" y="88" class="t t-s" text-anchor="start">Preguntar si falta el teléfono</text>
+<rect x="280" y="62" width="350" height="42" rx="3" class="c-red"/>
+<text x="292" y="88" class="t t-s t-b t-mono" text-anchor="start">telefono IS NULL</text>
+<rect x="630" y="62" width="210" height="42" rx="3" class="caja"/>
+<text x="640" y="88" class="t t-s t-b" text-anchor="start">14 clientes</text>
+<rect x="20" y="108" width="260" height="42" rx="3" class="caja"/>
+<text x="30" y="134" class="t t-s" text-anchor="start">Preguntar si lo dejaron</text>
+<rect x="280" y="108" width="350" height="42" rx="3" class="c-red"/>
+<text x="292" y="134" class="t t-s t-b t-mono" text-anchor="start">telefono IS NOT NULL</text>
+<rect x="630" y="108" width="210" height="42" rx="3" class="caja"/>
+<text x="640" y="134" class="t t-s t-b" text-anchor="start">46 clientes</text>
+<rect x="20" y="154" width="260" height="42" rx="3" class="caja"/>
+<text x="30" y="180" class="t t-s" text-anchor="start">Contar filas y contar datos</text>
+<rect x="280" y="154" width="350" height="42" rx="3" class="c-red"/>
+<text x="292" y="180" class="t t-s t-b t-mono" text-anchor="start">COUNT(*)  y  COUNT(telefono)</text>
+<rect x="630" y="154" width="210" height="42" rx="3" class="caja"/>
+<text x="640" y="180" class="t t-s t-b" text-anchor="start">60 y 46</text>
+<rect x="20" y="200" width="260" height="42" rx="3" class="caja"/>
+<text x="30" y="226" class="t t-s" text-anchor="start">Mostrar un texto donde falta</text>
+<rect x="280" y="200" width="350" height="42" rx="3" class="c-red"/>
+<text x="292" y="226" class="t t-s t-b t-mono" text-anchor="start">COALESCE(telefono, 'sin teléfono')</text>
+<rect x="630" y="200" width="210" height="42" rx="3" class="caja"/>
+<text x="640" y="226" class="t t-s t-b" text-anchor="start">14 filas con el texto</text>
+<rect x="20" y="246" width="260" height="42" rx="3" class="caja"/>
+<text x="30" y="272" class="t t-s" text-anchor="start">Evitar dividir entre cero</text>
+<rect x="280" y="246" width="350" height="42" rx="3" class="c-red"/>
+<text x="292" y="272" class="t t-s t-b t-mono" text-anchor="start">a / NULLIF(b, 0)</text>
+<rect x="630" y="246" width="210" height="42" rx="3" class="caja"/>
+<text x="640" y="272" class="t t-s t-b" text-anchor="start">NULL, no un error</text>
+<rect x="20" y="292" width="260" height="42" rx="3" class="caja"/>
+<text x="30" y="318" class="t t-s" text-anchor="start">Lo que NO funciona</text>
+<rect x="280" y="292" width="350" height="42" rx="3" class="c-apl"/>
+<text x="292" y="318" class="t t-s t-b t-mono" text-anchor="start">telefono = NULL</text>
+<rect x="630" y="292" width="210" height="42" rx="3" class="caja"/>
+<text x="640" y="318" class="t t-s t-b" text-anchor="start">0 filas, siempre</text>
+<text x="20" y="360" class="t t-s t-m" text-anchor="start">Una comparación con NULL da desconocido (capítulo 2): por eso se pregunta con IS NULL y no con =.</text>
+</svg></div><figcaption><b>Qué escribir para cada pregunta sobre NULL.</b> Una tabla de seis filas con la base de Café Ejemplo: preguntar si falta el teléfono (<code>telefono IS NULL</code>, 14 clientes), preguntar si lo dejaron (<code>telefono IS NOT NULL</code>, 46), contar filas y contar datos (<code>COUNT(*)</code> da 60 y <code>COUNT(telefono)</code> da 46), mostrar un texto donde falta (<code>COALESCE</code>), evitar dividir entre cero (<code>NULLIF</code>) y, en rojo, lo que no funciona: <code>telefono = NULL</code>, que no devuelve ninguna fila.</figcaption></figure><div class="prose"><p><b>Preguntar por la ausencia.</b> Como cualquier comparación con NULL da desconocido y el <code>WHERE</code> solo deja pasar lo verdadero, <code>x = NULL</code> no encuentra nada, ni siquiera las filas que sí tienen NULL. Para preguntar por la ausencia existen dos predicados propios, <code>IS NULL</code> e <code>IS NOT NULL</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT COUNT(*) FROM clientes WHERE telefono = NULL;        -- 0: nunca es verdadero</span>
+<span class="ln">SELECT COUNT(*) FROM clientes WHERE telefono IS NULL;       -- 14</span>
+<span class="ln">SELECT COUNT(*) FROM clientes WHERE telefono IS NOT NULL;   -- 46</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-comparacion" id="03-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 380" style="min-width:720px" role="img" aria-label="Cómo reparte WHERE a los 60 clientes según tres condiciones sobre el teléfono. telefono = NULL: ninguna fila es verdadera, 0 verdaderas, 0 falsas y 60 desconocidas, devuelve 0 filas. telefono IS NOT NULL: 46 verdaderas, 14 falsas y 0 desconocidas, devuelve 46 filas. telefono IS NULL: 14 verdaderas, 46 falsas y 0 desconocidas, devuelve 14 filas. WHERE conserva solo las verdaderas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s034-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s034-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s034-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s034-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s034-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s034-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">A DÓNDE VAN LOS 60 CLIENTES: VERDADERO SE QUEDA, FALSO Y DESCONOCIDO SE DESCARTAN</text>
+<text x="20" y="62" class="t t-s t-b t-mono" text-anchor="start">telefono = NULL</text>
+<rect x="20.0" y="72" width="720.0" height="34" rx="3" class="c-tra"/>
+<text x="380.0" y="94" class="t t-s t-b" text-anchor="middle">?: 60</text>
+<text x="20" y="124" class="t t-s t-m" text-anchor="start">devuelve 0 filas: nunca es verdadero</text>
+<text x="20" y="158" class="t t-s t-b t-mono" text-anchor="start">telefono IS NOT NULL</text>
+<rect x="20" y="168" width="552.0" height="34" rx="3" class="c-red"/>
+<text x="296.0" y="190" class="t t-s t-b" text-anchor="middle">V: 46</text>
+<rect x="572.0" y="168" width="168.0" height="34" rx="3" class="c-apl"/>
+<text x="656.0" y="190" class="t t-s t-b" text-anchor="middle">F: 14</text>
+<text x="20" y="220" class="t t-s t-m" text-anchor="start">devuelve 46 filas: los que sí dejaron teléfono</text>
+<text x="20" y="254" class="t t-s t-b t-mono" text-anchor="start">telefono IS NULL</text>
+<rect x="20" y="264" width="168.0" height="34" rx="3" class="c-red"/>
+<text x="104.0" y="286" class="t t-s t-b" text-anchor="middle">V: 14</text>
+<rect x="188.0" y="264" width="552.0" height="34" rx="3" class="c-apl"/>
+<text x="464.0" y="286" class="t t-s t-b" text-anchor="middle">F: 46</text>
+<text x="20" y="316" class="t t-s t-m" text-anchor="start">devuelve 14 filas: así sí se encuentran</text>
+<rect x="20" y="348" width="12" height="12" rx="2" class="c-red"/>
+<text x="38" y="358" class="t t-xs t-m" text-anchor="start">V verdadero: pasa</text>
+<rect x="200" y="348" width="12" height="12" rx="2" class="c-apl"/>
+<text x="218" y="358" class="t t-xs t-m" text-anchor="start">F falso: se descarta</text>
+<rect x="400" y="348" width="12" height="12" rx="2" class="c-tra"/>
+<text x="418" y="358" class="t t-xs t-m" text-anchor="start">? desconocido: se descarta</text>
+</svg></div><figcaption><b>Adónde van los 60 clientes.</b> Para tres condiciones sobre <code>telefono</code>, cada barra reparte a los clientes entre verdadero, falso y desconocido. <code>telefono = NULL</code> deja a todos como desconocidos y no devuelve nada; <code>telefono IS NOT NULL</code> conserva a los 46 que dejaron teléfono; <code>telefono IS NULL</code> es la manera correcta de buscar a los 14 que no.</figcaption></figure><div class="lab" id="03-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Tabla de verdad de tres valores: combina verdadero, falso y desconocido con AND, OR y NOT</h3></div><p class="hint">Es la tabla del capítulo 2, aquí para jugar con ella. Elige un operador y dos valores y mira el resultado, resaltado en la tabla completa. Después prueba el interruptor «WHERE»: aplica la regla de que solo pasan las filas verdaderas a seis filas de ejemplo con teléfono y sin él, y muestra cuáles se quedan según el predicado que elijas.</p><style>
+[id="03-lab-3"] .c3l3-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:12px 0 6px}
+[id="03-lab-3"] .c3l3-fila{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+[id="03-lab-3"] .c3l3-fila select{width:auto;min-width:9rem}
+[id="03-lab-3"] .c3l3-res{font:700 1.2rem var(--f-display);padding:4px 14px;border-radius:8px;border:2px solid var(--line)}
+[id="03-lab-3"] .c3l3-v{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+[id="03-lab-3"] .c3l3-f{background:var(--warm-soft);border-color:var(--warm);color:var(--warm)}
+[id="03-lab-3"] .c3l3-d{background:var(--paper);border-color:var(--muted);color:var(--muted)}
+[id="03-lab-3"] table.c3l3-t{border-collapse:separate;border-spacing:4px;font:700 .95rem var(--f-mono)}
+[id="03-lab-3"] table.c3l3-t td,[id="03-lab-3"] table.c3l3-t th{width:2.6rem;height:2.4rem;text-align:center;border-radius:6px;border:2px solid var(--line);padding:0}
+[id="03-lab-3"] table.c3l3-t td.sel{outline:3px solid var(--ink);outline-offset:1px}
+[id="03-lab-3"] .c3l3-caja{overflow-x:auto}
+[id="03-lab-3"] table.c3l3-tf{border-collapse:collapse;font:500 .85rem var(--f-mono);width:100%;min-width:30rem}
+[id="03-lab-3"] table.c3l3-tf th,[id="03-lab-3"] table.c3l3-tf td{padding:.3rem .6rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+[id="03-lab-3"] table.c3l3-tf tr.c3l3-pasa{background:var(--good-soft)}
+[id="03-lab-3"] table.c3l3-tf tr.c3l3-cae{opacity:.55}
+[id="03-lab-3"] table.c3l3-tf .nul{color:var(--muted);font-style:italic}
+</style>
+<span class="c3l3-rot">1. Combina dos valores</span>
+<div class="c3l3-fila">
+  <select id="c3l3-a" aria-label="Primer valor"><option value="V">A = verdadero</option><option value="F">A = falso</option><option value="?" selected>A = desconocido</option></select>
+  <select id="c3l3-op" aria-label="Operador"><option value="AND" selected>AND</option><option value="OR">OR</option><option value="NOT">NOT (solo A)</option></select>
+  <select id="c3l3-b" aria-label="Segundo valor"><option value="V" selected>B = verdadero</option><option value="F">B = falso</option><option value="?">B = desconocido</option></select>
+  <span>da</span><span class="c3l3-res" id="c3l3-r"></span>
+</div>
+<div class="c3l3-caja"><table class="c3l3-t" id="c3l3-t" aria-label="Tabla de verdad del operador elegido"></table></div>
+<span class="c3l3-rot">2. Aplica el WHERE a seis clientes reales (verdadero se queda; falso y desconocido se descartan)</span>
+<div class="c3l3-fila">
+  <select id="c3l3-p" aria-label="Condición del WHERE">
+    <option value="0">telefono = '555-9385'</option>
+    <option value="1" selected>telefono &lt;&gt; '555-9385'</option>
+    <option value="2">telefono = NULL</option>
+    <option value="3">telefono IS NULL</option>
+    <option value="4">NOT (telefono = '555-9385')</option>
+    <option value="5">telefono &lt;&gt; '555-9385' OR telefono IS NULL</option>
+  </select>
+</div>
+<div class="c3l3-caja"><table class="c3l3-tf" id="c3l3-f"></table></div>
+<div class="readout texto" id="c3l3-out" aria-live="polite"></div>
+<p class="hint">Los seis clientes son filas reales de la base de Café Ejemplo: tres con teléfono (uno de ellos, el 1, es el de la comparación) y tres sin él. La columna «valor» muestra qué da la condición (verdadero, falso o desconocido) para cada fila.</p></div><div class="prose"><p><b>Contar.</b> <code>COUNT(*)</code> cuenta filas y <code>COUNT(columna)</code> cuenta solo las que <b>no</b> son NULL: los agregados ignoran los NULL. Por eso <code>SELECT COUNT(*), COUNT(telefono) FROM clientes</code> da 60 y 46, y la diferencia, 14, son las casillas en blanco. Es la forma más rápida de saber cuántos datos faltan en una columna.</p><p><b>Rellenar y evitar errores.</b> NULL se contagia: <code>precio + NULL</code> es NULL y <code>'Hola ' || NULL</code> también. Para que un reporte no muestre un vacío hay dos funciones. <code>COALESCE(x, y, ...)</code> devuelve el primer valor que no es NULL (<code>COALESCE(telefono, 'sin teléfono')</code> muestra el teléfono si existe y el texto si falta), y <code>NULLIF(x, y)</code> devuelve NULL si los dos son iguales, lo que sirve para evitar una división entre cero: <code>a / NULLIF(b, 0)</code>. Y un detalle que sorprende: <code>ORDER BY</code>, <code>DISTINCT</code> y <code>GROUP BY</code> tratan los NULL como iguales entre sí (los agrupan en un solo bloque), aunque la comparación <code>=</code> no lo haga. La última trampa clásica, <code>NOT IN</code> con una lista que trae NULL, se explica en el capítulo 2 y se resuelve en el <a href="04-reunir-y-agrupar.html">capítulo 4</a>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Ejecuta las consultas con NULL y compara con las cifras del capítulo</h3></div><p>Vas a correr seis consultas sobre la base de Café Ejemplo y a comparar cada resultado con el capítulo. Necesitas la base <code>cafeteria.db</code> de la práctica del capítulo 1. Si todavía no la tienes: crea la carpeta <code>bd</code>, descarga <code>cafeteria.sql</code> en ella (<code>curl.exe -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code> en Windows; <code>curl -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code> en macOS y Linux) y cárgala con Python, como se explica allí. Todo ocurre en un archivo de tu carpeta, sin tocar nada más.</p><p>Primero, con la línea de órdenes de SQLite (<code>sqlite3</code>; en Windows se instala con <code>winget install SQLite.SQLite</code>, en macOS ya viene y en Linux con <code>sudo apt install sqlite3</code>):</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>cd $HOME\bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE telefono = NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE telefono IS NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE telefono IS NOT NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*), COUNT(telefono) FROM clientes;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE COALESCE(telefono, 'sin teléfono') = 'sin teléfono';"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cd ~/bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE telefono = NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE telefono IS NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE telefono IS NOT NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*), COUNT(telefono) FROM clientes;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE COALESCE(telefono, 'sin teléfono') = 'sin teléfono';"</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Si prefieres no instalar nada más que Python, guarda este programa como <code>nulos.py</code> en la carpeta <code>bd</code> y córrelo (con <code>python nulos.py</code>, o <code>python3 nulos.py</code> en macOS y Linux):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect("cafeteria.db")</span>
+<span class="ln">consultas = [</span>
+<span class="ln">    "SELECT COUNT(*) FROM clientes WHERE telefono = NULL",</span>
+<span class="ln">    "SELECT COUNT(*) FROM clientes WHERE telefono IS NULL",</span>
+<span class="ln">    "SELECT COUNT(*) FROM clientes WHERE telefono IS NOT NULL",</span>
+<span class="ln">    "SELECT COUNT(*), COUNT(telefono) FROM clientes",</span>
+<span class="ln">    "SELECT COUNT(*) FROM clientes WHERE COALESCE(telefono, 'sin teléfono') = 'sin teléfono'",</span>
+<span class="ln">]</span>
+<span class="ln">for c in consultas:</span>
+<span class="ln">    print(db.execute(c).fetchone(), "&lt;-", c)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Qué observar:</b> que la primera consulta devuelve 0 aunque haya 14 clientes sin teléfono (la segunda devuelve 14 y la tercera 46), que <code>COUNT(*)</code> da 60 y <code>COUNT(telefono)</code> da 46, y que con <code>COALESCE</code> los 14 vacíos se vuelven el texto «sin teléfono» y se pueden contar con un <code>=</code> normal. Cambia <code>COALESCE(telefono, 'sin teléfono')</code> por <code>COALESCE(telefono, '')</code> y comprueba que el resultado de la comparación cambia: el valor de relleno lo eliges tú.</p></div></section>
+<section><h2><code>DISTINCT</code> y los duplicados</h2><div class="prose"><p>En las tablas de la base no debería haber filas repetidas, pero los <b>resultados</b> de las consultas sí las tienen. <code>SELECT barrio FROM clientes</code> devuelve 60 filas, una por cliente, con cada barrio repetido muchas veces. Para quedarse con una de cada una se escribe <code>DISTINCT</code> justo después de <code>SELECT</code>: <code>SELECT DISTINCT barrio FROM clientes</code> devuelve las <b>8</b> que hay, de Bellavista a San Rafael.</p><p><code>DISTINCT</code> no actúa sobre una columna, sino sobre <b>la fila entera del resultado</b>: <code>SELECT DISTINCT barrio, alta</code> quita solo las parejas repetidas de barrio y fecha de alta, y casi no quita nada. Cuenta los NULL como iguales entre sí: <code>SELECT DISTINCT cliente_id FROM pedidos</code> devuelve 59 filas, los 58 clientes que compraron y una más para el NULL del mostrador. Y tiene una versión dentro de los agregados: <code>COUNT(DISTINCT cliente_id)</code> cuenta valores distintos, ignorando los NULL, y da 58.</p><p>Que SQL devuelva duplicados no es un descuido: una tabla en SQL es un <b>multiconjunto</b> (<i>bag</i>, o <i>multiset</i>), que admite repetidos, y el modelo relacional de Codd es un conjunto, que no (el capítulo 2 y <a href="https://aaramirez.github.io/matematicas-discretas/06-relaciones.html" target="_blank" rel="noopener">Matemáticas discretas, relaciones</a> lo explican). Quitar duplicados no es gratis: el motor debe ordenar o crear una <b>tabla hash</b> (<i>hash table</i>, una estructura que ubica cada valor con una cuenta hecha sobre él) con todo el resultado, y para eso los algoritmos de <a href="https://aaramirez.github.io/algoritmos/03-ordenamiento.html" target="_blank" rel="noopener">ordenamiento</a> y las <a href="https://aaramirez.github.io/algoritmos/05-tablas-hash.html" target="_blank" rel="noopener">tablas hash</a> del curso de Algoritmos. Si tu consulta ya produce filas únicas, un <code>DISTINCT</code> de más solo hace más lento el resultado.</p><p>Y hay un uso que debe despertar sospecha: <code>DISTINCT</code> como <b>curita</b>. Cuando una consulta con reuniones (capítulo 4) devuelve filas repetidas que no deberían estar, la tentación es escribir <code>DISTINCT</code> para que «se vea bien». Casi siempre eso esconde un error en la reunión, y el resultado queda mal de otra manera, por ejemplo con una suma multiplicada. Antes de añadir <code>DISTINCT</code>, pregunta de dónde vienen los duplicados.</p></div></section>
+<section><h2>Los dialectos: lo común a PostgreSQL, SQLite, MySQL y SQL Server</h2><div class="prose"><p>Todo lo que viste vale casi igual en cualquier motor, porque el núcleo de SQL (<code>SELECT</code>, <code>FROM</code>, <code>WHERE</code>, <code>ORDER BY</code>, <code>GROUP BY</code>, las reuniones y los agregados) es estándar y se ha mantenido estable durante décadas. Pero cada fabricante tiene su <b>dialecto</b> (<i>dialect</i>): extensiones, atajos y decisiones propias que el estándar no cubre o que cubre de otra forma. Aprender SQL es aprender, sobre todo, el núcleo común; los dialectos son un apéndice del que hay que saber que existe.</p><p>Este curso usa dos motores: <b>SQLite</b>, una biblioteca de un solo archivo que corre dentro de tu navegador y de tu teléfono, y <b>PostgreSQL</b>, el motor de código abierto más completo, para lo que SQLite no hace. Los otros dos grandes, <b>MySQL</b> (y su hermano MariaDB) y <b>SQL Server</b> (de Microsoft; su dialecto se llama T-SQL, de <i>Transact-SQL</i>), hacen cosas distintas. La figura lista las diferencias que más muerden.</p></div><figure class="fig fig-comparacion" id="03-diagrama-5"><div class="lienzo"><svg viewBox="0 0 880 490" style="min-width:720px" role="img" aria-label="Comparación de dialectos de SQL en siete cosas. Limitar filas: PostgreSQL LIMIT 5; SQLite LIMIT 5; MySQL LIMIT 5; SQL Server TOP 5 o FETCH NEXT 5 ROWS ONLY. Concatenar textos: PostgreSQL y SQLite con dos barras verticales; MySQL con CONCAT; SQL Server con el signo más. Año y mes de una fecha: PostgreSQL to_char, SQLite strftime, MySQL DATE_FORMAT, SQL Server FORMAT. LIKE con mayúsculas: PostgreSQL distingue, SQLite no distingue en ASCII, MySQL y SQL Server dependen de la colación. NULL en ORDER BY ascendente: PostgreSQL al final; SQLite, MySQL y SQL Server al principio. Dividir 7 entre 2: 3 en PostgreSQL, SQLite y SQL Server; 3,5 en MySQL. Comillas de nombres: comillas dobles en PostgreSQL y SQLite, comillas invertidas en MySQL, corchetes en SQL Server." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s035-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s035-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s035-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s035-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s035-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s035-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LO QUE CAMBIA DE UN MOTOR A OTRO (LO COMÚN ES LA MAYOR PARTE)</text>
+<rect x="170" y="50" width="175" height="30" rx="3" class="c-fis"/>
+<text x="257.5" y="70" class="t t-s t-b" text-anchor="middle">PostgreSQL</text>
+<rect x="345" y="50" width="175" height="30" rx="3" class="c-fis"/>
+<text x="432.5" y="70" class="t t-s t-b" text-anchor="middle">SQLite</text>
+<rect x="520" y="50" width="175" height="30" rx="3" class="c-fis"/>
+<text x="607.5" y="70" class="t t-s t-b" text-anchor="middle">MySQL</text>
+<rect x="695" y="50" width="175" height="30" rx="3" class="c-fis"/>
+<text x="782.5" y="70" class="t t-s t-b" text-anchor="middle">SQL Server</text>
+<rect x="20" y="80" width="150" height="44" rx="3" class="caja"/>
+<text x="30" y="106" class="t t-s t-b" text-anchor="start">Limitar filas</text>
+<rect x="170" y="80" width="175" height="44" rx="3" class="caja"/>
+<text x="257.5" y="106" class="t t-xs t-mono" text-anchor="middle">LIMIT 5</text>
+<rect x="345" y="80" width="175" height="44" rx="3" class="caja"/>
+<text x="432.5" y="106" class="t t-xs t-mono" text-anchor="middle">LIMIT 5</text>
+<rect x="520" y="80" width="175" height="44" rx="3" class="caja"/>
+<text x="607.5" y="106" class="t t-xs t-mono" text-anchor="middle">LIMIT 5</text>
+<rect x="695" y="80" width="175" height="44" rx="3" class="caja"/>
+<text x="782.5" y="106" class="t t-xs t-mono" text-anchor="middle">TOP 5</text>
+<rect x="20" y="126" width="150" height="44" rx="3" class="caja"/>
+<text x="30" y="152" class="t t-s t-b" text-anchor="start">Concatenar</text>
+<rect x="170" y="126" width="175" height="44" rx="3" class="caja"/>
+<text x="257.5" y="152" class="t t-xs t-mono" text-anchor="middle">a || b</text>
+<rect x="345" y="126" width="175" height="44" rx="3" class="caja"/>
+<text x="432.5" y="152" class="t t-xs t-mono" text-anchor="middle">a || b</text>
+<rect x="520" y="126" width="175" height="44" rx="3" class="caja"/>
+<text x="607.5" y="152" class="t t-xs t-mono" text-anchor="middle">CONCAT(a, b)</text>
+<rect x="695" y="126" width="175" height="44" rx="3" class="caja"/>
+<text x="782.5" y="152" class="t t-xs t-mono" text-anchor="middle">a + b</text>
+<rect x="20" y="172" width="150" height="44" rx="3" class="caja"/>
+<text x="30" y="198" class="t t-s t-b" text-anchor="start">Año y mes</text>
+<rect x="170" y="172" width="175" height="44" rx="3" class="caja"/>
+<text x="257.5" y="198" class="t t-xs t-mono" text-anchor="middle">to_char(f,'YYYY-MM')</text>
+<rect x="345" y="172" width="175" height="44" rx="3" class="caja"/>
+<text x="432.5" y="198" class="t t-xs t-mono" text-anchor="middle">strftime('%Y-%m', f)</text>
+<rect x="520" y="172" width="175" height="44" rx="3" class="caja"/>
+<text x="607.5" y="198" class="t t-xs t-mono" text-anchor="middle">DATE_FORMAT(f,'%Y-%m')</text>
+<rect x="695" y="172" width="175" height="44" rx="3" class="caja"/>
+<text x="782.5" y="198" class="t t-xs t-mono" text-anchor="middle">FORMAT(f,'yyyy-MM')</text>
+<rect x="20" y="218" width="150" height="44" rx="3" class="caja"/>
+<text x="30" y="244" class="t t-s t-b" text-anchor="start">LIKE y mayúsculas</text>
+<rect x="170" y="218" width="175" height="44" rx="3" class="caja"/>
+<text x="257.5" y="244" class="t t-xs t-mono" text-anchor="middle">distingue</text>
+<rect x="345" y="218" width="175" height="44" rx="3" class="caja"/>
+<text x="432.5" y="244" class="t t-xs t-mono" text-anchor="middle">ignora (ASCII)</text>
+<rect x="520" y="218" width="175" height="44" rx="3" class="caja"/>
+<text x="607.5" y="244" class="t t-xs t-mono" text-anchor="middle">según colación</text>
+<rect x="695" y="218" width="175" height="44" rx="3" class="caja"/>
+<text x="782.5" y="244" class="t t-xs t-mono" text-anchor="middle">según colación</text>
+<rect x="20" y="264" width="150" height="44" rx="3" class="caja"/>
+<text x="30" y="290" class="t t-s t-b" text-anchor="start">NULL con ASC</text>
+<rect x="170" y="264" width="175" height="44" rx="3" class="caja"/>
+<text x="257.5" y="290" class="t t-xs t-mono" text-anchor="middle">al final</text>
+<rect x="345" y="264" width="175" height="44" rx="3" class="caja"/>
+<text x="432.5" y="290" class="t t-xs t-mono" text-anchor="middle">al principio</text>
+<rect x="520" y="264" width="175" height="44" rx="3" class="caja"/>
+<text x="607.5" y="290" class="t t-xs t-mono" text-anchor="middle">al principio</text>
+<rect x="695" y="264" width="175" height="44" rx="3" class="caja"/>
+<text x="782.5" y="290" class="t t-xs t-mono" text-anchor="middle">al principio</text>
+<rect x="20" y="310" width="150" height="44" rx="3" class="caja"/>
+<text x="30" y="336" class="t t-s t-b" text-anchor="start">7 / 2</text>
+<rect x="170" y="310" width="175" height="44" rx="3" class="caja"/>
+<text x="257.5" y="336" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="345" y="310" width="175" height="44" rx="3" class="caja"/>
+<text x="432.5" y="336" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="520" y="310" width="175" height="44" rx="3" class="caja"/>
+<text x="607.5" y="336" class="t t-xs t-mono" text-anchor="middle">3,5</text>
+<rect x="695" y="310" width="175" height="44" rx="3" class="caja"/>
+<text x="782.5" y="336" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="20" y="356" width="150" height="44" rx="3" class="caja"/>
+<text x="30" y="382" class="t t-s t-b" text-anchor="start">Comillas de nombres</text>
+<rect x="170" y="356" width="175" height="44" rx="3" class="caja"/>
+<text x="257.5" y="382" class="t t-xs t-mono" text-anchor="middle">"nombre"</text>
+<rect x="345" y="356" width="175" height="44" rx="3" class="caja"/>
+<text x="432.5" y="382" class="t t-xs t-mono" text-anchor="middle">"nombre"</text>
+<rect x="520" y="356" width="175" height="44" rx="3" class="caja"/>
+<text x="607.5" y="382" class="t t-xs t-mono" text-anchor="middle">`nombre`</text>
+<rect x="695" y="356" width="175" height="44" rx="3" class="caja"/>
+<text x="782.5" y="382" class="t t-xs t-mono" text-anchor="middle">[nombre]</text>
+<text x="20" y="428" class="t t-s t-m" text-anchor="start">SQL Server también acepta OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY, y PostgreSQL acepta FETCH FIRST 5 ROWS ONLY (el estándar).</text>
+<text x="20" y="448" class="t t-s t-m" text-anchor="start">La columna «NULL con ASC» y la de «7 / 2» son las que más sorprenden al cambiar de motor sin avisar.</text>
+<text x="20" y="468" class="t t-s t-m" text-anchor="start">En MySQL, a || b es un OR lógico salvo que se active el modo PIPES_AS_CONCAT.</text>
+</svg></div><figcaption><b>Lo que cambia entre motores.</b> Siete filas con la misma intención escrita de cuatro maneras: limitar el resultado, concatenar textos, obtener año y mes de una fecha, comparar con <code>LIKE</code>, ordenar con NULL, dividir 7 entre 2 y poner comillas a un nombre. Lo común es la mayor parte del lenguaje; lo que cambia es lo de la tabla.</figcaption></figure><div class="prose"><p>Tres consejos prácticos. <b>Primero</b>, escribe lo más cerca del estándar que puedas: <code>COALESCE</code> en vez de la función propia de cada motor, <code>CASE</code> en vez de <code>IF</code>, <code>FETCH FIRST</code> si el motor lo admite, <code>CURRENT_DATE</code> en vez de <code>GETDATE()</code> o <code>NOW()</code>. <b>Segundo</b>, nunca copies una consulta de un foro sin saber para qué motor es: el error más común al migrar es una función de fechas o un <code>LIMIT</code>. <b>Tercero</b>, <b>verifica en el motor que usará tu equipo</b>: una consulta que funciona en SQLite puede fallar en PostgreSQL, porque SQLite es más permisivo (acepta alias en el <code>WHERE</code>, columnas sin agrupar y tipos mezclados en una columna). Si puedes elegir con cuál probar, elige el más estricto, que rechaza lo dudoso en vez de callarlo. Los laboratorios del curso corren SQLite dentro del navegador, y PostgreSQL (también dentro del navegador) en los capítulos que lo necesitan.</p><p>Un asistente de inteligencia artificial escribe SQL muy bien, pero casi siempre en el dialecto más frecuente en sus datos de entrenamiento (muchas veces PostgreSQL o MySQL). Dile siempre el motor y la versión, y pídele la consulta con el esquema pegado: el <a href="14-prompts-bases-de-datos-produccion.html">capítulo 14</a> trata esa práctica.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>SQL es <b>declarativo</b>: describes el resultado que quieres y el motor decide cómo obtenerlo. Una consulta se escribe empezando por <code>SELECT</code>, pero el motor la lee empezando por <code>FROM</code>, y el orden es <code>FROM</code>, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, <code>SELECT</code>, <code>DISTINCT</code>, <code>ORDER BY</code> y <code>LIMIT</code>. <code>WHERE</code> conserva solo las filas para las que el predicado es <b>verdadero</b>; con NULL las comparaciones dan <b>desconocido</b> y esas filas se pierden, por eso se pregunta con <code>IS NULL</code> y no con <code>= NULL</code>. Para pedir un mes de fechas con hora se usa un rango semiabierto, para paginar hay que ordenar con una columna única, y lo que cambia entre PostgreSQL, SQLite, MySQL y SQL Server es un conjunto pequeño y conocido. SQL se escribe empezando por <code>SELECT</code>, pero el motor lo lee empezando por <code>FROM</code>.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿En qué orden evalúa el motor las cláusulas de un <code>SELECT</code>, y por qué un alias del <code>SELECT</code> no se puede usar en el <code>WHERE</code> de PostgreSQL?</summary><p><code>FROM</code>, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, <code>SELECT</code>, <code>DISTINCT</code>, <code>ORDER BY</code> y <code>LIMIT</code>. El alias se crea en el <code>SELECT</code>, que se evalúa después del <code>WHERE</code>, así que cuando el <code>WHERE</code> corre el alias todavía no existe. <code>ORDER BY</code> sí lo ve, porque va después.</p></details><details><summary>¿Por qué <code>WHERE fecha BETWEEN '2026-02-01' AND '2026-02-28'</code> pierde pedidos si la columna guarda fecha y hora, y cómo se corrige?</summary><p><code>'2026-02-28'</code> equivale a las 00:00:00 de ese día, así que todo lo posterior del 28 queda fuera (503 pedidos en vez de 520). Se corrige con un rango semiabierto: <code>fecha &gt;= '2026-02-01' AND fecha &lt; '2026-03-01'</code>.</p></details><details><summary>Hay 60 clientes y 14 no tienen teléfono. ¿Qué devuelven <code>COUNT(*)</code> y <code>COUNT(telefono)</code>, y por qué?</summary><p>60 y 46. <code>COUNT(*)</code> cuenta filas y <code>COUNT(columna)</code> cuenta solo los valores que no son NULL.</p></details><details><summary>¿Por qué <code>WHERE telefono = NULL</code> devuelve cero filas aunque haya clientes sin teléfono?</summary><p>Porque cualquier comparación con NULL da desconocido, no verdadero, y el <code>WHERE</code> solo conserva las filas verdaderas. Para buscar ausencias se usa <code>IS NULL</code>.</p></details><details><summary>¿Qué hace <code>COALESCE(telefono, 'sin teléfono')</code> y en qué se diferencia de <code>telefono IS NULL</code>?</summary><p><code>COALESCE</code> devuelve el primer valor que no es NULL: el teléfono si existe y el texto si falta, y sirve para mostrar. <code>IS NULL</code> es una condición para filtrar las filas donde falta.</p></details><details><summary>¿Para qué sirve agregar el <code>id</code> al final de un <code>ORDER BY</code> cuando se pagina con <code>LIMIT</code> y <code>OFFSET</code>?</summary><p>Para que el orden sea total: sin una columna única, las filas con el mismo valor pueden salir en distinto orden entre una consulta y la siguiente, y una fila se repite o se salta entre páginas.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿En qué se diferencia <code>LIKE</code> de una expresión regular (<code>~</code> en PostgreSQL, <code>REGEXP</code> en MySQL) y cuándo conviene cada una?<small>Pista: busca «LIKE vs regular expressions PostgreSQL performance».</small></li><li>¿Cómo se consigue el efecto de <code>NULLS LAST</code> en MySQL y SQL Server, que no tienen esa cláusula?<small>Pista: busca «MySQL order by nulls last emulate».</small></li><li>¿Cómo se declara una colación que no distinga mayúsculas ni tildes en PostgreSQL (con ICU) y en SQLite (<code>COLLATE NOCASE</code>), y qué límite tiene?<small>Pista: busca «PostgreSQL nondeterministic collation accent insensitive».</small></li><li>¿Por qué Oracle trata la cadena vacía como NULL, y qué problemas trae al migrar a otro motor?<small>Pista: busca «Oracle empty string NULL migration PostgreSQL».</small></li><li>¿Qué hace <code>TABLESAMPLE</code> para tomar una muestra aleatoria de filas sin leer toda la tabla?<small>Pista: busca «TABLESAMPLE SYSTEM BERNOULLI PostgreSQL».</small></li><li>¿Qué cambios trajo <code>FETCH FIRST ... ROWS ONLY</code> al estándar y qué es <code>WITH TIES</code>?<small>Pista: busca «SQL:2008 FETCH FIRST WITH TIES».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://jvns.ca/blog/2019/10/03/sql-queries-don-t-start-with-select/" target="_blank" rel="noopener">Julia Evans, «SQL queries don't start with SELECT» <small>el orden de evaluación explicado con ejemplos, en inglés</small></a><a class="vid" href="https://sqlbolt.com/" target="_blank" rel="noopener">SQLBolt, lecciones interactivas de SQL <small>ejercicios de <code>SELECT</code>, <code>WHERE</code>, <code>ORDER BY</code> y <code>LIMIT</code> en el navegador, en inglés</small></a><a class="vid" href="https://www.sqlite.org/nulls.html" target="_blank" rel="noopener">SQLite, «NULL handling» <small>cómo se comportan los NULL en SQLite frente a otros motores, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/sql-select.html" target="_blank" rel="noopener">PostgreSQL, documentación de <code>SELECT</code> <small>la sintaxis completa de la sentencia, en inglés</small></a><a class="vid" href="https://use-the-index-luke.com/sql/partial-results/fetch-next-page" target="_blank" rel="noopener">Use The Index, Luke: paginar con llaves <small>por qué <code>OFFSET</code> se vuelve lento y qué usar en su lugar, en inglés</small></a><a class="vid" href="https://www.seas.upenn.edu/~zives/03f/cis550/codd.pdf" target="_blank" rel="noopener">E. F. Codd, «A Relational Model of Data for Large Shared Data Banks» (1970) <small>el artículo que dio origen al modelo que SQL consulta, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="03-lab-2"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const EJ=[
+    'SELECT DISTINCT barrio\nFROM clientes\nWHERE telefono IS NOT NULL\nORDER BY barrio\nLIMIT 3;',
+    'SELECT nombre, precio\nFROM productos\nWHERE precio >= 3\nORDER BY precio DESC, id\nLIMIT 3;',
+    "SELECT sucursal_id, COUNT(*) AS pedidos\nFROM pedidos\nWHERE estado = 'pagado'\nGROUP BY sucursal_id\nHAVING COUNT(*) > 300\nORDER BY pedidos DESC;",
+    'SELECT COUNT(*)\nFROM pedidos\nWHERE cliente_id IS NULL;',
+    'SELECT nombre, precio + 0.5 AS grande\nFROM productos\nWHERE grande >= 4;'
+  ];
+  const $=s=>raiz.querySelector(s);
+  const sql=$('#c3l2-sql'),esc=$('#c3l2-esc'),pasos=$('#c3l2-pasos'),res=$('#c3l2-res'),out=$('#c3l2-out');
+  let db=null,P=null,k=0;
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  async function base(){
+    if(db)return db;
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    db=await bd.sqlite();
+    return db;
+  }
+  /* Parte la consulta en cláusulas de primer nivel (ignora textos entre comillas y paréntesis). */
+  function partir(texto){
+    let s=texto.replace(/;\s*$/,'').replace(/\s+/g,' ').trim();
+    if(/;/.test(s.replace(/'[^']*'/g,'')))throw new Error('Escribe una sola sentencia.');
+    if(!/^select\b/i.test(s))throw new Error('La consulta debe empezar con SELECT.');
+    let m='',prof=0,dentro=false;
+    for(const c of s){
+      if(c==="'")dentro=!dentro;
+      if(dentro||c==="'"){m+='x';continue;}
+      if(c==='(')prof++;
+      m+=prof>0?'x':c;
+      if(c===')')prof--;
+    }
+    const claves=[['SELECT','select'],['FROM','from'],['WHERE','where'],['GROUP BY','group'],['HAVING','having'],['ORDER BY','order'],['LIMIT','limit'],['OFFSET','offset']];
+    const pos=[];
+    for(const [txt,id] of claves){
+      const re=new RegExp('(^|\\s)'+txt.replace(' ','\\s+')+'(\\s|$)','i');
+      const r=re.exec(m);
+      if(r)pos.push({id,txt,i:r.index+r[1].length,l:txt.length});
+    }
+    pos.sort((a,b)=>a.i-b.i);
+    const ord=claves.map(c=>c[1]);
+    for(let i=1;i<pos.length;i++)if(ord.indexOf(pos[i].id)<ord.indexOf(pos[i-1].id))throw new Error('Las cláusulas están en un orden que SQL no admite.');
+    const C={};
+    pos.forEach((p,i)=>{const fin=i+1<pos.length?pos[i+1].i:s.length;C[p.id]=s.slice(p.i+p.l,fin).trim();});
+    if(!C.from)throw new Error('Este laboratorio necesita una cláusula FROM.');
+    let sel=C.select,dist=false;
+    if(/^distinct\b/i.test(sel)){dist=true;sel=sel.replace(/^distinct\s*/i,'');}
+    return {C,sel,dist,orden:pos.map(p=>p.id)};
+  }
+  function consulta(P,hasta){
+    const C=P.C;let q='SELECT '+(hasta==='distinct'?'DISTINCT ':'')+P.sel+' FROM '+C.from;
+    if(C.where&&hasta!=='from')q+=' WHERE '+C.where;
+    if(C.group)q+=' GROUP BY '+C.group;
+    if(C.having)q+=' HAVING '+C.having;
+    return q;
+  }
+  function contar(d,sql){
+    const r=window.bdSQL.correr(d,sql);
+    if(r.error)throw new Error(r.error);
+    return r.resultados[0].filas[0][0];
+  }
+  function armar(d,P){
+    const C=P.C,L=[];
+    L.push({id:'from',t:'FROM '+C.from,d:'Se toma la tabla (o la reunión de tablas) de la que se leerán las filas.',n:contar(d,'SELECT COUNT(*) FROM '+C.from)});
+    if(C.where)L.push({id:'where',t:'WHERE '+C.where,d:'Se descartan las filas para las que la condición no es verdadera.',n:contar(d,'SELECT COUNT(*) FROM '+C.from+' WHERE '+C.where)});
+    const base='SELECT 1 FROM '+C.from+(C.where?' WHERE '+C.where:'');
+    if(C.group)L.push({id:'group',t:'GROUP BY '+C.group,d:'Las filas se reparten en grupos: queda una fila por grupo.',n:contar(d,'SELECT COUNT(*) FROM ('+base+' GROUP BY '+C.group+')')});
+    if(C.having)L.push({id:'having',t:'HAVING '+C.having,d:'Se descartan los grupos cuya condición no es verdadera.',n:contar(d,'SELECT COUNT(*) FROM ('+base+' GROUP BY '+C.group+' HAVING '+C.having+')')});
+    const sq=consulta(P,'select');
+    L.push({id:'select',t:'SELECT '+P.sel,d:'Recién ahora se calculan las columnas y los alias del resultado.',n:contar(d,'SELECT COUNT(*) FROM ('+sq+')')});
+    if(P.dist)L.push({id:'select',t:'DISTINCT',d:'Se quitan las filas repetidas del resultado.',n:contar(d,'SELECT COUNT(*) FROM ('+consulta(P,'distinct')+')'),dist:true});
+    const ant=L[L.length-1].n;
+    if(C.order)L.push({id:'order',t:'ORDER BY '+C.order,d:'Las filas del resultado se ordenan; el número de filas no cambia.',n:ant});
+    if(C.limit||C.offset){
+      let full=consulta(P,P.dist?'distinct':'select');
+      if(C.order)full+=' ORDER BY '+C.order;
+      if(C.limit)full+=' LIMIT '+C.limit;
+      if(C.offset)full+=(C.limit?'':' LIMIT -1')+' OFFSET '+C.offset;
+      L.push({id:C.limit?'limit':'offset',t:(C.limit?'LIMIT '+C.limit:'')+(C.limit&&C.offset?' ':'')+(C.offset?'OFFSET '+C.offset:''),d:'Se descartan las filas del OFFSET y se conservan las del LIMIT.',n:contar(d,'SELECT COUNT(*) FROM ('+full+')'),full});
+    }
+    return L;
+  }
+  function escrito(P){
+    esc.innerHTML='';
+    const nombres={select:'SELECT',from:'FROM',where:'WHERE',group:'GROUP BY',having:'HAVING',order:'ORDER BY',limit:'LIMIT',offset:'OFFSET'};
+    P.orden.forEach((id,i)=>{
+      const d=document.createElement('div');d.dataset.id=id;
+      const n=document.createElement('i');n.textContent=(i+1)+'.';d.appendChild(n);
+      d.appendChild(document.createTextNode(nombres[id]+' '+(id==='select'?(P.dist?'DISTINCT ':'')+P.sel:P.C[id])));
+      esc.appendChild(d);
+    });
+  }
+  function dibujar(){
+    const L=P.L,max=Math.max(1,...L.map(x=>x.n));
+    pasos.innerHTML='';
+    L.forEach((x,i)=>{
+      const li=document.createElement('li');
+      if(i<k)li.classList.add('ya');
+      if(i===k-1)li.classList.add('on');
+      const b=document.createElement('b');b.textContent=(i+1)+'.';
+      const t=document.createElement('span');t.textContent=x.t;
+      const n=document.createElement('span');n.className='n';n.textContent=i<k?(x.n+' fila'+(x.n===1?'':'s')):'';
+      const bar=document.createElement('div');bar.className='bar';const bi=document.createElement('i');bi.style.width=(i<k?Math.max(2,100*x.n/max):0)+'%';bar.appendChild(bi);
+      li.append(b,t,n,bar);pasos.appendChild(li);
+    });
+    const act=k>0?L[k-1]:null;
+    esc.querySelectorAll('div').forEach(d=>{d.classList.remove('on','ya');if(act&&d.dataset.id===act.id)d.classList.add('on');else if(L.slice(0,k).some(x=>x.id===d.dataset.id))d.classList.add('ya');});
+    if(!act)decir('Todavía no se ha leído ninguna cláusula. Pulsa «Siguiente paso»: el motor empieza por FROM, no por SELECT.');
+    else{
+      const antes=k>1?L[k-2].n:null;
+      const cambio=antes===null?('Se leen '+act.n+' filas.'):(act.n===antes?('Siguen '+act.n+' filas.'):(act.n<antes?('Entran '+antes+' y quedan '+act.n+': se descartan '+(antes-act.n)+'.'):('Entran '+antes+' y salen '+act.n+'.')));
+      decir('Paso '+k+' de '+L.length+': '+act.t+'. '+act.d+' '+cambio);
+    }
+    if(k===L.length){
+      const r=window.bdSQL.correr(db,P.final);
+      window.bdSQL.tabla(res,r);
+    }else res.textContent='';
+  }
+  async function analizar(){
+    try{
+      const d=await base();
+      P=partir(sql.value);
+      P.L=armar(d,P);
+      let fin=consulta(P,P.dist?'distinct':'select');
+      if(P.C.order)fin+=' ORDER BY '+P.C.order;
+      if(P.C.limit)fin+=' LIMIT '+P.C.limit;
+      if(P.C.offset)fin+=(P.C.limit?'':' LIMIT -1')+' OFFSET '+P.C.offset;
+      P.final=fin;
+      k=0;escrito(P);dibujar();
+    }catch(e){
+      P=null;esc.innerHTML='';pasos.innerHTML='';res.textContent='';
+      decir(/No se pudo (cargar|descargar)/.test(e.message)||e.name==='TypeError'?'No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.':'No se pudo analizar la consulta: '+e.message+(/no such column/.test(e.message)?' (Este laboratorio ejecuta el WHERE antes del SELECT, como lo hace el motor en orden: el alias todavía no existe en ese paso y PostgreSQL rechaza la consulta igual. SQLite, que acepta alias en el WHERE como extensión propia, la habría dejado pasar. Escribe la expresión completa, precio + 0.5 >= 4, y funciona en todos.)':''));
+    }
+  }
+  function mover(n){if(!P)return;k=Math.max(0,Math.min(P.L.length,n));dibujar();}
+  $('#c3l2-ana').addEventListener('click',analizar);
+  $('#c3l2-sig').addEventListener('click',()=>{if(!P)analizar().then(()=>mover(1));else mover(k+1);});
+  $('#c3l2-ant').addEventListener('click',()=>mover(k-1));
+  $('#c3l2-fin').addEventListener('click',()=>{if(!P)analizar().then(()=>mover(P?P.L.length:0));else mover(P.L.length);});
+  raiz.querySelectorAll('.c3l2-ej button').forEach(b=>b.addEventListener('click',()=>{sql.value=EJ[+b.dataset.i];analizar();}));
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="03-lab-1"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const Q=[
+    {p:'¿Cuántos pedidos hay registrados en el trimestre? (una sola cifra)',
+     ref:'SELECT COUNT(*) FROM pedidos',ord:'no',
+     pista:'Una función de agregación cuenta filas: COUNT(*). La tabla es pedidos.'},
+    {p:'¿Qué productos cuestan 3 USD o más, del más caro al más barato? (columnas nombre y precio)',
+     ref:'SELECT nombre, precio\nFROM productos\nWHERE precio >= 3\nORDER BY precio DESC, nombre',ord:'clave:1:desc',
+     pista:'WHERE precio >= 3 filtra las filas; ORDER BY precio DESC las pone del más caro al más barato.'},
+    {p:'¿Cuántos clientes no dejaron teléfono? (una sola cifra)',
+     ref:'SELECT COUNT(*) FROM clientes WHERE telefono IS NULL',ord:'no',
+     pista:'Un teléfono ausente es NULL. Con NULL no sirve el signo igual: usa IS NULL.'},
+    {p:'¿Cuáles son los cinco pedidos más recientes? (columnas id y fecha)',
+     ref:'SELECT id, fecha\nFROM pedidos\nORDER BY fecha DESC\nLIMIT 5',ord:'estricto',
+     pista:'Ordena por fecha de la más nueva a la más vieja (DESC) y corta con LIMIT 5.'},
+    {p:'¿Cuántos pedidos se anularon? (una sola cifra)',
+     ref:"SELECT COUNT(*) FROM pedidos WHERE estado = 'anulado'",ord:'no',
+     pista:"La columna estado vale 'pagado' o 'anulado'. Los textos van entre comillas simples."},
+    {p:'¿Qué clientes viven en Centro o en Puerto? (columnas id y nombre)',
+     ref:"SELECT id, nombre\nFROM clientes\nWHERE barrio IN ('Centro', 'Puerto')\nORDER BY id",ord:'no',
+     pista:"IN recibe una lista: barrio IN ('Centro', 'Puerto'). Equivale a dos comparaciones unidas con OR."},
+    {p:'¿Qué productos empiezan con la letra C? (columna nombre)',
+     ref:"SELECT nombre\nFROM productos\nWHERE nombre LIKE 'C%'\nORDER BY nombre",ord:'no',
+     pista:"LIKE 'C%' : la C inicial y el comodín %, que reemplaza cualquier cantidad de caracteres."},
+    {p:'¿Cuántos pedidos hubo en febrero de 2026? (una sola cifra; cuidado: la fecha trae hora)',
+     ref:"SELECT COUNT(*)\nFROM pedidos\nWHERE fecha >= '2026-02-01' AND fecha < '2026-03-01'",ord:'no',
+     pista:"Un rango semiabierto: desde el 1 de febrero (incluido) hasta el 1 de marzo (excluido). BETWEEN con '2026-02-28' perdería pedidos."},
+    {p:'¿Cuántos pedidos son de mostrador, sin cliente registrado? (una sola cifra)',
+     ref:'SELECT COUNT(*) FROM pedidos WHERE cliente_id IS NULL',ord:'no',
+     pista:'Sin cliente significa cliente_id NULL: otra vez IS NULL.'},
+    {p:'¿En qué barrios hay clientes, sin repetir? (columna barrio)',
+     ref:'SELECT DISTINCT barrio\nFROM clientes\nORDER BY barrio',ord:'no',
+     pista:'DISTINCT justo después de SELECT quita las filas repetidas del resultado.'}
+  ];
+  const $=s=>raiz.querySelector(s);
+  const sql=$('#c3l1-sql'),res=$('#c3l1-res'),out=$('#c3l1-out'),chips=$('#c3l1-chips'),preg=$('#c3l1-preg'),pt=$('#c3l1-pistatxt'),prog=$('#c3l1-prog');
+  let db=null,cur=0;const hechas=new Set(),texto=Q.map(()=>'SELECT ');
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  async function base(){
+    if(db)return db;
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    db=await bd.sqlite();
+    return db;
+  }
+  function pintar(){
+    chips.innerHTML='';
+    Q.forEach((q,i)=>{
+      const b=document.createElement('button');b.type='button';b.textContent=String(i+1);
+      b.setAttribute('aria-label','Pregunta '+(i+1)+(hechas.has(i)?' (resuelta)':''));
+      if(i===cur)b.classList.add('sel');
+      if(hechas.has(i))b.classList.add('ok');
+      b.addEventListener('click',()=>ir(i));
+      chips.appendChild(b);
+    });
+    preg.textContent=(cur+1)+'. '+Q[cur].p;
+    prog.textContent='Resueltas: '+hechas.size+' de '+Q.length;
+  }
+  function ir(i){
+    texto[cur]=sql.value;cur=i;sql.value=texto[cur];
+    pt.hidden=true;res.textContent='';pintar();
+    decir('Escribe tu consulta y pulsa «Ejecutar», o «Comprobar» si ya crees tenerla.');
+  }
+  function celda(v){if(v===null||v===undefined)return 'NULL';if(typeof v==='number')return String(Math.round(v*1e6)/1e6);return String(v);}
+  function filas(r){const t=r.resultados[r.resultados.length-1];return t?t.filas.map(f=>f.map(celda)):[];}
+  function comparar(mi,ref,modo){
+    if(mi.length!==ref.length)return 'Tu consulta devuelve '+mi.length+' fila'+(mi.length===1?'':'s')+' y la respuesta tiene '+ref.length+'.';
+    if(mi.length&&mi[0].length!==ref[0].length)return 'Tu consulta devuelve '+mi[0].length+' columna'+(mi[0].length===1?'':'s')+' y la pregunta pide '+ref[0].length+'.';
+    const js=a=>a.map(f=>JSON.stringify(f));
+    if(modo==='estricto'){
+      const a=js(mi),b=js(ref);
+      for(let i=0;i<a.length;i++)if(a[i]!==b[i])return 'Las filas no coinciden: la fila '+(i+1)+' es distinta. Revisa el orden.';
+      return null;
+    }
+    const a=js(mi).slice().sort(),b=js(ref).slice().sort();
+    if(mi.length===1&&mi[0].length===1&&a[0]!==b[0])return 'tu cifra ('+mi[0][0]+') no es la correcta. Revisa qué filas cuentas.';
+    for(let i=0;i<a.length;i++)if(a[i]!==b[i])return 'Las filas no coinciden: tu resultado trae valores distintos de los esperados.';
+    if(modo.startsWith('clave')){
+      const k=+modo.split(':')[1];
+      for(let i=1;i<mi.length;i++)if(parseFloat(mi[i][k])>parseFloat(mi[i-1][k]))return 'Las filas son las correctas, pero no están ordenadas del más caro al más barato.';
+    }
+    return null;
+  }
+  async function correr(){
+    try{
+      const d=await base(),bd=window.bdSQL;
+      const r=bd.correr(d,sql.value);
+      bd.tabla(res,r);
+      if(r.error)decir('El motor rechazó la consulta: '+r.error);
+      else{
+        const t=r.resultados[r.resultados.length-1];
+        decir(t?('Volvieron '+t.filas.length+' filas y '+t.columnas.length+' columnas en '+r.ms.toFixed(1)+' ms. Pulsa «Comprobar» para compararlas con la respuesta.'):('Listo: '+r.cambios+' filas cambiadas.'));
+      }
+      return r;
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');return null;}
+  }
+  async function comprobar(){
+    const r=await correr();
+    if(!r||r.error)return;
+    const bd=window.bdSQL,ref=bd.correr(db,Q[cur].ref);
+    const t=r.resultados[r.resultados.length-1];
+    if(!t){decir('La consulta no devolvió una tabla: escribe un SELECT.');return;}
+    const m=comparar(filas(r),filas(ref),Q[cur].ord);
+    if(m)decir('Todavía no: '+m.charAt(0).toLowerCase()+m.slice(1));
+    else{hechas.add(cur);pintar();decir('Correcto: tu consulta devuelve lo mismo que la respuesta ('+t.filas.length+' fila'+(t.filas.length===1?'':'s')+').');}
+  }
+  $('#c3l1-correr').addEventListener('click',correr);
+  $('#c3l1-comp').addEventListener('click',comprobar);
+  $('#c3l1-pista').addEventListener('click',()=>{pt.textContent='Pista: '+Q[cur].pista;pt.hidden=false;});
+  $('#c3l1-sol').addEventListener('click',()=>{sql.value=Q[cur].ref+';';texto[cur]=sql.value;correr();});
+  $('#c3l1-limpiar').addEventListener('click',()=>{if(db){db.close();db=null;}hechas.clear();Q.forEach((q,i)=>texto[i]='SELECT ');cur=0;sql.value=texto[0];pt.hidden=true;res.textContent='';pintar();decir('Base reiniciada: pulsa «Ejecutar».');});
+  sql.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();correr();}});
+  sql.value=texto[0];pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="03-lab-3"]');
+  const $=s=>raiz.querySelector(s);
+  const NOM={V:'verdadero',F:'falso','?':'desconocido'};
+  const CL={V:'c3l3-v',F:'c3l3-f','?':'c3l3-d'};
+  const Y=(a,b)=>a==='F'||b==='F'?'F':(a==='?'||b==='?'?'?':'V');
+  const O=(a,b)=>a==='V'||b==='V'?'V':(a==='?'||b==='?'?'?':'F');
+  const N=a=>a==='V'?'F':(a==='F'?'V':'?');
+  const V3=['V','F','?'];
+  const CLIENTES=[[1,'Fabiola Cárdenas','555-9385'],[2,'Simón Ríos','555-9042'],[3,'Alberto Serrano',null],[4,'Ulises Benítez','555-9032'],[6,'Emilio Cárdenas',null],[22,'Fabiola Serrano',null]];
+  /* cada condición devuelve V, F o ? para un teléfono */
+  const eq=t=>t===null?'?':(t==='555-9385'?'V':'F');
+  const ne=t=>N(eq(t));
+  const esnull=t=>t===null?'V':'F';
+  const PRED=[eq,ne,()=>'?',esnull,t=>N(eq(t)),t=>O(ne(t),esnull(t))];
+  function op(a,o,b){return o==='AND'?Y(a,b):(o==='OR'?O(a,b):N(a));}
+  function celda(tag,txt,v){const c=document.createElement(tag);c.textContent=txt;if(v){c.classList.add(CL[v]);}return c;}
+  function tabla1(){
+    const o=$('#c3l3-op').value,a=$('#c3l3-a').value,b=$('#c3l3-b').value;
+    $('#c3l3-b').disabled=o==='NOT';
+    const r=op(a,o,b);
+    const R=$('#c3l3-r');R.textContent=NOM[r];R.className='c3l3-res '+CL[r];
+    const t=$('#c3l3-t');t.innerHTML='';
+    if(o==='NOT'){
+      const h=document.createElement('tr');h.append(celda('th','A'),celda('th','NOT A'));t.appendChild(h);
+      V3.forEach(x=>{const tr=document.createElement('tr');const y=N(x);const c1=celda('td',x,x),c2=celda('td',y,y);if(x===a){c1.classList.add('sel');c2.classList.add('sel');}tr.append(c1,c2);t.appendChild(tr);});
+    }else{
+      const h=document.createElement('tr');h.appendChild(celda('th',o));V3.forEach(x=>h.appendChild(celda('td',x,x)));t.appendChild(h);
+      V3.forEach(x=>{const tr=document.createElement('tr');tr.appendChild(celda('td',x,x));V3.forEach(y=>{const r2=op(x,o,y);const c=celda('td',r2,r2);if(x===a&&y===b)c.classList.add('sel');tr.appendChild(c);});t.appendChild(tr);});
+    }
+    const e=document.createElement('span');
+    const regla=o==='NOT'?'NOT desconocido sigue siendo desconocido.':(o==='AND'?(r==='F'?'Un falso decide el AND: no importa el otro lado.':(r==='?'?'Sin un falso que lo decida, el desconocido se contagia.':'Los dos son verdaderos.')):(r==='V'?'Un verdadero decide el OR: no importa el otro lado.':(r==='?'?'Sin un verdadero que lo decida, el desconocido se contagia.':'Los dos son falsos.')));
+    e.textContent=(o==='NOT'?'NOT '+NOM[a]:NOM[a]+' '+o+' '+NOM[b])+' da '+NOM[r]+'. '+regla;
+    return e;
+  }
+  function donde(){
+    const p=+$('#c3l3-p').value,f=PRED[p];
+    const t=$('#c3l3-f');t.innerHTML='';
+    const h=document.createElement('tr');['id','nombre','telefono','valor','¿pasa?'].forEach(x=>h.appendChild(celda('th',x)));t.appendChild(h);
+    let pasan=0;
+    CLIENTES.forEach(c=>{
+      const v=f(c[2]),tr=document.createElement('tr'),ok=v==='V';
+      if(ok){tr.className="c3l3-pasa";pasan++;}else tr.className="c3l3-cae";
+      const tel=celda('td',c[2]===null?'NULL':c[2]);if(c[2]===null)tel.className='nul';
+      tr.append(celda('td',String(c[0])),celda('td',c[1]),tel,celda('td',NOM[v],v),celda('td',ok?'sí: se queda':'no: se descarta'));
+      t.appendChild(tr);
+    });
+    return pasan;
+  }
+  function todo(){
+    const e=tabla1(),pasan=donde();
+    const o=$('#c3l3-out');o.innerHTML='';const s=document.createElement('span');
+    s.textContent=e.textContent+' Con la condición «'+$('#c3l3-p').selectedOptions[0].textContent+'», '+pasan+' de las 6 filas pasan el WHERE.';
+    o.appendChild(s);
+  }
+  ['#c3l3-a','#c3l3-b','#c3l3-op','#c3l3-p'].forEach(s=>$(s).addEventListener('change',todo));
+  todo();
+})();
+</script>
+</body>
+</html>

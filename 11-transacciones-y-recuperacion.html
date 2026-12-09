@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Transacciones y recuperación · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="transacciones-y-recuperacion">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 11 DE 14</span><h1>Transacciones y recuperación ante fallas</h1><p class="lede">Simón Ríos le regala 100 puntos de fidelidad a Cecilia Salazar. Son dos UPDATE, y la luz se puede ir entre uno y otro. Este capítulo explica la promesa que hace una base de datos (todo o nada, y lo confirmado no se pierde), el truco que la sostiene (escribir primero en un diario y después en los datos), cómo el motor se levanta solo tras una caída y cómo se protege la información de lo que ningún diario arregla, como un DELETE equivocado.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Una transferencia de puntos de fidelidad: todo o nada</h2><div class="prose"><p>En Café Ejemplo, cada dólar que gasta un cliente suma un punto en su tarjeta de fidelidad. Simón Ríos (cliente 2) lleva 354 puntos, y Cecilia Salazar (cliente 15), 259. Un día Simón decide regalarle 100 a Cecilia. En la base eso son dos cambios:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">UPDATE clientes SET puntos = puntos - 100 WHERE id = 2;    -- Simón: 354 pasa a 254</span>
+<span class="ln">UPDATE clientes SET puntos = puntos + 100 WHERE id = 15;   -- Cecilia: 259 pasa a 359</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="analogia"><b>Imagínalo así</b><p>Imagina que los puntos se llevaran en dos libretas de papel, una por cliente, y que el cajero hiciera la transferencia a mano: tacha 100 en la libreta de Simón y, antes de escribirlos en la de Cecilia, suena el teléfono, se va la luz o lo llaman a otra caja. Cuando vuelve, la libreta de Simón dice 254 y la de Cecilia sigue en 259. Esos 100 puntos no los tiene nadie. Nadie robó nada y nadie lo nota; simplemente la suma de la fidelidad ya no cuadra. Una transferencia correcta debe ser <b>todo o nada</b>: o se anotan los dos cambios, o no se anota ninguno.</p></div><div class="prose"><p>Eso es lo que ofrece una <b>transacción</b> (<i>transaction</i>): un grupo de operaciones que el motor trata como una unidad indivisible. Se abre, se ejecutan las sentencias, y se cierra de una de dos formas: confirmándola (<i>commit</i>), y entonces todos los cambios valen, o deshaciéndola (<i>rollback</i>), y entonces ninguno vale. Ninguna otra persona ve nunca la mitad de la transferencia, y si el servidor se cae a mitad de camino, al reiniciar no queda rastro de la mitad hecha.</p></div><figure class="fig fig-flujo" id="11-diagrama-1"><div class="lienzo"><svg viewBox="0 0 880 400" style="min-width:760px" role="img" aria-label="Dos formas de regalar 100 puntos de Simón Ríos a Cecilia Salazar y qué pasa si se va la luz a la mitad. Sin transacción, cada UPDATE se confirma solo: se resta a Simón (354 pasa a 254), se va la luz y nunca se suma a Cecilia; quedan 254 y 259, es decir 513 puntos en total, y 100 puntos desaparecieron. Con BEGIN y COMMIT, si la luz se va antes del COMMIT el motor deshace todo y quedan 354 y 259 (613 puntos); si el COMMIT llegó, quedan 254 y 359 (613 puntos). Nunca queda una mitad." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b111-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b111-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b111-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b111-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b111-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b111-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TODO O NADA: LA MISMA TRANSFERENCIA, CON Y SIN TRANSACCIÓN</text>
+<text x="20" y="50" class="t t-s t-b" text-anchor="start">Sin transacción: cada UPDATE se confirma solo</text>
+<rect x="20" y="62" width="170" height="62" rx="6" class="c-enl"/>
+<text x="105.0" y="82.0" class="t t-s t-b" text-anchor="middle">① restar 100 a Simón</text>
+<text x="105.0" y="97.0" class="t t-xs t-m" text-anchor="middle">354 → 254</text>
+<text x="105.0" y="112.0" class="t t-xs t-m" text-anchor="middle">confirmado al instante</text>
+<line x1="192" y1="93" x2="238" y2="93" class="ln" marker-end="url(#b111-m)" />
+<rect x="240" y="62" width="150" height="62" rx="6" class="c-apl"/>
+<text x="315.0" y="89.5" class="t t-s t-b" text-anchor="middle">② se va la luz</text>
+<text x="315.0" y="104.5" class="t t-xs t-m" text-anchor="middle">el servidor se apaga</text>
+<line x1="392" y1="93" x2="438" y2="93" class="ln ln-d" marker-end="url(#b111-m)" />
+<rect x="440" y="62" width="170" height="62" rx="6" class="caja apagado"/>
+<text x="525.0" y="89.5" class="t t-s t-b" text-anchor="middle">③ sumar 100 a Cecilia</text>
+<text x="525.0" y="104.5" class="t t-xs t-m" text-anchor="middle">nunca se ejecuta</text>
+<line x1="612" y1="93" x2="648" y2="93" class="ln" marker-end="url(#b111-m)" />
+<rect x="650" y="62" width="210" height="62" rx="6" class="c-apl"/>
+<text x="755.0" y="82.0" class="t t-s t-b" text-anchor="middle">254 + 259 = 513</text>
+<text x="755.0" y="97.0" class="t t-xs t-m" text-anchor="middle">faltan 100 puntos</text>
+<text x="755.0" y="112.0" class="t t-xs t-m" text-anchor="middle">y nadie lo sabe</text>
+<text x="20" y="170" class="t t-s t-b" text-anchor="start">Con transacción: BEGIN … COMMIT</text>
+<rect x="20" y="182" width="140" height="62" rx="6" class="c-red"/>
+<text x="90.0" y="209.5" class="t t-s t-b" text-anchor="middle">BEGIN</text>
+<text x="90.0" y="224.5" class="t t-xs t-m" text-anchor="middle">empieza el todo o nada</text>
+<line x1="162" y1="213" x2="168" y2="213" class="ln" marker-end="url(#b111-m)" />
+<rect x="170" y="182" width="140" height="62" rx="6" class="c-enl"/>
+<text x="240.0" y="209.5" class="t t-s t-b" text-anchor="middle">restar 100 a Simón</text>
+<text x="240.0" y="224.5" class="t t-xs t-m" text-anchor="middle">354 → 254 (provisional)</text>
+<line x1="312" y1="213" x2="318" y2="213" class="ln" marker-end="url(#b111-m)" />
+<rect x="320" y="182" width="140" height="62" rx="6" class="c-enl"/>
+<text x="390.0" y="209.5" class="t t-s t-b" text-anchor="middle">sumar 100 a Cecilia</text>
+<text x="390.0" y="224.5" class="t t-xs t-m" text-anchor="middle">259 → 359 (provisional)</text>
+<line x1="462" y1="213" x2="468" y2="213" class="ln" marker-end="url(#b111-m)" />
+<rect x="470" y="182" width="140" height="62" rx="6" class="c-tra"/>
+<text x="540.0" y="209.5" class="t t-s t-b" text-anchor="middle">COMMIT</text>
+<text x="540.0" y="224.5" class="t t-xs t-m" text-anchor="middle">el diario llega al disco</text>
+<line x1="457" y1="172" x2="457" y2="262" class="ln ln-d" style="stroke:var(--warm);stroke-width:2"/>
+<text x="446" y="284" class="t t-s t-b" text-anchor="end">⚡ si la luz se va aquí, antes del COMMIT</text>
+<path d="M612 213 H640 V190 H650" class="ln s-tra" marker-end="url(#b111-tra)" style="fill:none;"/>
+<rect x="650" y="170" width="210" height="62" rx="6" class="c-enl"/>
+<text x="755.0" y="190.0" class="t t-s t-b" text-anchor="middle">COMMIT hecho: 254 y 359</text>
+<text x="755.0" y="205.0" class="t t-xs t-m" text-anchor="middle">total 613, como al principio</text>
+<text x="755.0" y="220.0" class="t t-xs t-m" text-anchor="middle">los dos cambios, juntos</text>
+<path d="M457 262 V320 H650" class="ln" marker-end="url(#b111-m)" style="fill:none;stroke:var(--warm)"/>
+<rect x="650" y="296" width="210" height="62" rx="6" class="c-fis"/>
+<text x="755.0" y="316.0" class="t t-s t-b" text-anchor="middle">sin COMMIT: 354 y 259</text>
+<text x="755.0" y="331.0" class="t t-xs t-m" text-anchor="middle">al reiniciar, el motor deshace</text>
+<text x="755.0" y="346.0" class="t t-xs t-m" text-anchor="middle">lo provisional: nada cambió</text>
+<text x="20" y="392" class="t t-s t-m" text-anchor="start">Atomicidad: el resultado es todo o nada. Nunca queda la mitad aplicada.</text>
+</svg></div><figcaption><b>La misma transferencia, con y sin transacción.</b> Arriba, sin transacción: se resta a Simón (354 pasa a 254), se va la luz y nunca se suma a Cecilia; quedan 254 y 259, 513 puntos en total, y los 100 que faltan no aparecen en ningún sitio. Abajo, con <code>BEGIN</code> y <code>COMMIT</code>: si la luz se va antes del <code>COMMIT</code>, el motor deshace lo provisional y quedan 354 y 259 (613 en total); si el <code>COMMIT</code> ya llegó, quedan 254 y 359 (613 en total). En ningún caso queda una mitad.</figcaption></figure><div class="prose"><p>Las fallas no son todas cortes de luz: la aplicación puede romperse entre las dos sentencias, la red cortarse, el disco llenarse o la propia base rechazar un cambio. Eso último prueba el laboratorio: la tabla <code>clientes</code> declara <code>CHECK (puntos &gt;= 0)</code>, así que si Simón intenta regalar 400 puntos, la resta fallará porque dejaría a Simón en −46. Si la aplicación ya había sumado 400 a Cecilia, la base queda con puntos que salieron de la nada.</p></div><div class="lab" id="11-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Atomicidad: provoca un error a mitad de una transferencia y mira que no quede ninguna mitad aplicada</h3></div><p class="hint">Empieza con 100 puntos y la opción por omisión: sale bien. Luego pasa a 400 puntos: la resta de Simón falla por el <code>CHECK</code>. Con «BEGIN … COMMIT, con ROLLBACK si hay error» todo se deshace. Cambia el orden de los dos UPDATE a «primero suma a Cecilia» y elige «Sin transacción»: Cecilia se queda con 400 puntos que nadie pagó. Prueba también «sin mirar los errores» y lee por qué la transacción sola no basta: la aplicación debe cerrarla bien.</p><style>
+[id="11-lab-2"] .c11l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 4px}
+[id="11-lab-2"] .c11l2-sql{font:500 .84rem var(--f-mono);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0;white-space:pre-wrap;overflow-x:auto}
+[id="11-lab-2"] .c11l2-reg{list-style:none;margin:0;padding:0;display:grid;gap:3px;font:500 .84rem var(--f-mono)}
+[id="11-lab-2"] .c11l2-reg li{padding:3px 8px;border-radius:6px;background:var(--paper);display:flex;gap:8px;flex-wrap:wrap}
+[id="11-lab-2"] .c11l2-reg li.ok b{color:var(--good)}
+[id="11-lab-2"] .c11l2-reg li.mal b{color:var(--warm)}
+[id="11-lab-2"] .c11l2-reg li.mal{background:var(--warm-soft)}
+[id="11-lab-2"] .c11l2-reg li span{min-width:0;overflow-wrap:anywhere}
+[id="11-lab-2"] .c11l2-par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}
+</style>
+<div class="opciones">
+  <label>Cuántos puntos regala Simón a Cecilia
+    <select id="c11l2-n">
+      <option value="100" selected>100 (tiene 354)</option>
+      <option value="354">354 (todos los que tiene)</option>
+      <option value="400">400 (más de los que tiene)</option>
+    </select>
+  </label>
+  <label>Orden de los dos UPDATE
+    <select id="c11l2-ord">
+      <option value="rs" selected>Primero resta a Simón, luego suma a Cecilia</option>
+      <option value="sr">Primero suma a Cecilia, luego resta a Simón</option>
+    </select>
+  </label>
+  <label>Cómo lo ejecuta la aplicación
+    <select id="c11l2-modo">
+      <option value="a">Sin transacción: cada UPDATE se confirma solo</option>
+      <option value="b" selected>BEGIN … COMMIT, con ROLLBACK si hay error</option>
+      <option value="c">BEGIN … COMMIT, sin mirar los errores</option>
+    </select>
+  </label>
+</div>
+<div class="btns"><button type="button" class="primary" id="c11l2-correr">Ejecutar la transferencia</button><button type="button" id="c11l2-limpiar">Volver a empezar</button></div>
+<span class="c11l2-rot">Lo que envía la aplicación (SQLite, dentro de tu navegador)</span>
+<pre class="c11l2-sql" id="c11l2-sql"></pre>
+<span class="c11l2-rot">Qué respondió el motor, sentencia por sentencia</span>
+<ul class="c11l2-reg" id="c11l2-reg" aria-label="Respuesta de cada sentencia"></ul>
+<div class="c11l2-par">
+  <div><span class="c11l2-rot">Antes</span><div id="c11l2-antes"></div></div>
+  <div><span class="c11l2-rot">Después</span><div id="c11l2-desp"></div></div>
+</div>
+<div class="readout" id="c11l2-out" aria-live="polite"><span>Pulsa «Ejecutar la transferencia»: la primera vez se descarga SQLite (unos 700 KB). Empieza con 100 puntos y luego prueba 400.</span></div>
+<p class="hint">Las dos filas son Simón Ríos (cliente 2, 354 puntos) y Cecilia Salazar (cliente 15, 259). Juntas suman 613 puntos y ese total no debe cambiar al transferir. En SQLite, una sentencia que falla se deshace sola, pero la transacción sigue abierta: quien la abrió debe cerrarla con <code>ROLLBACK</code>. En PostgreSQL, tras el error la transacción queda abortada y un <code>COMMIT</code> equivale a <code>ROLLBACK</code>.</p></div><div class="prose"><p>La atomicidad no depende del orden de los UPDATE ni de la suerte: depende de que el motor sepa deshacer. Cómo lo logra, incluso cuando la luz se va, ocupa el resto del capítulo. El UPDATE en sí y el resto de las sentencias que modifican datos se vieron en el <a href="06-definir-y-modificar.html">capítulo 6</a>.</p></div></section>
+<section><h2>Las propiedades ACID, una por una</h2><div class="prose"><p>Las cuatro promesas de una transacción tienen un acrónimo, <b>ACID</b>, que se hizo famoso con un artículo de Theo Haerder y Andreas Reuter de 1983. La idea de transacción es anterior y se le atribuye sobre todo a Jim Gray, que la formalizó en los años setenta mientras trabajaba en System R (el sistema de IBM que vimos en el <a href="01-por-que-una-base-de-datos.html">capítulo 1</a>). Veamos cada letra con la transferencia de puntos.</p><p><b>Atomicidad</b> (<i>atomicity</i>): todo o nada. Los dos UPDATE de la transferencia se aplican juntos o no se aplica ninguno. «Atómico» viene del griego <i>átomos</i>, indivisible: desde fuera, la transacción no tiene partes. El motor lo cumple con el diario y la capacidad de deshacer, que son el tema de las secciones siguientes.</p><p><b>Consistencia</b> (<i>consistency</i>): la transacción lleva la base de un estado válido a otro estado válido. En el ejemplo, «válido» significa que se cumplan las reglas declaradas (<code>CHECK (puntos &gt;= 0)</code>, claves foráneas, <code>UNIQUE</code>) y también las que solo conoce el negocio: la suma de puntos de Simón y Cecilia debe seguir siendo 613. La base vigila las primeras sin que se lo pidan; las segundas dependen de que la transacción esté bien escrita. Por eso Martin Kleppmann, en <i>Designing Data-Intensive Applications</i>, dice que la «C» es en realidad una propiedad de la aplicación y no de la base, y que la letra se puso para que el acrónimo sonara bien.</p><p><b>Aislamiento</b> (<i>isolation</i>): cada transacción se comporta como si estuviera sola, aunque otras corran al mismo tiempo. Mientras Simón regala sus puntos, una analista que suma los puntos de todos los clientes no debe ver el estado intermedio, con 100 puntos de menos. Es lo más sutil de las cuatro y lleva todo el <a href="12-concurrencia-y-aislamiento.html">capítulo 12</a>.</p><p><b>Durabilidad</b> (<i>durability</i>): lo confirmado no se pierde. Si el cliente recibió «COMMIT» y un segundo después se va la luz, al volver los 100 puntos siguen en su lugar. Para cumplirlo, el motor no responde el COMMIT hasta que la información necesaria esté en un medio que sobrevive al apagado.</p></div><figure class="fig fig-esquema" id="11-diagrama-2"><div class="lienzo"><svg viewBox="0 0 880 400" style="min-width:760px" role="img" aria-label="Las cuatro propiedades ACID con el ejemplo de la transferencia de puntos y el mecanismo que cada una usa. Atomicidad: todo o nada, se garantiza con el registro de escritura anticipada y deshacer. Consistencia: las reglas del esquema se cumplen antes y después, como CHECK puntos mayor o igual a cero; la base comprueba las reglas declaradas y la aplicación el resto. Aislamiento: dos transacciones concurrentes no se estorban, con bloqueos o versiones múltiples (capítulo 12). Durabilidad: lo confirmado sobrevive a una caída, porque el diario llega al disco antes de responder el COMMIT." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b112-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b112-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b112-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b112-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b112-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b112-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">ACID: CUATRO PROMESAS Y CON QUÉ SE CUMPLEN</text>
+<rect x="20" y="50" width="200" height="300" rx="10" class="c-enl"/>
+<text x="120" y="108" class="t t-b" text-anchor="middle" style="font-size:48px">A</text>
+<text x="120" y="142" class="t t-b" text-anchor="middle">Atomicidad</text>
+<text x="120" y="162" class="t t-s t-m" text-anchor="middle">todo o nada</text>
+<text x="120" y="200" class="t t-s" text-anchor="middle">Los dos UPDATE de la</text>
+<text x="120" y="215" class="t t-s" text-anchor="middle">transferencia se aplican</text>
+<text x="120" y="230" class="t t-s" text-anchor="middle">juntos o ninguno.</text>
+<line x1="34" y1="290" x2="206" y2="290" class="ln" />
+<text x="120" y="314" class="t t-xs t-b" text-anchor="middle">Con: diario (WAL) + deshacer</text>
+<rect x="235" y="50" width="200" height="300" rx="10" class="c-red"/>
+<text x="335" y="108" class="t t-b" text-anchor="middle" style="font-size:48px">C</text>
+<text x="335" y="142" class="t t-b" text-anchor="middle">Consistencia</text>
+<text x="335" y="162" class="t t-s t-m" text-anchor="middle">de un estado válido a otro</text>
+<text x="335" y="200" class="t t-s" text-anchor="middle">CHECK (puntos &gt;= 0): nadie</text>
+<text x="335" y="215" class="t t-s" text-anchor="middle">regala más de lo que tiene.</text>
+<text x="335" y="230" class="t t-s" text-anchor="middle">El total de puntos se conserva.</text>
+<line x1="249" y1="290" x2="421" y2="290" class="ln" />
+<text x="335" y="314" class="t t-xs t-b" text-anchor="middle">Con: restricciones + la aplicación</text>
+<rect x="450" y="50" width="200" height="300" rx="10" class="c-tra"/>
+<text x="550" y="108" class="t t-b" text-anchor="middle" style="font-size:48px">I</text>
+<text x="550" y="142" class="t t-b" text-anchor="middle">Aislamiento</text>
+<text x="550" y="162" class="t t-s t-m" text-anchor="middle">como si cada una estuviera sola</text>
+<text x="550" y="200" class="t t-s" text-anchor="middle">Mientras Simón regala, otra</text>
+<text x="550" y="215" class="t t-s" text-anchor="middle">consulta no ve la mitad</text>
+<text x="550" y="230" class="t t-s" text-anchor="middle">de la transferencia.</text>
+<line x1="464" y1="290" x2="636" y2="290" class="ln" />
+<text x="550" y="314" class="t t-xs t-b" text-anchor="middle">Con: bloqueos o MVCC (cap. 12)</text>
+<rect x="665" y="50" width="200" height="300" rx="10" class="c-fis"/>
+<text x="765" y="108" class="t t-b" text-anchor="middle" style="font-size:48px">D</text>
+<text x="765" y="142" class="t t-b" text-anchor="middle">Durabilidad</text>
+<text x="765" y="162" class="t t-s t-m" text-anchor="middle">lo confirmado no se pierde</text>
+<text x="765" y="200" class="t t-s" text-anchor="middle">Tras el COMMIT, aunque se</text>
+<text x="765" y="215" class="t t-s" text-anchor="middle">vaya la luz, los 100 puntos</text>
+<text x="765" y="230" class="t t-s" text-anchor="middle">siguen en su lugar.</text>
+<line x1="679" y1="290" x2="851" y2="290" class="ln" />
+<text x="765" y="314" class="t t-xs t-b" text-anchor="middle">Con: diario en disco antes del OK</text>
+<text x="20" y="380" class="t t-s t-m" text-anchor="start">Haerder y Reuter nombraron el acrónimo en 1983; la idea de transacción viene de Jim Gray.</text>
+</svg></div><figcaption><b>ACID: cuatro promesas y con qué se cumplen.</b> Cuatro tarjetas con la inicial en grande. Atomicidad: todo o nada, con diario (WAL) y deshacer. Consistencia: de un estado válido a otro, con restricciones y la propia aplicación. Aislamiento: como si cada transacción estuviera sola, con bloqueos o versiones múltiples. Durabilidad: lo confirmado no se pierde, con el diario en disco antes de responder el OK.</figcaption></figure><div class="prose"><div class="tbl"><table><thead><tr><th>Propiedad</th><th>Pregunta que responde</th><th>Ejemplo en Café Ejemplo</th><th>Con qué se cumple</th></tr></thead><tbody><tr><td>Atomicidad</td><td>¿Puede quedar a medias?</td><td>Los dos UPDATE de la transferencia, juntos o ninguno</td><td>Diario y deshacer</td></tr><tr><td>Consistencia</td><td>¿Respeta las reglas?</td><td><code>puntos &gt;= 0</code>, y la suma de Simón y Cecilia se conserva</td><td>Restricciones y lógica de la aplicación</td></tr><tr><td>Aislamiento</td><td>¿Se estorban dos transacciones?</td><td>La analista no ve la transferencia a medias</td><td>Bloqueos o MVCC (capítulo 12)</td></tr><tr><td>Durabilidad</td><td>¿Sobrevive a una caída?</td><td>Tras el COMMIT, los 100 puntos siguen ahí</td><td>Diario en disco antes del OK</td></tr></tbody></table></div><p>Una aclaración para no confundirse en el <a href="13-bases-nosql.html">capítulo 13</a>: muchas bases NoSQL (<i>not only SQL</i>, «no solo SQL»: las que no usan el modelo relacional) relajan algunas de estas promesas a cambio de escala o disponibilidad, por ejemplo ofrecen atomicidad solo dentro de un documento. No es un defecto, es una decisión de diseño, y por eso conviene saber qué se pierde.</p></div></section>
+<section><h2><code>BEGIN</code>, <code>COMMIT</code>, <code>ROLLBACK</code> y puntos de guardado</h2><div class="prose"><p>Hasta aquí cada sentencia del curso se ejecutaba sola. Eso funciona porque casi todos los motores trabajan por omisión en modo de <b>confirmación automática</b> (<i>autocommit</i>): cada sentencia es su propia transacción, que se confirma al terminar. Para agrupar varias, se la abre explícitamente:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">BEGIN;                                                    -- el estándar dice START TRANSACTION</span>
+<span class="ln">UPDATE clientes SET puntos = puntos - 100 WHERE id = 2;</span>
+<span class="ln">UPDATE clientes SET puntos = puntos + 100 WHERE id = 15;</span>
+<span class="ln">COMMIT;                                                   -- confirma: los dos cambios valen</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>COMMIT</code> confirma y <code>ROLLBACK</code> deshace todo lo hecho desde el <code>BEGIN</code>. Una transacción pasa por unos pocos estados, que el diagrama resume: está <b>activa</b> mientras ejecuta; si todo sale bien llega a <b>confirmada</b>; si hay un error o un <code>ROLLBACK</code> pasa a <b>fallida</b> y luego <b>abortada</b>, cuando el motor ya deshizo sus cambios.</p></div><figure class="fig fig-esquema" id="11-diagrama-3"><div class="lienzo"><svg viewBox="0 0 880 420" style="min-width:760px" role="img" aria-label="Ciclo de vida de una transacción. Empieza activa tras BEGIN. Si todo sale bien, COMMIT la lleva a confirmada. Si ocurre un error o el programa ejecuta ROLLBACK, pasa a fallida y luego a abortada, y el motor deshace sus cambios. Dentro de una transacción activa, SAVEPOINT marca un punto al que se puede volver con ROLLBACK TO sin abortar todo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b113-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b113-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b113-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b113-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b113-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b113-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LOS ESTADOS DE UNA TRANSACCIÓN Y LOS PUNTOS DE GUARDADO</text>
+<rect x="20" y="150" width="150" height="70" rx="6" class="c-red"/>
+<text x="95.0" y="174.0" class="t t-s t-b" text-anchor="middle">ACTIVA</text>
+<text x="95.0" y="189.0" class="t t-xs t-m" text-anchor="middle">tras BEGIN: ejecuta</text>
+<text x="95.0" y="204.0" class="t t-xs t-m" text-anchor="middle">sus sentencias</text>
+<rect x="250" y="150" width="160" height="70" rx="6" class="c-tra"/>
+<text x="330.0" y="181.5" class="t t-s t-b" text-anchor="middle">PARCIALMENTE</text>
+<text x="330.0" y="196.5" class="t t-s t-b" text-anchor="middle">CONFIRMADA</text>
+<rect x="490" y="70" width="150" height="70" rx="6" class="c-enl"/>
+<text x="565.0" y="94.0" class="t t-s t-b" text-anchor="middle">CONFIRMADA</text>
+<text x="565.0" y="109.0" class="t t-xs t-m" text-anchor="middle">COMMIT hecho:</text>
+<text x="565.0" y="124.0" class="t t-xs t-m" text-anchor="middle">es durable</text>
+<rect x="490" y="240" width="150" height="70" rx="6" class="c-apl"/>
+<text x="565.0" y="271.5" class="t t-s t-b" text-anchor="middle">FALLIDA</text>
+<text x="565.0" y="286.5" class="t t-xs t-m" text-anchor="middle">error o ROLLBACK</text>
+<rect x="710" y="240" width="150" height="70" rx="6" class="c-fis"/>
+<text x="785.0" y="271.5" class="t t-s t-b" text-anchor="middle">ABORTADA</text>
+<text x="785.0" y="286.5" class="t t-xs t-m" text-anchor="middle">todo deshecho</text>
+<line x1="172" y1="185" x2="248" y2="185" class="ln s-red" marker-end="url(#b113-red)" />
+<text x="210" y="175" class="t t-s t-b" text-anchor="middle">COMMIT</text>
+<line x1="412" y1="170" x2="488" y2="115" class="ln s-tra" marker-end="url(#b113-tra)" />
+<text x="438" y="128" class="t t-xs t-m" text-anchor="end">diario en disco</text>
+<path d="M95 222 V275 H488" class="ln s-apl" marker-end="url(#b113-apl)" style="fill:none;"/>
+<text x="260" y="268" class="t t-s t-b" text-anchor="middle">error (CHECK, interbloqueo, red) o ROLLBACK</text>
+<line x1="412" y1="205" x2="488" y2="262" class="ln ln-d s-apl" marker-end="url(#b113-apl)" />
+<text x="455" y="252" class="t t-xs t-m" text-anchor="end">falla el commit</text>
+<line x1="642" y1="275" x2="708" y2="275" class="ln s-fis" marker-end="url(#b113-fis)" />
+<text x="675" y="266" class="t t-s t-b" text-anchor="middle">deshacer</text>
+<path d="M785 240 V50 H95 V148" class="ln" marker-end="url(#b113-m)" style="fill:none;"/>
+<text x="440" y="44" class="t t-xs t-m" text-anchor="middle">la aplicación puede reintentar la transacción desde cero</text>
+<text x="20" y="350" class="t t-s t-b" text-anchor="start">Puntos de guardado dentro de una transacción activa</text>
+<rect x="20" y="362" width="90" height="36" rx="6" class="c-red"/>
+<text x="65.0" y="384.0" class="t t-s t-b" text-anchor="middle">BEGIN</text>
+<rect x="122" y="362" width="140" height="36" rx="6" class="c-enl"/>
+<text x="192.0" y="384.0" class="t t-s t-b" text-anchor="middle">restar a Simón</text>
+<rect x="274" y="362" width="150" height="36" rx="6" class="c-tra"/>
+<text x="349.0" y="384.0" class="t t-s t-b" text-anchor="middle">SAVEPOINT regalo</text>
+<rect x="436" y="362" width="130" height="36" rx="6" class="c-enl"/>
+<text x="501.0" y="384.0" class="t t-s t-b" text-anchor="middle">sumar a Cecilia</text>
+<rect x="578" y="362" width="160" height="36" rx="6" class="c-apl"/>
+<text x="658.0" y="384.0" class="t t-s t-b" text-anchor="middle">ROLLBACK TO regalo</text>
+<rect x="750" y="362" width="90" height="36" rx="6" class="c-enl"/>
+<text x="795.0" y="384.0" class="t t-s t-b" text-anchor="middle">COMMIT</text>
+<text x="20" y="414" class="t" text-anchor="middle"></text>
+</svg></div><figcaption><b>Los estados de una transacción y los puntos de guardado.</b> Arriba, de izquierda a derecha: activa (tras <code>BEGIN</code>), parcialmente confirmada, confirmada (el <code>COMMIT</code> quedó en el diario), fallida (por un error o un <code>ROLLBACK</code>) y abortada (todo deshecho), desde donde la aplicación puede reintentar. Abajo, una transacción con un punto de guardado: <code>BEGIN</code>, restar a Simón, <code>SAVEPOINT regalo</code>, sumar a Cecilia, <code>ROLLBACK TO regalo</code> y <code>COMMIT</code>.</figcaption></figure><div class="prose"><p>Lo que pasa tras un error depende del motor, y conviene conocer las dos formas porque se las encuentra uno en cualquier aplicación:</p><ul><li><b>SQLite</b> (y MySQL): la sentencia que falla se deshace, pero la transacción <b>sigue abierta</b>. Si la aplicación ignora el error y manda <code>COMMIT</code>, se confirma lo que sí había salido bien. Es la «mitad» del laboratorio.</li><li><b>PostgreSQL</b>: tras el error, la transacción queda <b>abortada</b>. Toda sentencia posterior responde <code>current transaction is aborted, commands ignored until end of transaction block</code>, y hasta un <code>COMMIT</code> actúa como <code>ROLLBACK</code>.</li></ul><p>Un <b>punto de guardado</b> (<i>savepoint</i>) es una marca dentro de una transacción a la que se puede volver sin deshacerla entera. <code>SAVEPOINT regalo</code> crea la marca, <code>ROLLBACK TO regalo</code> deshace lo hecho después de ella y deja la transacción abierta, y <code>RELEASE regalo</code> la olvida. Sirve para intentar algo opcional (por ejemplo, un descuento) y seguir si falla. Del lado de la aplicación, los controladores (como <code>psycopg</code> o el módulo <code>sqlite3</code> de Python) y los ORM (<i>object-relational mapping</i>, mapeo objeto-relacional) abren y cierran transacciones por su cuenta, y cómo se manejan desde el código está en <a href="https://aaramirez.github.io/backend/09-persistencia.html" target="_blank" rel="noopener">Backend y APIs</a>.</p><p>Dos detalles prácticos. Primero, en PostgreSQL y en SQLite hasta <code>CREATE TABLE</code> y <code>ALTER TABLE</code> se pueden deshacer; en MySQL y en Oracle confirman la transacción en curso. Segundo, una transacción abierta retiene recursos (bloqueos, versiones viejas que no se pueden limpiar), así que debe ser <b>corta</b>: nunca se deja abierta mientras se espera que una persona conteste una pantalla.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Haz una transferencia con transacción, deja que falle y vuelve a un punto de guardado</h3></div><p>Vas a repetir en tu computador lo que hizo el laboratorio, con SQLite y el módulo <code>sqlite3</code> de Python (viene con Python, no se instala nada). Necesitas <code>cafeteria.db</code> en tu carpeta <code>bd</code>. <b>Solo si todavía no la tienes</b>, créala con estos comandos (si ya existe, salta este bloque y solo entra con <code>cd bd</code>):</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force bd | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "import sqlite3; sqlite3.connect('cafeteria.db').executescript(open('cafeteria.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "import sqlite3; sqlite3.connect('cafeteria.db').executescript(open('cafeteria.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Las tres prácticas de este capítulo cambian datos, así que <b>nunca tocan <code>cafeteria.db</code></b>: cada programa empieza copiándola a <code>copia.db</code> (desechable) y trabaja ahí. Así puedes repetirlas cuantas veces quieras y siempre parten de los mismos números.</p><p>Guarda este programa como <code>transferir.py</code>. Abre las transacciones a mano (<code>isolation_level=None</code>) para que se vea cada paso, y al empezar crea <code>copia.db</code> desde <code>cafeteria.db</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import os</span>
+<span class="ln">import shutil</span>
+<span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln"># copia desechable: cada corrida parte de cafeteria.db</span>
+<span class="ln">for f in ('copia.db', 'copia.db-wal', 'copia.db-shm'):</span>
+<span class="ln">    if os.path.exists(f):</span>
+<span class="ln">        os.remove(f)</span>
+<span class="ln">shutil.copyfile('cafeteria.db', 'copia.db')</span>
+<span class="ln"></span>
+<span class="ln">con = sqlite3.connect('copia.db', isolation_level=None)</span>
+<span class="ln"></span>
+<span class="ln">def puntos():</span>
+<span class="ln">    return con.execute('SELECT id, puntos FROM clientes WHERE id IN (2, 15) ORDER BY id').fetchall()</span>
+<span class="ln"></span>
+<span class="ln">def transferir(n):</span>
+<span class="ln">    con.execute('BEGIN')</span>
+<span class="ln">    try:</span>
+<span class="ln">        con.execute('UPDATE clientes SET puntos = puntos + ? WHERE id = 15', (n,))</span>
+<span class="ln">        con.execute('UPDATE clientes SET puntos = puntos - ? WHERE id = 2', (n,))</span>
+<span class="ln">        con.execute('COMMIT')</span>
+<span class="ln">        print('transferidos', n, 'puntos')</span>
+<span class="ln">    except sqlite3.Error as e:</span>
+<span class="ln">        print('dentro de la transacción, Cecilia:', puntos()[1])</span>
+<span class="ln">        con.execute('ROLLBACK')</span>
+<span class="ln">        print('se deshizo todo:', e)</span>
+<span class="ln"></span>
+<span class="ln">print('antes:           ', puntos())</span>
+<span class="ln">transferir(100)</span>
+<span class="ln">print('tras 100:        ', puntos())</span>
+<span class="ln">transferir(400)</span>
+<span class="ln">print('tras 400:        ', puntos())</span>
+<span class="ln"></span>
+<span class="ln">con.execute('BEGIN')</span>
+<span class="ln">con.execute('UPDATE clientes SET puntos = puntos - 50 WHERE id = 2')</span>
+<span class="ln">con.execute('SAVEPOINT regalo')</span>
+<span class="ln">con.execute('UPDATE clientes SET puntos = puntos + 50 WHERE id = 15')</span>
+<span class="ln">print('con savepoint:   ', puntos())</span>
+<span class="ln">con.execute('ROLLBACK TO regalo')</span>
+<span class="ln">print('tras ROLLBACK TO:', puntos())</span>
+<span class="ln">con.execute('ROLLBACK')</span>
+<span class="ln">print('tras ROLLBACK:   ', puntos())</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 42 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python transferir.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 transferir.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> que antes de empezar están Simón en 354 y Cecilia en 259, y que tras la transferencia de 100 quedan en 254 y 359 (la suma sigue siendo 613). La de 400 suma primero a Cecilia (dentro de la transacción ella llega a 759, y el programa lo imprime) y falla al restar a Simón con <code>CHECK constraint failed: puntos &gt;= 0</code>; el <code>ROLLBACK</code> del programa deja los dos en 254 y 359, con ese 759 provisional deshecho. Luego, con el punto de guardado, ves a Simón en 204 y a Cecilia en 409; <code>ROLLBACK TO regalo</code> devuelve a Cecilia a 359 pero conserva la resta hecha antes de la marca (Simón sigue en 204), y el <code>ROLLBACK</code> final deshace también esa (254 y 359). Para repetir, corre el programa otra vez: siempre empieza con una <code>copia.db</code> nueva.</p></div></section>
+<section><h2>El registro de escritura anticipada (WAL): escribir primero en el diario</h2><div class="prose"><p>Para cumplir atomicidad y durabilidad, el motor tiene que resolver un problema físico. Los datos viven en <b>páginas</b> (<i>pages</i>), bloques de 8 KiB en PostgreSQL, que el <a href="09-almacenamiento-e-indices.html">capítulo 9</a> describe. Cuando se hace un UPDATE, el motor no escribe en el disco: modifica la página en memoria, en su <b>búfer de páginas</b> (<i>buffer pool</i>), y la marca como sucia. Bajar cada página sucia al disco en cada COMMIT sería lentísimo (son escrituras en lugares dispersos del disco) y además no sería seguro: una página de 8 KiB puede quedar a medio escribir si la luz se va justo entonces, y una transferencia toca dos páginas distintas, así que ninguna escritura sola es atómica.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en el cuaderno de caja de una cafetería. Antes de actualizar el libro mayor de cada cliente, que está en un archivador al fondo, el cajero anota cada operación al final de un cuaderno, una línea tras otra, sin saltar páginas: «regala 100 de Simón a Cecilia». El cuaderno es rápido de llenar y ordenado; el archivador se actualiza después, con calma. Si hay un apagón, el cajero revisa el cuaderno y rehace o tacha lo que corresponda.</p></div><div class="prose"><p>El <b>registro de escritura anticipada</b> (<i>write-ahead log</i>, WAL) hace eso mismo. Es un archivo, el <b>diario</b> (<i>log</i>), al que el motor solo <b>agrega</b> registros, siempre al final. Cada registro dice qué cambió: el número de transacción, la página y el valor nuevo; en los motores de tipo ARIES (InnoDB, SQL Server, Db2) también el valor anterior, mientras que PostgreSQL solo guarda cómo rehacer (y, tras un punto de control, la imagen completa de la página). Cada uno recibe un <b>número de secuencia del diario</b> (<i>log sequence number</i>, LSN), que crece sin parar y ordena la historia. Escribir al final de un archivo es una operación secuencial, mucho más barata que las escrituras dispersas de las páginas.</p><p>La regla que le da nombre tiene dos partes:</p><ol class="steps"><li><span><b>Antes de que una página sucia baje al disco, el registro de su cambio debe estar ya en el diario del disco.</b> Así, si la luz se va con la página a medio escribir, el diario deja saber qué hubo en ella (en los motores de tipo ARIES, con el valor anterior para deshacerlo; en PostgreSQL, la versión sin confirmar simplemente no se verá, como se explica más abajo).</span></li><li><span><b>Antes de responder a un COMMIT, todos los registros de la transacción, incluido el de commit, deben estar en el diario del disco.</b> Así, aunque las páginas no hayan bajado, el diario tiene todo lo necesario para rehacer los cambios.</span></li></ol><p>Esta pareja es lo que los textos llaman política <i>steal / no-force</i>: el motor puede bajar páginas de transacciones sin confirmar (<i>steal</i>, «robarse» el marco de memoria), y no obliga a bajar las páginas de una transacción al confirmar (<i>no-force</i>). Es la más rápida y flexible, y la que usan PostgreSQL, MySQL (con su motor de almacenamiento InnoDB) y casi todos los motores grandes. Los de tipo ARIES (InnoDB, SQL Server, Db2) pagan rehacer y también deshacer en la recuperación; PostgreSQL evita deshacer con sus versiones de fila, como se verá enseguida.</p></div><figure class="fig fig-flujo" id="11-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 520" style="min-width:760px" role="img" aria-label="Flujo de un UPDATE y su COMMIT con registro de escritura anticipada. Participantes: la aplicación, la memoria del servidor (con el búfer de páginas y el búfer del diario), el archivo del diario en disco y los archivos de datos en disco. Paso 1: UPDATE cambia la página en memoria y anota un registro en el búfer del diario. Paso 2: COMMIT agrega un registro de confirmación. Paso 3: el motor fuerza el diario al disco con fsync, lectura secuencial y barata. Paso 4: responde OK a la aplicación; los archivos de datos todavía no se han tocado. Paso 5: más tarde, el escritor en segundo plano o el punto de control escribe la página sucia en los archivos de datos. Si el servidor cae entre el paso 4 y el 5, el diario permite rehacer el cambio." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b114-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b114-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b114-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b114-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b114-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b114-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL CAMINO DE UN COMMIT: PRIMERO EL DIARIO, DESPUÉS LOS DATOS</text>
+<rect x="15.0" y="40" width="150" height="40" rx="6" class="c-red"/>
+<text x="90.0" y="64.0" class="t t-s t-b" text-anchor="middle">Aplicación</text>
+<line x1="90" y1="82" x2="90" y2="480" class="vida" />
+<rect x="215.0" y="40" width="150" height="40" rx="6" class="c-tra"/>
+<text x="290.0" y="64.0" class="t t-s t-b" text-anchor="middle">Memoria</text>
+<line x1="290" y1="82" x2="290" y2="480" class="vida" />
+<rect x="435.0" y="40" width="190" height="40" rx="6" class="c-enl"/>
+<text x="530.0" y="64.0" class="t t-s t-b" text-anchor="middle">Diario (WAL) en disco</text>
+<line x1="530" y1="82" x2="530" y2="480" class="vida" />
+<rect x="715.0" y="40" width="150" height="40" rx="6" class="c-fis"/>
+<text x="790.0" y="64.0" class="t t-s t-b" text-anchor="middle">Archivos de datos</text>
+<line x1="790" y1="82" x2="790" y2="480" class="vida" />
+<circle cx="104" cy="130" r="10" class="c-red"/>
+<text x="104" y="134" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="116" y1="130" x2="286" y2="130" class="ln s-red" marker-end="url(#b114-red)" />
+<text x="196.0" y="122" class="t t-s t-b" text-anchor="middle">UPDATE puntos = puntos - 100</text>
+<text x="196.0" y="145" class="t t-xs t-m" text-anchor="middle">cambia solo en memoria</text>
+<text x="302" y="182" class="t t-xs t-m" text-anchor="start">+ el cambio también se anota</text>
+<text x="302" y="195" class="t t-xs t-m" text-anchor="start">en el búfer del diario (memoria)</text>
+<circle cx="104" cy="250" r="10" class="c-red"/>
+<text x="104" y="254" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="116" y1="250" x2="286" y2="250" class="ln s-red" marker-end="url(#b114-red)" />
+<text x="196.0" y="242" class="t t-s t-b" text-anchor="middle">COMMIT</text>
+<text x="196.0" y="265" class="t t-xs t-m" text-anchor="middle">registro de commit</text>
+<circle cx="304" cy="310" r="10" class="c-tra"/>
+<text x="304" y="314" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="316" y1="310" x2="526" y2="310" class="ln s-tra" marker-end="url(#b114-tra)" />
+<text x="416.0" y="302" class="t t-s t-b" text-anchor="middle">fsync: el diario baja al disco</text>
+<text x="416.0" y="325" class="t t-xs t-m" text-anchor="middle">escritura secuencial, rápida</text>
+<circle cx="276" cy="370" r="10" class="c-enl"/>
+<text x="276" y="374" class="t t-s t-b" text-anchor="middle">4</text>
+<line x1="264" y1="370" x2="94" y2="370" class="ln s-enl" marker-end="url(#b114-enl)" />
+<text x="180.0" y="362" class="t t-s t-b" text-anchor="middle">OK, confirmado</text>
+<text x="180.0" y="385" class="t t-xs t-m" text-anchor="middle">desde aquí es durable</text>
+<circle cx="304" cy="440" r="10" class="c-fis"/>
+<text x="304" y="444" class="t t-s t-b" text-anchor="middle">5</text>
+<line x1="316" y1="440" x2="786" y2="440" class="ln s-fis" marker-end="url(#b114-fis)" />
+<text x="546.0" y="432" class="t t-s t-b" text-anchor="middle">más tarde: la página sucia se escribe</text>
+<text x="546.0" y="455" class="t t-xs t-m" text-anchor="middle">escritor de fondo o punto de control</text>
+<rect x="660" y="100" width="220" height="120" rx="8" class="caja"/>
+<text x="770" y="125" class="t t-s" text-anchor="middle">Regla del WAL</text>
+<text x="770" y="140" class="t t-s" text-anchor="middle">el registro del cambio llega</text>
+<text x="770" y="155" class="t t-s" text-anchor="middle">al disco antes que la página</text>
+<text x="770" y="170" class="t t-s" text-anchor="middle">que cambió, y antes del OK</text>
+<text x="770" y="185" class="t t-s" text-anchor="middle">del COMMIT.</text>
+</svg></div><figcaption><b>El camino de un <code>COMMIT</code>: primero el diario, después los datos.</b> Cuatro participantes: la aplicación, la memoria del servidor, el diario en disco y los archivos de datos. ① <code>UPDATE</code> cambia la página solo en memoria y anota el cambio en el búfer del diario. ② <code>COMMIT</code> agrega el registro de commit. ③ El motor fuerza el diario al disco con <code>fsync</code>, una escritura secuencial y rápida. ④ Responde «confirmado» a la aplicación; desde aquí el cambio es durable. ⑤ Más tarde, el escritor de fondo o el punto de control baja la página sucia a los archivos de datos.</figcaption></figure><div class="prose"><p>Cuando una aplicación recibe «COMMIT» en PostgreSQL, significa que el motor llamó a <code>fsync</code>, la llamada del sistema operativo que obliga a bajar los datos al medio físico, sobre el segmento del diario (en <code>pg_wal</code>, en archivos de 16 MiB por omisión). El motor no confía en que <code>write</code> baste: lo escrito con <code>write</code> puede quedarse en la caché de páginas del sistema, como se vio en el <a href="https://aaramirez.github.io/sistemas-operativos/11-sistemas-de-archivos.html" target="_blank" rel="noopener">capítulo de sistemas de archivos</a>, que explica también el diario (<i>journaling</i>) de los propios sistemas de archivos: la misma idea, aplicada a los metadatos del disco. Un <code>fsync</code> tarda del orden de milisegundos en un disco giratorio y de decenas a cientos de microsegundos en una unidad de estado sólido (SSD, <i>solid-state drive</i>), y por eso los motores agrupan: si varias transacciones confirman casi a la vez, un solo <code>fsync</code> sirve para todas (confirmación en grupo, <i>group commit</i>).</p><p>La durabilidad se puede relajar a conciencia. El parámetro <code>synchronous_commit = off</code> de PostgreSQL responde el COMMIT sin esperar el <code>fsync</code>: el diario baja unos instantes después. Si el servidor se cae en ese margen, se pierden las últimas confirmaciones, pero la base <b>no se corrompe</b>: la atomicidad se conserva. Es razonable para un contador de visitas y mal trato para una transferencia de dinero. Distinto es apagar <code>fsync</code> por completo, que sí puede corromper la base y solo se hace para cargas desechables.</p><p>SQLite tiene dos formas. Su modo clásico (<i>rollback journal</i>) hace lo contrario de PostgreSQL: antes de cambiar una página, copia su contenido original en un archivo de diario, y si algo falla, restaura las copias. Con <code>PRAGMA journal_mode = WAL</code> pasa a un diario de escritura anticipada (el archivo <code>-wal</code> junto a la base), en el que se agregan las páginas nuevas, y los lectores ya no bloquean al escritor.</p></div></section>
+<section><h2>Recuperación tras una caída: rehacer y deshacer, y la idea de ARIES</h2><div class="prose"><p>Cuando el servidor se cae, la memoria desaparece, y con ella todas las páginas sucias y la cola de registros del diario que no se había bajado. Al volver a arrancar, el disco puede estar en un estado confuso en dos sentidos:</p><ul><li>Hay transacciones <b>confirmadas</b> cuyos cambios <b>no llegaron</b> a las páginas del disco. Eso exige <b>rehacer</b> (<i>redo</i>): volver a aplicar lo que dice el diario.</li><li>Hay transacciones <b>sin confirmar</b> cuyos cambios <b>sí llegaron</b> a las páginas del disco, porque el motor las bajó para liberar memoria. Eso exige <b>deshacer</b> (<i>undo</i>): quitarlas.</li></ul><p>El algoritmo más influyente para resolver ambas cosas se llama <b>ARIES</b> (<i>Algorithms for Recovery and Isolation Exploiting Semantics</i>) y lo publicaron en 1992 C. Mohan, Don Haderle, Bruce Lindsay, Hamid Pirahesh y Peter Schwarz, de IBM. Lo implementó DB2 y sus ideas están, con variantes, en SQL Server, InnoDB y en casi todos los libros de texto. Se apoya en tres principios: usar el WAL; <b>repetir la historia</b> durante el rehacer (volver a aplicar todo lo que está en el diario, incluso lo de las transacciones que luego se van a deshacer, para llegar exactamente al estado del momento de la caída); y <b>anotar en el diario también lo que se deshace</b>.</p><p>Para eso mantiene unas pocas estructuras. Cada página guarda el LSN del último registro que la modificó (<code>pageLSN</code>); cada registro guarda el LSN anterior de su misma transacción (<code>prevLSN</code>), de modo que las operaciones de una transacción forman una lista enlazada hacia atrás. En memoria hay una <b>tabla de transacciones</b> (las que están activas y su último LSN) y una <b>tabla de páginas sucias</b> (qué páginas pueden no estar al día en disco, y desde qué LSN: <code>recLSN</code>). Tras la caída, la recuperación tiene tres fases.</p><ol class="steps"><li><span><b>Análisis</b> (<i>analysis</i>): lee el diario hacia adelante desde el último punto de control y reconstruye las dos tablas. Al terminar sabe qué transacciones <b>no</b> alcanzaron a confirmar (las perdedoras) y desde qué LSN podría haber páginas por rehacer.</span></li><li><span><b>Rehacer</b> (<i>redo</i>): recorre el diario hacia adelante desde el LSN más antiguo de la tabla de páginas sucias. Por cada registro de cambio, mira la página en disco: si su <code>pageLSN</code> es menor que el LSN del registro, el cambio no está y lo aplica; si no, lo omite. Esa comparación hace que rehacer sea <b>idempotente</b> (<i>idempotent</i>: aplicarlo una vez o varias da lo mismo): repetirlo, aunque la máquina se caiga otra vez en medio de la recuperación, da el mismo resultado.</span></li><li><span><b>Deshacer</b> (<i>undo</i>): recorre el diario hacia atrás siguiendo los <code>prevLSN</code> de las perdedoras. Por cada cambio, aplica el valor anterior y escribe en el diario un <b>registro de compensación</b> (<i>compensation log record</i>, CLR). Así, si el servidor se cae durante el deshacer, la recuperación siguiente no deshace dos veces lo mismo.</span></li></ol></div><div class="lab" id="11-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Desenchufa el servidor: corta la corriente en medio de una transacción y mira la recuperación leer el WAL, rehacer y deshacer</h3></div><p class="hint">Avanza el guion paso a paso y corta la corriente donde quieras. Prueba cortar justo después de que la página de Simón baja al disco (paso 3): sobra un cambio sin confirmar y la recuperación lo deshace. Corta después del COMMIT de T2 (paso 6): su cambio no había bajado a la página, y la recuperación lo rehace. Luego cambia la regla del WAL a «Se ignora» y corta tras el paso 3: la página de Simón bajó sin su registro y nadie sabe deshacerla. Cambia el COMMIT a «No espera» y corta justo después de confirmar T2.</p><style>
+[id="11-lab-1"] .c11l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="11-lab-1"] .c11l1-guion{list-style:none;margin:0;padding:0;display:grid;gap:3px;font:500 .84rem var(--f-display)}
+[id="11-lab-1"] .c11l1-guion li{display:flex;gap:8px;align-items:baseline;padding:3px 8px;border-radius:6px;border:1px solid transparent;color:var(--muted)}
+[id="11-lab-1"] .c11l1-guion li b{font:700 .72rem var(--f-mono);min-width:1.6em}
+[id="11-lab-1"] .c11l1-guion li.hecho{color:var(--ink)}
+[id="11-lab-1"] .c11l1-guion li.sig{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+[id="11-lab-1"] .c11l1-pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+[id="11-lab-1"] .c11l1-c{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);min-width:0}
+[id="11-lab-1"] .c11l1-c h4{margin:0 0 6px;font:700 .76rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="11-lab-1"] .c11l1-c.mem{border-color:var(--accent)}
+[id="11-lab-1"] .c11l1-c.perdida{border-style:dashed;opacity:.55}
+[id="11-lab-1"] .c11l1-c.dis{border-color:var(--good)}
+[id="11-lab-1"] .c11l1-pg{display:grid;grid-template-columns:1fr auto auto;gap:2px 10px;font:500 .82rem var(--f-mono);align-items:baseline}
+[id="11-lab-1"] .c11l1-pg b{font-weight:700}
+[id="11-lab-1"] .c11l1-pg .su{color:var(--warm);font-weight:700}
+[id="11-lab-1"] .c11l1-pg .mu{color:var(--muted)}
+[id="11-lab-1"] .c11l1-reg{font:500 .78rem var(--f-mono);width:100%;border-collapse:collapse}
+[id="11-lab-1"] .c11l1-reg td{padding:1px 5px;border-bottom:1px solid var(--line);vertical-align:baseline}
+[id="11-lab-1"] .c11l1-reg td:first-child{color:var(--muted);text-align:right}
+[id="11-lab-1"] .c11l1-reg tr.nueva td{background:var(--accent-soft)}
+[id="11-lab-1"] .c11l1-reg tr.clr td{background:var(--warm-soft)}
+[id="11-lab-1"] .c11l1-cajal{overflow-x:auto}
+[id="11-lab-1"] .c11l1-rec{list-style:none;margin:0;padding:0;display:grid;gap:3px;font:500 .82rem var(--f-display)}
+[id="11-lab-1"] .c11l1-rec li{padding:3px 8px;border-radius:6px;background:var(--paper);color:var(--muted)}
+[id="11-lab-1"] .c11l1-rec li.hecho{color:var(--ink)}
+[id="11-lab-1"] .c11l1-rec li.act{background:var(--accent-soft);color:var(--ink);font-weight:600}
+[id="11-lab-1"] .c11l1-rec li i{font:700 .7rem var(--f-mono);font-style:normal;text-transform:uppercase;color:var(--accent);margin-right:6px}
+[id="11-lab-1"] .c11l1-rec li.f-rehacer i{color:var(--good)}
+[id="11-lab-1"] .c11l1-rec li.f-deshacer i{color:var(--warm)}
+</style>
+<div class="opciones">
+  <label>Regla del WAL (diario antes que los datos)
+    <select id="c11l1-wal">
+      <option value="1" selected>Se obedece (diario primero)</option>
+      <option value="0">Se ignora (la página baja sola)</option>
+    </select>
+  </label>
+  <label>El COMMIT, ¿espera al disco? (synchronous_commit)
+    <select id="c11l1-sync">
+      <option value="1" selected>Espera al disco (on)</option>
+      <option value="0">No espera (off)</option>
+    </select>
+  </label>
+</div>
+<span class="c11l1-rot">El guion: dos transacciones sobre tres filas de <code>clientes</code> (los puntos de fidelidad)</span>
+<ol class="c11l1-guion" id="c11l1-guion" aria-label="Pasos del guion"></ol>
+<div class="btns" role="group" aria-label="Control de la simulación">
+  <button type="button" class="primary" id="c11l1-sig">Siguiente paso</button>
+  <button type="button" id="c11l1-cp">Hacer un punto de control</button>
+  <button type="button" id="c11l1-corta">Cortar la corriente</button>
+  <button type="button" id="c11l1-rs">Reiniciar</button>
+</div>
+<div class="c11l1-pan" aria-live="off">
+  <div class="c11l1-c mem" id="c11l1-mem"></div>
+  <div class="c11l1-c dis" id="c11l1-dis"></div>
+  <div class="c11l1-c dis" id="c11l1-dlog"></div>
+</div>
+<div id="c11l1-recbox" hidden>
+  <span class="c11l1-rot">La recuperación (algoritmo de tipo ARIES, simplificado)</span>
+  <div class="btns" role="group" aria-label="Control de la recuperación">
+    <button type="button" class="primary" id="c11l1-rsig">Siguiente paso de la recuperación</button>
+    <button type="button" id="c11l1-rtodo">Recuperar todo</button>
+  </div>
+  <ul class="c11l1-rec" id="c11l1-rec"></ul>
+</div>
+<div class="readout texto" id="c11l1-out" aria-live="polite"><span>Pulsa «Siguiente paso» para ejecutar el guion. Cuando quieras, corta la corriente.</span></div>
+<p class="hint">Simulador en JavaScript de un algoritmo de tipo ARIES (con rehacer y deshacer), no el de PostgreSQL, que no tiene fase de deshacer: cambia en memoria, anota en el diario, y baja las páginas después. Las tres filas son clientes reales de la base de Café Ejemplo: Simón Ríos (2, 354 puntos), Cecilia Salazar (15, 259) y Mauricio Tapia (10, 247). El punto de control de este simulador baja todas las páginas sucias antes de anotarse, como el de PostgreSQL.</p></div><div class="prose"><p>Una variante importante. <b>PostgreSQL no hace fase de deshacer.</b> Su diario guarda cómo rehacer, pero no los valores anteriores: las versiones nuevas de las filas que escribió una transacción no confirmada simplemente quedan en las páginas, marcadas con el número de esa transacción, y como esa transacción no figura entre las confirmadas, ninguna consulta las ve (es el control de concurrencia multiversión, <i>multi-version concurrency control</i>, MVCC, del <a href="12-concurrencia-y-aislamiento.html">capítulo 12</a>); el proceso de limpieza (<i>vacuum</i>) las recoge después. Al arrancar tras una caída, PostgreSQL solo rehace el diario desde el último punto de control. InnoDB, en cambio, sí tiene un diario de deshacer (<i>undo log</i>) y una recuperación del estilo ARIES.</p></div></section>
+<section><h2>Puntos de control</h2><div class="prose"><p>Si la recuperación empezara siempre desde el primer registro del diario, tardaría cada vez más, y el diario no se podría borrar nunca. El <b>punto de control</b> (<i>checkpoint</i>) resuelve ambas cosas: el motor baja al disco las páginas sucias que lleva acumuladas, anota en el diario un registro que dice «hasta aquí, todo lo anterior ya está en los datos» (junto con las transacciones activas en ese momento) y, desde entonces, la recuperación no necesita rehacer nada anterior. Los segmentos del diario más viejos se pueden reciclar.</p><p>Qué hay que hacer con cada transacción depende de dónde cayó respecto del punto de control y de la caída:</p></div><figure class="fig fig-esquema" id="11-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 560" style="min-width:760px" role="img" aria-label="Recuperación tras una caída con un punto de control. Una línea de tiempo con el punto de control y la caída, y cinco transacciones. T1 terminó antes del punto de control: no hace falta hacer nada. T2 empezó antes del punto de control y confirmó antes de la caída: se rehace lo posterior al punto de control. T3 empezó y confirmó después del punto de control: se rehace. T4 empezó antes del punto de control y no confirmó antes de la caída: se deshace, y para eso hay que leer el diario hacia atrás. T5 empezó después del punto de control y no confirmó: se deshace. Debajo, las tres fases de ARIES: análisis hacia adelante desde el punto de control, rehacer hacia adelante desde el punto más antiguo con páginas sucias, y deshacer hacia atrás las transacciones perdedoras." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b115-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b115-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b115-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b115-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b115-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b115-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DESPUÉS DE LA CAÍDA: QUÉ SE HACE CON CADA TRANSACCIÓN Y EN QUÉ ORDEN</text>
+<line x1="150" y1="60" x2="860" y2="60" class="ln" marker-end="url(#b115-m)" />
+<text x="860" y="52" class="t t-xs t-m" text-anchor="end">tiempo</text>
+<line x1="400" y1="66" x2="400" y2="330" class="ln" style="stroke:var(--accent);stroke-width:2"/>
+<text x="408" y="82" class="t t-s t-b" text-anchor="start">punto de control</text>
+<line x1="730" y1="66" x2="730" y2="330" class="ln" style="stroke:var(--warm);stroke-width:2"/>
+<text x="722" y="82" class="t t-s t-b" text-anchor="end">⚡ caída</text>
+<text x="120" y="123" class="t t-b" text-anchor="end">T1</text>
+<rect x="160" y="105" width="220" height="28" rx="6" class="c-enl"/>
+<text x="270.0" y="123" class="t t-s t-b" text-anchor="middle">terminó antes: nada que hacer</text>
+<text x="120" y="167" class="t t-b" text-anchor="end">T2</text>
+<rect x="300" y="149" width="350" height="28" rx="6" class="c-enl"/>
+<text x="475.0" y="167" class="t t-s t-b" text-anchor="middle">confirmó: REHACER lo posterior</text>
+<text x="656" y="167" class="t t-xs t-m" text-anchor="start">COMMIT</text>
+<text x="120" y="211" class="t t-b" text-anchor="end">T3</text>
+<rect x="430" y="193" width="210" height="28" rx="6" class="c-enl"/>
+<text x="535.0" y="211" class="t t-s t-b" text-anchor="middle">confirmó: REHACER</text>
+<text x="646" y="211" class="t t-xs t-m" text-anchor="start">COMMIT</text>
+<text x="120" y="255" class="t t-b" text-anchor="end">T4</text>
+<rect x="250" y="237" width="480" height="28" rx="6" class="c-apl"/>
+<text x="490.0" y="255" class="t t-s t-b" text-anchor="middle">no confirmó: DESHACER (leer atrás)</text>
+<text x="120" y="299" class="t t-b" text-anchor="end">T5</text>
+<rect x="470" y="281" width="260" height="28" rx="6" class="c-apl"/>
+<text x="600.0" y="299" class="t t-s t-b" text-anchor="middle">no confirmó: DESHACER</text>
+<text x="20" y="350" class="t t-s t-b" text-anchor="start">Las tres fases de ARIES, en el diario</text>
+<rect x="380" y="362" width="350" height="34" rx="6" class="c-red"/>
+<text x="555.0" y="383.0" class="t t-s t-b" text-anchor="middle">1. ANÁLISIS →</text>
+<text x="20" y="384" class="t t-xs t-m" text-anchor="start">desde el punto de control</text>
+<text x="20" y="398" class="t t-xs t-m" text-anchor="start">reconstruye perdedoras y páginas sucias</text>
+<rect x="380" y="408" width="350" height="34" rx="6" class="c-tra"/>
+<text x="555.0" y="429.0" class="t t-s t-b" text-anchor="middle">2. REHACER → (repite la historia, también lo de T4 y T5)</text>
+<text x="20" y="430" class="t t-xs t-m" text-anchor="start">desde el cambio más antiguo</text>
+<text x="20" y="444" class="t t-xs t-m" text-anchor="start">que aún podía estar sucio</text>
+<rect x="250" y="454" width="480" height="34" rx="6" class="c-apl"/>
+<text x="490.0" y="475.0" class="t t-s t-b" text-anchor="middle">← 3. DESHACER (hacia atrás, solo las perdedoras: T4 y T5)</text>
+<text x="20" y="476" class="t t-xs t-m" text-anchor="start">cada deshacer se anota en el</text>
+<text x="20" y="490" class="t t-xs t-m" text-anchor="start">diario (registros de compensación)</text>
+<text x="20" y="530" class="t t-s t-m" text-anchor="start">El punto de control acota el rehacer: nada anterior a él se rehace. El deshacer sí puede llegar más atrás.</text>
+</svg></div><figcaption><b>Después de la caída: qué se hace con cada transacción y en qué orden.</b> Una línea de tiempo con el punto de control y la caída, y cinco transacciones. T1 terminó antes del punto de control: no hay nada que hacer. T2 empezó antes y confirmó antes de la caída, y T3 empezó y confirmó después del punto de control: se rehacen. T4 empezó antes del punto de control y T5 después, y ninguna confirmó: se deshacen, y T4 obliga a leer el diario más atrás que el punto de control. Debajo, las tres fases de ARIES: análisis hacia adelante, rehacer hacia adelante y deshacer hacia atrás.</figcaption></figure><div class="prose"><p>El punto de control tiene un costo y un ajuste. Bajar muchas páginas de golpe satura el disco y las consultas se frenan, así que PostgreSQL reparte la escritura a lo largo de un intervalo, y lo dispara cada cinco minutos (<code>checkpoint_timeout = 5min</code>) o cuando el diario crece hasta cierto tamaño (<code>max_wal_size</code>, 1 GB por omisión), lo que ocurra primero. <b>Puntos de control frecuentes acortan la recuperación pero cuestan más escrituras; los espaciados la alargan.</b> Hay además un efecto sutil: tras cada punto de control, el primer cambio a una página escribe la <b>página completa</b> en el diario (<code>full_page_writes</code>), para poder reconstruirla si el disco la dejó a medio escribir (una <i>página rota</i>, <i>torn page</i>), y por eso justo después de un punto de control el diario crece más rápido. El algoritmo ARIES original usa <b>puntos de control difusos</b> (<i>fuzzy checkpoints</i>), que no detienen el trabajo ni bajan las páginas: solo anotan el estado de las dos tablas. El del laboratorio es de los que bajan las páginas, como el de PostgreSQL.</p><p>En SQLite con diario WAL, el equivalente es el <i>checkpoint</i>: copia las páginas del archivo <code>-wal</code> al archivo de la base y lo reinicia; ocurre solo cada 1.000 páginas por omisión, o a pedido con <code>PRAGMA wal_checkpoint</code>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mata un programa en medio de una transacción y mira el diario de SQLite</h3></div><p>Vas a lanzar un programa que cambia puntos y se «cae» a propósito con <code>os._exit</code>, sin cerrar nada, de dos maneras: antes del COMMIT y después. Luego lo abrirás otra vez. Trabaja sobre <code>copia.db</code>, que el primer comando (<code>nueva</code>) crea desde <code>cafeteria.db</code>; así parte siempre de Simón en 354 y Cecilia en 259 y puedes repetir la práctica entera.</p><p>Guarda este programa como <code>caida.py</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import os</span>
+<span class="ln">import shutil</span>
+<span class="ln">import sqlite3</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">accion = sys.argv[1]</span>
+<span class="ln"></span>
+<span class="ln">if accion == 'nueva':</span>
+<span class="ln">    # copia desechable: cada vez se parte de cafeteria.db</span>
+<span class="ln">    for f in ('copia.db', 'copia.db-wal', 'copia.db-shm'):</span>
+<span class="ln">        if os.path.exists(f):</span>
+<span class="ln">            os.remove(f)</span>
+<span class="ln">    shutil.copyfile('cafeteria.db', 'copia.db')</span>
+<span class="ln">    print('copia.db nueva, a partir de cafeteria.db')</span>
+<span class="ln">    sys.exit()</span>
+<span class="ln"></span>
+<span class="ln">if accion == 'ver':</span>
+<span class="ln">    # primero los archivos, antes de abrir la base; después los puntos</span>
+<span class="ln">    print(sorted((f, os.path.getsize(f)) for f in os.listdir('.') if f.startswith('copia.db')))</span>
+<span class="ln">    con = sqlite3.connect('copia.db', isolation_level=None)</span>
+<span class="ln">    print(con.execute('SELECT id, puntos FROM clientes WHERE id IN (2, 15) ORDER BY id').fetchall())</span>
+<span class="ln">else:</span>
+<span class="ln">    con = sqlite3.connect('copia.db', isolation_level=None)</span>
+<span class="ln">    con.execute('PRAGMA journal_mode = WAL')</span>
+<span class="ln">    con.execute('PRAGMA wal_autocheckpoint = 0')</span>
+<span class="ln">    con.execute('BEGIN')</span>
+<span class="ln">    con.execute('UPDATE clientes SET puntos = puntos - 100 WHERE id = 2')</span>
+<span class="ln">    con.execute('UPDATE clientes SET puntos = puntos + 100 WHERE id = 15')</span>
+<span class="ln">    if accion == 'confirmar':</span>
+<span class="ln">        con.execute('COMMIT')</span>
+<span class="ln">    print('me mato', 'después del COMMIT' if accion == 'confirmar' else 'antes del COMMIT', flush=True)</span>
+<span class="ln">    os._exit(1)</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 32 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python caida.py nueva</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python caida.py ver</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python caida.py cortar</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python caida.py ver</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python caida.py confirmar</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python caida.py ver</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python caida.py ver</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 caida.py nueva</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 caida.py ver</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 caida.py cortar</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 caida.py ver</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 caida.py confirmar</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 caida.py ver</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 caida.py ver</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> el primer <code>ver</code> (tras <code>nueva</code>) muestra a Simón en 354 y a Cecilia en 259, y solo el archivo <code>copia.db</code>. Tras <code>cortar</code> (muerte antes del COMMIT), <code>ver</code> muestra los puntos igual: los cambios de una transacción sin confirmar no sobreviven; verás además <code>copia.db-shm</code> y un <code>copia.db-wal</code> de 0 bytes, porque la caída dejó esos archivos auxiliares pero la transacción no llegó al diario. Tras <code>confirmar</code> (muerte después del COMMIT), el primer <code>ver</code> lista un <code>copia.db-wal</code> con unos 4 KiB, que es donde estaba la transacción confirmada (el programa lista los archivos antes de abrir la base), y enseguida muestra 254 y 359: SQLite recuperó la base leyendo ese diario. En el último <code>ver</code> ya solo queda <code>copia.db</code>, porque el último en cerrar la base hizo el <i>checkpoint</i> y borró el diario. Los tamaños pueden variar un poco.</p></div></section>
+<section><h2>Copias de seguridad, réplicas y recuperación a un punto en el tiempo</h2><div class="prose"><p>El diario protege contra una caída, no contra un error humano. Si alguien ejecuta <code>DELETE FROM detalle_pedido;</code> sin <code>WHERE</code> y confirma, el diario registrará con toda fidelidad ese borrado y la recuperación lo rehará sin quejarse: una transacción confirmada es, para el motor, una orden cumplida. Contra eso, contra un disco que muere, un incendio o un virus, hacen falta <b>copias de seguridad</b> (<i>backups</i>).</p><p>Hay dos familias. La <b>copia lógica</b> (<i>logical backup</i>) exporta el contenido como sentencias SQL o filas: <code>pg_dump</code> en PostgreSQL, <code>mysqldump</code> en MySQL, <code>.dump</code> en SQLite. Es portable y se puede hacer por tabla, pero es lenta de restaurar en bases grandes porque hay que reconstruir los índices. La <b>copia física</b> (<i>physical backup</i>) copia los archivos de datos tal cual, con <code>pg_basebackup</code> en PostgreSQL o la API de respaldo de SQLite: restaurar es copiar de vuelta, pero solo sirve para la misma versión y arquitectura. Una copia física tomada con el servidor en marcha no es consistente por sí sola (los archivos cambian mientras se copian), y lo arregla el diario: junto con ella se guarda el WAL generado durante la copia, que sirve para corregirla al restaurar.</p><p>Con esa pieza aparece la mejor aplicación del diario: el <b>archivado continuo</b> (<i>continuous archiving</i>). El motor guarda cada segmento del diario en un lugar seguro apenas se llena. Con una copia base más todos los segmentos posteriores se puede restaurar la base <b>hasta cualquier instante</b> (<i>point-in-time recovery</i>, PITR): se restaura la copia, se rehace el diario archivado y se le indica dónde detenerse, por ejemplo <code>recovery_target_time = '2026-03-17 14:31:00'</code>, un minuto antes del DELETE.</p></div><figure class="fig fig-flujo" id="11-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:760px" role="img" aria-label="Recuperación a un punto en el tiempo. En el eje del tiempo, una copia base completa tomada el lunes a las 02:00, y debajo los segmentos del diario archivados sin parar desde entonces. El martes a las 14:32 alguien ejecuta un DELETE sin WHERE. Para recuperar, se restaura la copia base del lunes y se rehace el diario archivado hasta las 14:31, justo antes del error. La réplica no sirve como respaldo contra este error, porque recibió el DELETE y lo aplicó. RPO es cuántos datos se pueden perder; RTO es cuánto tiempo puede tardar la recuperación." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b116-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b116-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b116-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b116-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b116-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b116-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">COPIA BASE + DIARIO ARCHIVADO = RECUPERACIÓN A UN PUNTO EN EL TIEMPO</text>
+<line x1="40" y1="120" x2="860" y2="120" class="ln" marker-end="url(#b116-m)" />
+<text x="860" y="110" class="t t-xs t-m" text-anchor="end">tiempo</text>
+<rect x="60" y="70" width="120" height="34" rx="6" class="c-fis"/>
+<text x="120.0" y="91.0" class="t t-s t-b" text-anchor="middle">copia base</text>
+<text x="120" y="140" class="t t-s t-m" text-anchor="middle">lunes 02:00</text>
+<line x1="120" y1="104" x2="120" y2="120" class="ln" />
+<rect x="200" y="168" width="70" height="30" rx="6" class="c-enl"/>
+<text x="235.0" y="187.0" class="t t-xs t-b" text-anchor="middle">WAL 1</text>
+<rect x="278" y="168" width="70" height="30" rx="6" class="c-enl"/>
+<text x="313.0" y="187.0" class="t t-xs t-b" text-anchor="middle">WAL 2</text>
+<rect x="356" y="168" width="70" height="30" rx="6" class="c-enl"/>
+<text x="391.0" y="187.0" class="t t-xs t-b" text-anchor="middle">WAL 3</text>
+<rect x="434" y="168" width="70" height="30" rx="6" class="c-enl"/>
+<text x="469.0" y="187.0" class="t t-xs t-b" text-anchor="middle">WAL 4</text>
+<rect x="512" y="168" width="70" height="30" rx="6" class="c-enl"/>
+<text x="547.0" y="187.0" class="t t-xs t-b" text-anchor="middle">WAL 5</text>
+<rect x="590" y="168" width="70" height="30" rx="6" class="c-enl"/>
+<text x="625.0" y="187.0" class="t t-xs t-b" text-anchor="middle">WAL 6</text>
+<rect x="668" y="168" width="70" height="30" rx="6" class="c-enl"/>
+<text x="703.0" y="187.0" class="t t-xs t-b" text-anchor="middle">WAL 7</text>
+<rect x="746" y="168" width="70" height="30" rx="6" class="c-enl"/>
+<text x="781.0" y="187.0" class="t t-xs t-b" text-anchor="middle">WAL 8</text>
+<text x="200" y="218" class="t t-s t-m" text-anchor="start">segmentos del diario archivados sin parar (archivado continuo)</text>
+<line x1="780" y1="60" x2="780" y2="130" class="ln" style="stroke:var(--warm);stroke-width:2"/>
+<text x="780" y="52" class="t t-s t-b" text-anchor="middle">martes 14:32</text>
+<text x="780" y="148" class="t t-xs t-b" text-anchor="middle">DELETE sin WHERE</text>
+<line x1="740" y1="60" x2="740" y2="130" class="ln" style="stroke:var(--good);stroke-width:2"/>
+<text x="730" y="52" class="t t-s t-b" text-anchor="end">14:31</text>
+<rect x="60" y="240" width="800" height="80" rx="8" class="caja"/>
+<text x="80" y="264" class="t t-s t-b" text-anchor="start">Recuperación:</text>
+<text x="80" y="284" class="t t-s" text-anchor="start">1. Restaurar la copia base del lunes en un servidor limpio.</text>
+<text x="80" y="298" class="t t-s" text-anchor="start">2. Rehacer el diario archivado hasta el objetivo: recovery_target_time = martes 14:31.</text>
+<text x="80" y="312" class="t t-s" text-anchor="start">3. Abrir la base: queda como estaba un minuto antes del error.</text>
+<rect x="60" y="340" width="390" height="80" rx="8" class="c-apl"/>
+<text x="255.0" y="369.0" class="t t-s t-b" text-anchor="middle">Una réplica no es un respaldo</text>
+<text x="255.0" y="384.0" class="t t-xs t-m" text-anchor="middle">recibió el DELETE y lo aplicó:</text>
+<text x="255.0" y="399.0" class="t t-xs t-m" text-anchor="middle">ahora los dos servidores están vacíos</text>
+<rect x="470" y="340" width="390" height="80" rx="8" class="c-red"/>
+<text x="665.0" y="369.0" class="t t-s t-b" text-anchor="middle">RPO y RTO</text>
+<text x="665.0" y="384.0" class="t t-xs t-m" text-anchor="middle">RPO: cuántos datos puedes perder (minutos de diario).</text>
+<text x="665.0" y="399.0" class="t t-xs t-m" text-anchor="middle">RTO: cuánto puedes tardar en volver a operar.</text>
+</svg></div><figcaption><b>Copia base y diario archivado: recuperación a un punto en el tiempo.</b> Una línea de tiempo con una copia base tomada el lunes a las 02:00 y, debajo, los segmentos del diario archivados sin parar. El martes a las 14:32 alguien ejecuta un <code>DELETE</code> sin <code>WHERE</code>. La recuperación restaura la copia base, rehace el diario hasta las 14:31 y abre la base como estaba un minuto antes del error. Abajo, dos avisos: una réplica no es un respaldo, y las definiciones de RPO y RTO.</figcaption></figure><div class="prose"><p>Dos siglas organizan la conversación con el negocio. El <b>objetivo de punto de recuperación</b> (<i>recovery point objective</i>, RPO) es cuántos datos se pueden perder: con una copia nocturna, hasta un día; con archivado continuo, unos segundos. El <b>objetivo de tiempo de recuperación</b> (<i>recovery time objective</i>, RTO) es cuánto tiempo puede estar la base fuera de servicio mientras se restaura. Cuanto menores son los dos, más cuestan.</p><p>Las <b>réplicas</b> (<i>replicas</i>) mantienen una segunda copia de la base, casi al día, en otro servidor. En PostgreSQL, la réplica física (<i>physical replica</i>, que copia los bloques de los archivos de datos, no las filas) recibe el flujo del WAL y lo rehace continuamente: es, literalmente, una recuperación que nunca termina. Sirve para la <b>alta disponibilidad</b> (<i>high availability</i>: si el servidor principal muere, la réplica ocupa su lugar) y para repartir lecturas. Pero <b>una réplica no es un respaldo</b>: replica también los errores. El DELETE sin WHERE se aplicó en la réplica a los pocos milisegundos y ahora los dos servidores están vacíos. Cómo se copian los datos entre servidores y qué se promete cuando hay retraso, particiones o varias réplicas es un problema de sistemas distribuidos que se trata en <a href="https://aaramirez.github.io/sistemas-distribuidos/temario.html" target="_blank" rel="noopener">Sistemas distribuidos</a>; por cuánto tiempo conservar las copias y cómo borrar con garantías está en <a href="https://aaramirez.github.io/ingenieria-de-datos/11-retencion-archivo-y-borrado.html" target="_blank" rel="noopener">Ingeniería de datos</a>.</p><p>Las reglas que sobreviven a cualquier motor son pocas. Guardar copias en <b>más de un lugar</b> (la regla 3-2-1: tres copias, en dos tipos de medio, una fuera de sitio). Protegerlas con permisos distintos de los de la base. Y, sobre todo, <b>restaurarlas de verdad</b>, de forma periódica y en otro servidor: una copia que nunca se probó es una esperanza, no un respaldo. En PostgreSQL, herramientas como pgBackRest, Barman o WAL-G automatizan el archivado, la retención y la restauración.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Haz un respaldo, estropea la base y recupérala</h3></div><p>Vas a copiar la base con la API de respaldo de SQLite, a «romper» la copia con un DELETE sin WHERE y a restaurarla. Como en las otras prácticas, el programa crea primero <code>copia.db</code> desde <code>cafeteria.db</code>, que no se toca. Guarda este programa como <code>respaldar.py</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import os</span>
+<span class="ln">import shutil</span>
+<span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln"># copia desechable: cada corrida parte de cafeteria.db</span>
+<span class="ln">for f in ('copia.db', 'copia.db-wal', 'copia.db-shm'):</span>
+<span class="ln">    if os.path.exists(f):</span>
+<span class="ln">        os.remove(f)</span>
+<span class="ln">shutil.copyfile('cafeteria.db', 'copia.db')</span>
+<span class="ln"></span>
+<span class="ln">origen = sqlite3.connect('copia.db')</span>
+<span class="ln">respaldo = sqlite3.connect('respaldo.db')</span>
+<span class="ln">origen.backup(respaldo)</span>
+<span class="ln">respaldo.close()</span>
+<span class="ln">origen.close()</span>
+<span class="ln">print('respaldo listo')</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Y este otro como <code>contar.py</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln">for archivo in ('copia.db', 'respaldo.db'):</span>
+<span class="ln">    con = sqlite3.connect(archivo)</span>
+<span class="ln">    print(archivo, con.execute('SELECT COUNT(*) FROM detalle_pedido').fetchone()[0], 'líneas de detalle')</span>
+<span class="ln">    con.close()</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python respaldar.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "import sqlite3; c = sqlite3.connect('copia.db'); c.execute('DELETE FROM detalle_pedido'); c.commit()"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python contar.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Copy-Item respaldo.db copia.db -Force</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python contar.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 respaldar.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "import sqlite3; c = sqlite3.connect('copia.db'); c.execute('DELETE FROM detalle_pedido'); c.commit()"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 contar.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cp respaldo.db copia.db</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 contar.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> que tras el DELETE, <code>copia.db</code> muestra 0 líneas de detalle mientras <code>respaldo.db</code> conserva las 3.237, y que al copiar el respaldo encima, la copia vuelve a tener las 3.237 (y <code>cafeteria.db</code> nunca se movió). Los pedidos registrados <b>después</b> del respaldo se habrían perdido: ese hueco es el RPO de este método. Para cerrarlo hace falta el diario archivado y la recuperación a un punto en el tiempo, que SQLite no ofrece sin herramientas externas y PostgreSQL trae de fábrica.</p></div><div class="caso"><b>Un caso real</b><p>En enero de 2017, un servicio público de alojamiento de repositorios sufrió una de las pérdidas de datos más comentadas de la industria. Intentando resincronizar una réplica de su base PostgreSQL, un ingeniero cansado borró por error el directorio de datos del <b>servidor principal</b> en vez del de la réplica. Cuando fueron a restaurar, los mecanismos de respaldo no servían como se esperaba (la copia lógica diaria fallaba en silencio por un desajuste de versiones, las instantáneas de disco no estaban activadas para las bases y el archivado del diario no estaba en uso), y tuvieron que volver a una instantánea manual tomada seis horas antes. El servicio estuvo caído unas dieciocho horas y se perdieron seis horas de datos. La empresa publicó una autopsia detallada: <b>las copias valen lo que valga la última restauración que se probó</b>.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Una <b>transacción</b> agrupa varias operaciones en una unidad que se aplica entera o no se aplica (<b>ACID</b>: atomicidad, consistencia, aislamiento y durabilidad). Se abre con <code>BEGIN</code>, se confirma con <code>COMMIT</code> y se deshace con <code>ROLLBACK</code>, y los puntos de guardado permiten deshacer solo una parte. Para cumplirlo sin bajar cada página al disco, el motor aplica el <b>registro de escritura anticipada (WAL)</b>: antes de que una página cambiada llegue al disco, y antes de responder el <code>COMMIT</code>, el registro del cambio ya está en un diario que solo crece. Tras una caída, la recuperación (la idea de <b>ARIES</b>: análisis, rehacer y deshacer) lee el diario, rehace lo confirmado que no llegó a las páginas y deshace lo que no se confirmó. Los <b>puntos de control</b> acortan ese trabajo, y las <b>copias de seguridad</b> más el diario archivado permiten volver a cualquier instante, cosa que ninguna réplica hace. Escribir primero en el registro y después en los datos es lo que permite prometer durabilidad y atomicidad.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué ocurre con la transferencia de 100 puntos si se va la luz después del primer UPDATE, sin transacción? ¿Y con transacción, antes del COMMIT?</summary><p>Sin transacción, el primer UPDATE ya se confirmó solo: Simón queda con 254 y Cecilia con 259, y 100 puntos desaparecen. Con transacción, al reiniciar el motor deshace lo provisional y quedan 354 y 259, como al principio.</p></details><details><summary>¿Por qué se dice que la «C» de ACID depende de la aplicación?</summary><p>Porque la base solo vigila las reglas que se le declararon (<code>CHECK</code>, claves, <code>UNIQUE</code>). Reglas como «la suma de Simón y Cecilia se conserva» solo se cumplen si la transacción está bien escrita.</p></details><details><summary>¿Qué dos cosas exige la regla del WAL?</summary><p>Que el registro de un cambio esté en el diario del disco antes de que baje la página que cambió, y que todos los registros de una transacción, con el de commit, estén en el disco antes de responder el COMMIT.</p></details><details><summary>Un servidor se cae con T1 confirmada (su cambio no llegó a la página) y T2 sin confirmar (su cambio sí llegó). ¿Qué hace la recuperación con cada una?</summary><p>Rehace T1, aplicando su cambio desde el diario porque la página tiene un LSN menor; y deshace T2, restaurando el valor anterior y anotando un registro de compensación.</p></details><details><summary>¿Qué guarda un punto de control difuso de ARIES y por qué no necesita detener el trabajo?</summary><p>Solo anota en el diario el estado de la tabla de transacciones y de la tabla de páginas sucias, sin bajar las páginas; la recuperación empieza a leer desde ahí.</p></details><details><summary>¿Por qué una réplica no sustituye a una copia de seguridad?</summary><p>Porque replica también los errores: un DELETE sin WHERE se aplica en la réplica a los pocos milisegundos. Una copia base con el diario archivado sí permite volver al minuto anterior.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el <i>doublewrite buffer</i> de InnoDB y en qué se parece y se diferencia de <code>full_page_writes</code> en PostgreSQL?<small>Pista: busca «InnoDB doublewrite buffer torn page».</small></li><li>¿Por qué un disco con caché de escritura volátil puede responder «listo» a un <code>fsync</code> sin haber escrito, y cómo se comprueba?<small>Pista: busca «pg_test_fsync write cache barrier».</small></li><li>¿Qué diferencia hay entre la replicación física y la lógica de PostgreSQL, y qué permite hacer la lógica que la física no?<small>Pista: busca «PostgreSQL logical replication publication subscription».</small></li><li>¿Qué cuidado hace falta para respaldar una base con una instantánea del sistema de archivos (LVM, ZFS) y que quede consistente?<small>Pista: busca «database backup filesystem snapshot crash consistent».</small></li><li>¿Qué pasa si el servidor se cae justo en medio de un punto de control de ARIES, entre sus registros de inicio y de fin?<small>Pista: busca «ARIES fuzzy checkpoint begin_checkpoint end_checkpoint master record».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.postgresql.org/docs/current/wal-intro.html" target="_blank" rel="noopener">PostgreSQL: Write-Ahead Logging (WAL) <small>la explicación oficial de por qué y cómo, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/continuous-archiving.html" target="_blank" rel="noopener">PostgreSQL: Continuous Archiving and Point-in-Time Recovery <small>copia base, archivado y PITR paso a paso, en inglés</small></a><a class="vid" href="https://www.sqlite.org/atomiccommit.html" target="_blank" rel="noopener">SQLite: Atomic Commit In SQLite <small>cómo un motor de un solo archivo logra atomicidad y durabilidad, con todos los casos de falla, en inglés</small></a><a class="vid" href="https://web.stanford.edu/class/cs345d-01/rl/aries.pdf" target="_blank" rel="noopener">Mohan et al., «ARIES» (1992) <small>el artículo original de la recuperación, en inglés</small></a><a class="vid" href="https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/" target="_blank" rel="noopener">Postmortem of database outage of January 31 <small>la autopsia pública del caso real, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="11-lab-2"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const $=s=>raiz.querySelector(s);
+  const VER='SELECT id, nombre, puntos FROM clientes WHERE id IN (2, 15) ORDER BY id;';
+  let db=null,ocupado=false;
+  function decir(t,h){const o=$('#c11l2-out');o.textContent='';const s=document.createElement('span');if(h)s.innerHTML=t;else s.textContent=t;o.appendChild(s);}
+  function plan(){
+    const n=+$('#c11l2-n').value,ord=$('#c11l2-ord').value,modo=$('#c11l2-modo').value;
+    const rest='UPDATE clientes SET puntos = puntos - '+n+' WHERE id = 2;';
+    const suma='UPDATE clientes SET puntos = puntos + '+n+' WHERE id = 15;';
+    const ups=ord==='rs'?[rest,suma]:[suma,rest];
+    return {n:n,modo:modo,ups:ups};
+  }
+  function muestra(){
+    const p=plan();
+    let t;
+    if(p.modo==='a')t=p.ups.join('\n');
+    else if(p.modo==='b')t='BEGIN;\n'+p.ups.join('\n')+'\n-- si algún UPDATE falla:  ROLLBACK;\n-- si los dos salen bien: COMMIT;';
+    else t='BEGIN;\n'+p.ups.join('\n')+'\nCOMMIT;   -- se ejecuta aunque un UPDATE haya fallado';
+    $('#c11l2-sql').textContent=t;
+  }
+  async function base(){
+    if(db)return db;
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    db=await bd.sqlite();
+    return db;
+  }
+  function estado(bd,d){const r=bd.correr(d,VER);return r.resultados[0]?r.resultados[0].filas.map(f=>({id:f[0],puntos:f[2]})):[];}
+  function reg(txt,ok,msg){const li=document.createElement('li');li.className=ok?'ok':'mal';const b=document.createElement('b');b.textContent=ok?'listo':'error';const c=document.createElement('code');c.textContent=txt;const s=document.createElement('span');s.textContent=msg;li.appendChild(b);li.appendChild(c);li.appendChild(s);$('#c11l2-reg').appendChild(li);}
+  async function correr(){
+    if(ocupado)return;ocupado=true;
+    try{
+      const d=await base(),bd=window.bdSQL,p=plan();
+      $('#c11l2-reg').textContent='';
+      const antes=estado(bd,d);
+      bd.tabla($('#c11l2-antes'),bd.correr(d,VER));
+      const paso=(sql)=>{const r=bd.correr(d,sql);reg(sql.replace(/ WHERE.*/,'…'),!r.error,r.error?r.error:(r.cambios?r.cambios+' fila cambiada':'sin filas cambiadas'));return !r.error;};
+      let fallo=false,fin='';
+      if(p.modo!=='a')paso('BEGIN;');
+      for(const u of p.ups){
+        const ok=paso(u);
+        if(!ok){fallo=true;if(p.modo==='b')break;}
+      }
+      if(p.modo==='b'){if(fallo){paso('ROLLBACK;');fin='rollback';}else{paso('COMMIT;');fin='commit';}}
+      else if(p.modo==='c'){paso('COMMIT;');fin='commit';}
+      const desp=estado(bd,d);
+      bd.tabla($('#c11l2-desp'),bd.correr(d,VER));
+      const sum=a=>a.reduce((x,y)=>x+y.puntos,0),s0=sum(antes),s1=sum(desp);
+      let m='Antes sumaban <b>'+s0+'</b> puntos y ahora suman <b>'+s1+'</b>. ';
+      if(s1===s0&&JSON.stringify(antes)===JSON.stringify(desp))m+='<b class="ok">Nada cambió:</b> la transferencia falló entera y se deshizo, que es lo correcto cuando no hay con qué pagar.';
+      else if(s1===s0)m+='<b class="ok">La transferencia quedó completa</b>: Simón tiene '+desp[0].puntos+' y Cecilia '+desp[1].puntos+', y el total se conservó.';
+      else if(s1>s0)m+='<b class="warn">Se crearon '+(s1-s0)+' puntos de la nada</b>: la suma a Cecilia se confirmó y la resta a Simón no. Eso es una transferencia a medias, y es lo que la atomicidad impide.';
+      else m+='<b class="warn">Se perdieron '+(s0-s1)+' puntos</b>: la resta se confirmó y la suma no.';
+      if(p.modo==='c'&&fallo)m+=' Aquí el motor (SQLite) dejó abierta la transacción tras el error, y el COMMIT confirmó lo que había salido bien; en PostgreSQL ese COMMIT habría sido un ROLLBACK.';
+      decir(m,true);
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+    ocupado=false;
+  }
+  $('#c11l2-correr').addEventListener('click',correr);
+  $('#c11l2-limpiar').addEventListener('click',()=>{if(db){db.close();db=null;}$('#c11l2-reg').textContent='';$('#c11l2-antes').textContent='';$('#c11l2-desp').textContent='';decir('Base reiniciada: Simón vuelve a 354 y Cecilia a 259.');});
+  ['#c11l2-n','#c11l2-ord','#c11l2-modo'].forEach(s=>$(s).addEventListener('change',muestra));
+  muestra();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="11-lab-1"]');
+const $=s=>raiz.querySelector(s);
+const NOM={A:'Simón (cliente 2)',B:'Cecilia (cliente 15)',C:'Mauricio (cliente 10)'};
+const INI={A:354,B:259,C:247};
+const PAG=['A','B','C'];
+let E;
+const GUION=[
+  {t:'T1 · BEGIN: Simón empieza a regalar 100 puntos a Cecilia',f:()=>{const r=log('T1','BEGIN');E.mem.tx.T1={st:'activa',last:r.lsn};}},
+  {t:'T1 · UPDATE: a Simón le restan 100 (354 → 254)',f:()=>upd('T1','A',254)},
+  {t:'El motor necesita espacio y baja la página de Simón al disco, aunque T1 no ha confirmado',f:()=>bajar('A')},
+  {t:'T2 · BEGIN: otra caja suma puntos a Mauricio',f:()=>{const r=log('T2','BEGIN');E.mem.tx.T2={st:'activa',last:r.lsn};}},
+  {t:'T2 · UPDATE: a Mauricio le suman 5 (247 → 252)',f:()=>upd('T2','C',252)},
+  {t:'T2 · COMMIT',f:()=>conf('T2')},
+  {t:'T1 · UPDATE: a Cecilia le suman 100 (259 → 359)',f:()=>upd('T1','B',359)},
+  {t:'T1 · COMMIT',f:()=>conf('T1')}
+];
+function limpio(){
+  const pg={};PAG.forEach(p=>pg[p]={v:INI[p],lsn:0});
+  return pg;
+}
+function nuevo(){
+  return {paso:0,lsn:0,flushed:0,crashed:false,acked:[],plan:null,ri:0,
+    cfg:{wal:$('#c11l1-wal').value==='1',sync:$('#c11l1-sync').value==='1'},
+    mem:{pg:limpio(),dirty:{},tail:[],tx:{}},
+    disk:{pg:limpio(),log:[]},
+    nueva:0,nota:''};
+}
+function log(tx,tipo,x){
+  const r=Object.assign({lsn:++E.lsn,tx:tx,tipo:tipo,prev:(E.mem.tx[tx]?E.mem.tx[tx].last:0)},x||{});
+  E.mem.tail.push(r);if(E.mem.tx[tx])E.mem.tx[tx].last=r.lsn;E.nueva=r.lsn;return r;
+}
+function bajarLog(hasta){
+  while(E.mem.tail.length&&E.mem.tail[0].lsn<=hasta){const r=E.mem.tail.shift();E.disk.log.push(r);E.flushed=r.lsn;}
+}
+function upd(tx,p,nv){
+  const pg=E.mem.pg[p],r=log(tx,'UPDATE',{page:p,antes:pg.v,despues:nv});
+  pg.v=nv;pg.lsn=r.lsn;if(!(p in E.mem.dirty))E.mem.dirty[p]=r.lsn;
+}
+function bajar(p){
+  const pg=E.mem.pg[p];
+  if(E.cfg.wal)bajarLog(pg.lsn);
+  E.disk.pg[p]={v:pg.v,lsn:pg.lsn};delete E.mem.dirty[p];
+}
+function conf(tx){
+  const r=log(tx,'COMMIT');E.mem.tx[tx].st='confirmada';E.acked.push(tx);
+  if(E.cfg.sync)bajarLog(r.lsn);
+}
+function punto(){
+  if(E.cfg.wal)bajarLog(E.lsn);
+  Object.keys(E.mem.dirty).forEach(bajar);
+  const act={};Object.keys(E.mem.tx).forEach(t=>{if(E.mem.tx[t].st==='activa')act[t]=E.mem.tx[t].last;});
+  const r=log('—','CHECKPOINT',{activas:act});
+  bajarLog(r.lsn);
+}
+function txtRec(r){
+  if(r.tipo==='UPDATE')return 'UPDATE '+NOM[r.page].split(' ')[0]+' '+r.antes+' → '+r.despues;
+  if(r.tipo==='CLR')return 'CLR deshace '+NOM[r.page].split(' ')[0]+' → '+r.despues+' (sigue en '+r.undoNext+')';
+  if(r.tipo==='CHECKPOINT'){const k=Object.keys(r.activas);return 'CHECKPOINT activas: '+(k.length?k.map(t=>t+'(último '+r.activas[t]+')').join(', '):'ninguna')+'; sucias: ninguna';}
+  return r.tipo;
+}
+function h(tag,cls,t){const e=document.createElement(tag);if(cls)e.className=cls;if(t!=null)e.textContent=t;return e;}
+function tablaLog(lista,marca){
+  const t=h('table','c11l1-reg'),b=h('tbody');
+  if(!lista.length){const tr=h('tr'),td=h('td',null,'(vacío)');td.colSpan=4;tr.appendChild(td);b.appendChild(tr);}
+  lista.forEach(r=>{
+    const tr=h('tr',r.tipo==='CLR'||r.tipo==='END'?'clr':(r.lsn===marca?'nueva':''));
+    tr.appendChild(h('td',null,r.lsn));tr.appendChild(h('td',null,r.tx));tr.appendChild(h('td',null,txtRec(r)));tr.appendChild(h('td',null,r.prev?'↩'+r.prev:''));
+    b.appendChild(tr);});
+  t.appendChild(b);const c=h('div','c11l1-cajal');c.appendChild(t);return c;
+}
+function pagsHTML(el,pg,dirty,perdida){
+  const g=h('div','c11l1-pg');
+  PAG.forEach(p=>{g.appendChild(h('span',null,NOM[p]));g.appendChild(h('b',null,pg[p].v));
+    g.appendChild(h('span',dirty&&(p in dirty)?'su':'mu',dirty?((p in dirty)?'sucia':'limpia'):'LSN '+pg[p].lsn));});
+  el.appendChild(g);
+}
+function pinta(){
+  const mem=$('#c11l1-mem'),dis=$('#c11l1-dis'),dl=$('#c11l1-dlog');
+  [mem,dis,dl].forEach(e=>e.textContent='');
+  const rec=E.crashed&&E.plan;
+  const W=rec?E.plan[E.ri-1]:null;
+  mem.className='c11l1-c mem'+(E.crashed?' perdida':'');
+  mem.appendChild(h('h4',null,E.crashed?'Memoria: se perdió':'Memoria (RAM)'));
+  if(!E.crashed){
+    pagsHTML(mem,E.mem.pg,E.mem.dirty,false);
+    mem.appendChild(h('div','c11l1-rot','Final del diario, aún en memoria'));
+    mem.appendChild(tablaLog(E.mem.tail,E.nueva));
+  }else mem.appendChild(h('p','hint','Todo lo que estaba aquí desapareció: las páginas cambiadas y el final del diario que no había bajado.'));
+  dis.appendChild(h('h4',null,'Disco: páginas de datos'));
+  const pgD=rec&&W?W.pg:E.disk.pg;
+  pagsHTML(dis,pgD,null,false);
+  dl.appendChild(h('h4',null,'Disco: diario (WAL)'));
+  dl.appendChild(tablaLog(rec&&W?W.log:E.disk.log,rec&&W?W.nuevo:0));
+  // guion
+  const g=$('#c11l1-guion');g.textContent='';
+  GUION.forEach((s,i)=>{const li=h('li',i<E.paso?'hecho':(i===E.paso&&!E.crashed?'sig':''));li.appendChild(h('b',null,i<E.paso?'✓':(i+1)+'.'));li.appendChild(h('span',null,s.t));g.appendChild(li);});
+  $('#c11l1-sig').disabled=E.crashed||E.paso>=GUION.length;
+  $('#c11l1-cp').disabled=E.crashed;
+  $('#c11l1-corta').disabled=E.crashed;
+  $('#c11l1-recbox').hidden=!E.crashed;
+  if(E.crashed){
+    const ul=$('#c11l1-rec');ul.textContent='';
+    E.plan.slice(0,E.ri).forEach((a,i)=>{const li=h('li','f-'+a.fase+(i===E.ri-1?' act':' hecho'));li.appendChild(h('i',null,a.fase));li.appendChild(document.createTextNode(a.txt));ul.appendChild(li);});
+    $('#c11l1-rsig').disabled=E.ri>=E.plan.length;$('#c11l1-rtodo').disabled=E.ri>=E.plan.length;
+  }
+  const o=$('#c11l1-out');o.textContent='';const sp=h('span');sp.innerHTML=E.nota;o.appendChild(sp);
+}
+function plan(){
+  const log=E.disk.log.map(r=>Object.assign({},r)),pg={};
+  PAG.forEach(p=>pg[p]=Object.assign({},E.disk.pg[p]));
+  const S=[];
+  const snap=(fase,txt,nuevo)=>S.push({fase:fase,txt:txt,pg:JSON.parse(JSON.stringify(pg)),log:log.map(r=>Object.assign({},r)),nuevo:nuevo||0});
+  const porLsn=l=>log.find(r=>r.lsn===l);
+  // análisis
+  let tt={},dpt={},ini=0,cp=-1;
+  log.forEach((r,i)=>{if(r.tipo==='CHECKPOINT')cp=i;});
+  if(cp>=0){const r=log[cp];Object.keys(r.activas).forEach(t=>tt[t]={st:'activa',last:r.activas[t]});ini=cp+1;
+    snap('analisis','Lee el último punto de control (LSN '+r.lsn+'): transacciones activas: '+(Object.keys(r.activas).join(', ')||'ninguna')+'; páginas sucias: ninguna. Parte de ahí.');}
+  else snap('analisis',log.length?'No hay punto de control en el diario: lee desde el primer registro.':'El diario en disco está vacío: no hay nada que leer.');
+  for(let i=ini;i<log.length;i++){const r=log[i];
+    if(r.tipo==='BEGIN'){tt[r.tx]={st:'activa',last:r.lsn};snap('analisis','LSN '+r.lsn+' BEGIN: '+r.tx+' pasa a la tabla de transacciones.');}
+    else if(r.tipo==='UPDATE'){if(!tt[r.tx])tt[r.tx]={st:'activa',last:r.lsn};tt[r.tx].last=r.lsn;if(!(r.page in dpt))dpt[r.page]=r.lsn;
+      snap('analisis','LSN '+r.lsn+' UPDATE de '+r.tx+': la página de '+NOM[r.page].split(' ')[0]+' pudo quedar sucia desde el LSN '+dpt[r.page]+'.');}
+    else if(r.tipo==='COMMIT'){tt[r.tx].st='confirmada';snap('analisis','LSN '+r.lsn+' COMMIT: '+r.tx+' está confirmada.');}
+  }
+  const perd=Object.keys(tt).filter(t=>tt[t].st==='activa');
+  const lsns=Object.keys(dpt).map(p=>dpt[p]);
+  const redo=lsns.length?Math.min.apply(null,lsns):0;
+  snap('analisis','Fin del análisis. Perdedoras (sin COMMIT en el diario): '+(perd.join(', ')||'ninguna')+'. Rehacer empieza en el LSN '+(redo||'—')+'.');
+  // rehacer
+  if(!redo)snap('rehacer','Ninguna página pudo quedar sucia: no hay nada que rehacer.');
+  log.slice().forEach(r=>{
+    if(r.tipo!=='UPDATE'||r.lsn<redo||!(r.page in dpt)||r.lsn<dpt[r.page])return;
+    const p=pg[r.page];
+    if(p.lsn<r.lsn){const ant=p.lsn;p.v=r.despues;p.lsn=r.lsn;snap('rehacer','LSN '+r.lsn+': la página de '+NOM[r.page].split(' ')[0]+' en disco tiene LSN '+ant+' (menor); se rehace el cambio y ahora vale '+r.despues+'.',0);}
+    else snap('rehacer','LSN '+r.lsn+': la página de '+NOM[r.page].split(' ')[0]+' ya tiene este cambio (su LSN es '+p.lsn+'); se omite.');
+  });
+  // deshacer
+  if(!perd.length)snap('deshacer','No hay transacciones perdedoras: no hay nada que deshacer.');
+  const pend={};perd.forEach(t=>pend[t]=tt[t].last);
+  let mx=log.length?log[log.length-1].lsn:0;
+  while(Object.keys(pend).length){
+    const t=Object.keys(pend).sort((a,b)=>pend[b]-pend[a])[0],r=porLsn(pend[t]);
+    if(r.tipo==='UPDATE'){const clr={lsn:++mx,tx:t,tipo:'CLR',page:r.page,antes:r.despues,despues:r.antes,undoNext:r.prev,prev:tt[t].last};
+      log.push(clr);tt[t].last=clr.lsn;pg[r.page]={v:r.antes,lsn:clr.lsn};pend[t]=r.prev;
+      snap('deshacer','Deshace el LSN '+r.lsn+' de '+t+': '+NOM[r.page].split(' ')[0]+' vuelve a '+r.antes+' y anota el CLR '+clr.lsn+' en el diario.',clr.lsn);}
+    else{const fin={lsn:++mx,tx:t,tipo:'END',prev:tt[t].last};log.push(fin);delete pend[t];
+      snap('deshacer',t+' llegó a su BEGIN: queda abortada (END, LSN '+fin.lsn+').',fin.lsn);}
+  }
+  const ult=S[S.length-1];
+  const conf=log.filter(r=>r.tipo==='COMMIT').map(r=>r.tx);
+  const esp={A:INI.A,B:INI.B,C:INI.C};
+  if(conf.indexOf('T1')>=0){esp.A=254;esp.B=359;}
+  if(conf.indexOf('T2')>=0){esp.C=252;}
+  const mal=PAG.filter(p=>ult.pg[p].v!==esp[p]);
+  const perdidas=E.acked.filter(t=>conf.indexOf(t)<0);
+  let m='';
+  const tot=ult.pg.A.v+ult.pg.B.v;
+  if(mal.length){m='<b class="warn">Base corrupta.</b> '+mal.map(p=>NOM[p].split(' ')[0]+' quedó en '+ult.pg[p].v+' y debía valer '+esp[p]).join('; ')+'. Simón y Cecilia suman '+tot+' puntos en vez de 613: '+(613-tot>0?'faltan '+(613-tot):'sobran '+(tot-613))+'. Como la página de Simón bajó al disco sin que su registro bajara antes, la recuperación no sabía que había que deshacerla: la regla del WAL existe para esto.';}
+  else{m='<b class="ok">Recuperación correcta.</b> '+(conf.length?'Las transacciones con COMMIT en el diario ('+conf.join(' y ')+') quedaron completas y el resto no dejó rastro.':'Ninguna transacción alcanzó a confirmar en el diario, así que ninguna dejó rastro.')+' Simón y Cecilia suman '+tot+' puntos.';}
+  if(perdidas.length)m+=' <b class="warn">Atención:</b> '+perdidas.join(' y ')+' recibió el OK de su COMMIT, pero su registro de commit no había llegado al disco, así que se perdió. Con <code>synchronous_commit = off</code> el motor puede perder las últimas confirmaciones (nunca corrompe la base) a cambio de responder más rápido.';
+  S.final=m;return S;
+}
+function cortar(){
+  E.crashed=true;E.mem=null;E.plan=plan();E.ri=0;
+  E.nota='¡Se fue la luz! La memoria se perdió. En el disco quedaron las páginas que ya habían bajado y el diario hasta el último fsync. Pulsa «Siguiente paso de la recuperación».';
+  // la memoria ya no existe: guardar una vista vacía
+  pinta();
+}
+function avanzaRec(){
+  if(!E.crashed||!E.plan)return;
+  if(E.ri<E.plan.length)E.ri++;
+  const a=E.plan[E.ri-1];
+  E.nota=E.ri>=E.plan.length?E.plan.final:'Fase de '+a.fase+': '+a.txt;
+  pinta();
+}
+$('#c11l1-sig').addEventListener('click',()=>{
+  if(E.crashed||E.paso>=GUION.length)return;
+  GUION[E.paso].f();E.paso++;
+  E.nota='Hecho: '+GUION[E.paso-1].t+'.'+(E.paso>=GUION.length?' El guion terminó: puedes cortar la corriente igual, o hacer un punto de control.':'');
+  pinta();
+});
+$('#c11l1-cp').addEventListener('click',()=>{if(E.crashed)return;punto();E.nota='Punto de control: bajó el diario, bajó todas las páginas sucias y se anotó el CHECKPOINT con las transacciones activas.';pinta();});
+$('#c11l1-corta').addEventListener('click',()=>{if(!E.crashed)cortar();});
+$('#c11l1-rsig').addEventListener('click',avanzaRec);
+$('#c11l1-rtodo').addEventListener('click',()=>{if(!E.crashed||!E.plan)return;E.ri=E.plan.length;E.nota=E.plan.final;pinta();});
+function reinicia(){E=nuevo();E.nota='Pulsa «Siguiente paso» para ejecutar el guion. Cuando quieras, corta la corriente.';pinta();}
+$('#c11l1-rs').addEventListener('click',reinicia);
+$('#c11l1-wal').addEventListener('change',reinicia);
+$('#c11l1-sync').addEventListener('change',reinicia);
+reinicia();
+})();
+</script>
+</body>
+</html>

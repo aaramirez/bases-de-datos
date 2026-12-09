@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prompts de producción · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="prompts-bases-de-datos-produccion">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 14 DE 14</span><h1>Prompts para diseñar y operar una base de datos de producción</h1><p class="lede">Pídele a un asistente de IA «una tabla de reservas para la cafetería» y en diez segundos tendrás un CREATE TABLE que funciona en la demo: guarda una reserva y la devuelve. También aceptará una reserva para cero personas, para una sucursal que no existe y para «mañana por la tarde» como fecha, y no tendrá un solo índice. Este capítulo convierte lo que enseñó el curso (restricciones, tipos, normalización, índices, planes y aislamiento) en instrucciones por escrito: el archivo de reglas de la base, un prompt para el esquema, otro para las consultas y los índices, otro para las migraciones que no bloquean, y una lista de criterios que se comprueba con pruebas, porque el asistente no los supone.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Lo que el asistente omite si no se pide: restricciones, índices, tipos para dinero y fechas, y el plan de reversa</h2><div class="prose"><p>Una analista de Café Ejemplo quiere que los clientes reserven mesa desde la aplicación y le pide a un asistente de inteligencia artificial (IA) lo más natural, una instrucción escrita (en inglés, <i>prompt</i>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">Crea la tabla reservas para la base de la cafetería (SQLite): id, cliente_id,</span>
+<span class="ln">sucursal_id, fecha_hora, personas y estado.</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En segundos recibe un esquema en <b>SQL</b> (<i>Structured Query Language</i>), con las columnas que pidió. El que sigue lo escribió a mano el autor del curso, imitando lo que suele devolver un asistente con un pedido así (los asistentes cambian y no siempre responden igual: lo importante es el patrón):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE reservas (</span>
+<span class="ln">  id          INTEGER PRIMARY KEY AUTOINCREMENT,</span>
+<span class="ln">  cliente_id  INTEGER,</span>
+<span class="ln">  sucursal_id INTEGER,</span>
+<span class="ln">  fecha_hora  TEXT,</span>
+<span class="ln">  personas    INTEGER,</span>
+<span class="ln">  estado      TEXT DEFAULT 'pendiente'</span>
+<span class="ln">);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Prueba un par de reservas y todo va bien. Leído con lo que enseñó el curso, tiene un problema casi en cada línea: ninguna columna exige un valor (<code>NOT NULL</code>, <a href="06-definir-y-modificar.html">capítulo 6</a>); nada impide una reserva para cero personas o para una sucursal que no existe (<code>CHECK</code> y claves foráneas, capítulos 2 y 6); <code>estado</code> acepta cualquier texto; <code>fecha_hora</code> es un texto, así que «mañana por la tarde» entra y no se puede ordenar ni comparar; dos reservas idénticas conviven sin protesta; y no hay un índice, de modo que «las reservas del sábado en Mirador» recorrerá la tabla entera cuando tenga cien mil filas (<a href="09-almacenamiento-e-indices.html">capítulo 9</a>). Y ni una palabra sobre cómo se cambia esta tabla cuando ya tenga datos, ni sobre su <b>reversa</b> (<i>rollback</i>: el camino para deshacer un cambio si sale mal).</p></div><div class="analogia"><b>Imagínalo así</b><p>Es como pedirle a un arquitecto que dibuje la nueva sucursal. Entrega, rápido, un plano precioso: la barra, las mesas, la cocina. No dibuja la salida de emergencia, el extintor ni el desagüe de la cocina, porque nadie se los pidió. El día de la inauguración todo se ve perfecto; los problemas esperan al día del incendio o al del desagüe tapado. El arquitecto no es descuidado: respondió a lo que le pediste, y lo que no pediste lo dejó fuera.</p></div><div class="prose"><p>El asistente no se equivocó: hizo lo más probable con lo que recibió, y lo más probable es el esquema de un tutorial, que resuelve el camino feliz. En una base de datos esto pesa más que en el código, por una razón: <b>los datos son la parte que no se puede deshacer</b>. Un error de código se corrige y se vuelve a desplegar; una reserva con fecha «mañana por la tarde» ya está guardada, y arreglar cien mil filas mal formadas es un proyecto. Las restricciones que faltan se notan meses después, cuando hay que limpiar lo que entró.</p><p>Algunos asistentes agregan parte de estas protecciones por su cuenta, pero no conviene contar con ello: lo tuyo es <b>pedirlas por escrito y comprobar que se cumplieron</b>, la misma idea con la que <a href="https://aaramirez.github.io/backend/25-prompts-backend-produccion.html" target="_blank" rel="noopener">Backend y APIs</a> trata el código, aplicada al esquema, las consultas y las migraciones.</p></div><figure class="fig fig-comparacion" id="14-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 480" style="min-width:720px" role="img" aria-label="Lo que se ve y lo que falta: la demo frente al esquema de producción. Un iceberg. Sobre la línea del agua, la parte pequeña que el prompt corto sí produce: la tabla reservas con sus seis columnas y su clave primaria. Bajo el agua, en ocho franjas, lo que no se pidió y falta: NOT NULL, CHECK de personas y de estado, claves foráneas a clientes y sucursales, UNIQUE, una fecha de verdad, el índice para la consulta del día, la reversa de la migración y las pruebas con datos realistas, cada una con el capítulo del curso que la explica." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f141-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f141-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f141-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f141-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f141-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f141-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f141-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA DEMO Y LO QUE FALTA PARA LLEGAR A PRODUCCIÓN</text>
+<rect x="250" y="40" width="360" height="84" rx="6" class="c-enl" />
+<text x="430" y="62" class="t t-b" text-anchor="middle">Lo que el prompt corto produce</text>
+<text x="430" y="82" class="t t-s t-mono" text-anchor="middle">CREATE TABLE reservas (id, cliente_id, sucursal_id,</text>
+<text x="430" y="98" class="t t-s t-mono" text-anchor="middle">fecha_hora TEXT, personas, estado DEFAULT 'pendiente')</text>
+<text x="430" y="114" class="t t-xs t-m" text-anchor="middle">funciona en la demo</text>
+<line x1="20" y1="140" x2="840" y2="140" class="ln s-red" style="stroke-width:2"/>
+<text x="24" y="134" class="t t-xs t-m" text-anchor="start">línea del agua: lo que se ve en la demo</text>
+<rect x="20" y="146" width="820" height="316" rx="10" class="c-red" style="opacity:.35"/>
+<rect x="34" y="166" width="190" height="122" rx="6" class="c-apl" />
+<text x="129" y="194" class="t t-b" text-anchor="middle">NOT NULL</text>
+<text x="129" y="224" class="t t-s" text-anchor="middle">ninguna columna exige un</text>
+<text x="129" y="239" class="t t-s" text-anchor="middle">valor</text>
+<text x="129" y="274" class="t t-xs t-m" text-anchor="middle">cap. 2 y 6</text>
+<rect x="236" y="166" width="190" height="122" rx="6" class="c-apl" />
+<text x="331" y="194" class="t t-b" text-anchor="middle">CHECK</text>
+<text x="331" y="224" class="t t-s" text-anchor="middle">cero personas y estados</text>
+<text x="331" y="239" class="t t-s" text-anchor="middle">inventados entran</text>
+<text x="331" y="274" class="t t-xs t-m" text-anchor="middle">cap. 6</text>
+<rect x="438" y="166" width="190" height="122" rx="6" class="c-apl" />
+<text x="533" y="194" class="t t-b" text-anchor="middle">Claves foráneas</text>
+<text x="533" y="224" class="t t-s" text-anchor="middle">una sucursal que no existe</text>
+<text x="533" y="239" class="t t-s" text-anchor="middle">entra</text>
+<text x="533" y="274" class="t t-xs t-m" text-anchor="middle">cap. 2 y 6</text>
+<rect x="640" y="166" width="190" height="122" rx="6" class="c-apl" />
+<text x="735" y="194" class="t t-b" text-anchor="middle">UNIQUE</text>
+<text x="735" y="224" class="t t-s" text-anchor="middle">la misma reserva dos veces</text>
+<text x="735" y="274" class="t t-xs t-m" text-anchor="middle">cap. 6</text>
+<rect x="34" y="306" width="190" height="122" rx="6" class="c-apl" />
+<text x="129" y="334" class="t t-b" text-anchor="middle">Una fecha de verdad</text>
+<text x="129" y="364" class="t t-s" text-anchor="middle">«mañana por la tarde» es</text>
+<text x="129" y="379" class="t t-s" text-anchor="middle">texto</text>
+<text x="129" y="414" class="t t-xs t-m" text-anchor="middle">cap. 6</text>
+<rect x="236" y="306" width="190" height="122" rx="6" class="c-apl" />
+<text x="331" y="334" class="t t-b" text-anchor="middle">El índice del día</text>
+<text x="331" y="364" class="t t-s" text-anchor="middle">recorre toda la tabla</text>
+<text x="331" y="414" class="t t-xs t-m" text-anchor="middle">cap. 9 y 10</text>
+<rect x="438" y="306" width="190" height="122" rx="6" class="c-apl" />
+<text x="533" y="334" class="t t-b" text-anchor="middle">La reversa</text>
+<text x="533" y="364" class="t t-s" text-anchor="middle">ningún camino de vuelta</text>
+<text x="533" y="414" class="t t-xs t-m" text-anchor="middle">cap. 11</text>
+<rect x="640" y="306" width="190" height="122" rx="6" class="c-apl" />
+<text x="735" y="334" class="t t-b" text-anchor="middle">Pruebas con datos reales</text>
+<text x="735" y="364" class="t t-s" text-anchor="middle">nadie lo comprobó</text>
+<text x="735" y="414" class="t t-xs t-m" text-anchor="middle">cap. 14</text>
+</svg></div><figcaption><b>Lo que se ve y lo que falta: la demo frente al esquema de producción.</b> Un iceberg. Sobre la línea del agua, la parte pequeña que el prompt corto sí produce: la tabla con sus seis columnas y su clave primaria. Bajo el agua, en franjas, lo que no se pidió y falta: <code>NOT NULL</code>, <code>CHECK</code> de personas y de estado, claves foráneas a clientes y sucursales, <code>UNIQUE</code>, una fecha de verdad (<code>TIMESTAMP</code>), el índice para la consulta del día, la reversa de la migración y las pruebas con datos realistas.</figcaption></figure><div class="prose"><p>El laboratorio recorre esa distancia con una base de verdad: elige qué le pides al asistente (el prompt corto, el completo o un punto intermedio), mira el esquema que sale y ponlo a prueba con ocho filas que no deberían entrar.</p></div><div class="lab" id="14-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Demo o producción: el esquema de reservas generado con un prompt corto y con uno completo, con la lista de criterios que cumple cada uno</h3></div><p class="hint">Marca qué líneas incluye tu prompt. El asistente simulado aplica una regla simple: pone en el esquema lo que le pides y nada más (uno real a veces agrega algo por su cuenta, pero no se puede contar con ello). Con «Prompt corto» no hay ninguna línea marcada; con «Prompt completo», todas. Pulsa «Probar el esquema»: se crea la tabla en SQLite con la base de las cafeterías y se intentan ocho inserciones y consultas que un esquema de producción debe resistir. Mira cuántos criterios pasa cada prompt y prueba qué línea corrige cada fallo.</p><style>
+[id="14-lab-1"] .c14l1-pre{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+[id="14-lab-1"] .c14l1-lin{display:grid;gap:4px;margin:6px 0 10px}
+[id="14-lab-1"] .c14l1-lin label{display:flex;gap:8px;align-items:flex-start;font:500 .86rem/1.35 var(--f-display);cursor:pointer;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+[id="14-lab-1"] .c14l1-lin label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+[id="14-lab-1"] .c14l1-lin input{margin-top:3px}
+[id="14-lab-1"] .c14l1-par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px}
+[id="14-lab-1"] .c14l1-m{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);min-width:0}
+[id="14-lab-1"] .c14l1-m h4{margin:0 0 6px;font:700 .76rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="14-lab-1"] .c14l1-cod{font:500 .78rem/1.5 var(--f-mono);font-variant-ligatures:none;background:var(--paper);border-radius:8px;padding:8px 10px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+[id="14-lab-1"] .c14l1-cod b{color:var(--accent)}
+[id="14-lab-1"] .c14l1-t{border-collapse:collapse;width:100%;font:500 .8rem var(--f-display);margin-top:10px}
+[id="14-lab-1"] .c14l1-t th,[id="14-lab-1"] .c14l1-t td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+[id="14-lab-1"] .c14l1-t th{color:var(--muted);font-weight:700;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}
+[id="14-lab-1"] .c14l1-t td.ok{color:var(--good);font-weight:700}
+[id="14-lab-1"] .c14l1-t td.mal{color:var(--warm);font-weight:700}
+[id="14-lab-1"] .c14l1-t code{font:500 .74rem var(--f-mono);overflow-wrap:anywhere}
+[id="14-lab-1"] .c14l1-tc{overflow-x:auto}
+[id="14-lab-1"] .c14l1-nota{font:700 1.05rem var(--f-display);margin:8px 0 0}
+</style>
+<span style="font:700 .72rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:6px 0">Qué dice tu prompt</span>
+<div class="btns" role="group" aria-label="Prompts de partida">
+  <button type="button" id="c14l1-corto">Prompt corto</button>
+  <button type="button" id="c14l1-completo">Prompt completo</button>
+</div>
+<div class="c14l1-lin" id="c14l1-lin"></div>
+<div class="c14l1-par">
+  <div class="c14l1-m"><h4>El prompt que escribiste</h4><pre class="c14l1-cod" id="c14l1-prompt"></pre></div>
+  <div class="c14l1-m"><h4>El esquema que genera el asistente simulado</h4><pre class="c14l1-cod" id="c14l1-sql"></pre></div>
+</div>
+<div class="btns" style="margin-top:10px"><button type="button" class="primary" id="c14l1-probar">Probar el esquema</button></div>
+<div class="c14l1-tc" id="c14l1-res"></div>
+<div class="readout texto" id="c14l1-out" aria-live="polite"><span>Elige las líneas de tu prompt y pulsa «Probar el esquema»: la primera vez se descarga SQLite (unos 700 KB).</span></div>
+<p class="hint">El esquema lo arma una regla simple (pone lo que pides y nada más), no un modelo de lenguaje: así se ve qué línea del prompt produce qué protección. Un asistente real a veces agrega algo por su cuenta y a veces omite algo que sí pediste; por eso las pruebas importan más que el texto del SQL. Las pruebas corren en SQLite, con las claves foráneas activadas, sobre la base de las cafeterías.</p></div></section>
+<section><h2>El archivo de instrucciones de la base: convenciones de nombres, tipos permitidos y reglas que no se negocian (el método general está en Ingeniería de software)</h2><div class="prose"><p>Repetir en cada prompt que el dinero va en <code>NUMERIC</code> y que las claves foráneas llevan índice es tedioso y frágil: el día que se olvida, el asistente vuelve al esquema del tutorial. Lo que vale para toda la base se escribe una sola vez en el <b>archivo de instrucciones</b> (<i>instructions file</i>) del repositorio, que los asistentes y agentes leen al empezar cada sesión: <code>AGENTS.md</code>, <code>CLAUDE.md</code> o el que use tu herramienta. El método general de trabajo con asistentes (pedir con contexto, objetivo, restricciones y criterio de terminado, pedir un plan antes del código y revisar lo generado con más desconfianza, no con menos) está en <a href="https://aaramirez.github.io/desarrollo-de-aplicaciones/11-programar-con-ia.html" target="_blank" rel="noopener">Ingeniería de software, cap. 11 «Programar con IA»</a>. Aquí interesa qué contiene el archivo cuando la base es la protagonista:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln"># Base de datos de Café Ejemplo: reglas que no se negocian</span>
+<span class="ln"></span>
+<span class="ln">Motor: PostgreSQL en producción; SQLite solo para pruebas locales.</span>
+<span class="ln"></span>
+<span class="ln">## Nombres</span>
+<span class="ln">- Tablas en español y snake_case: plural si guardan cosas del negocio (pedidos, clientes) y el</span>
+<span class="ln">  nombre de la relación si no (detalle_pedido, inventario). Clave primaria: id.</span>
+<span class="ln">- Clave foránea: nombre de la tabla en singular + _id (cliente_id).</span>
+<span class="ln">- Índices: &lt;tabla&gt;_&lt;columnas&gt;_idx.</span>
+<span class="ln"></span>
+<span class="ln">## Tipos</span>
+<span class="ln">- Dinero: NUMERIC(8,2), nunca FLOAT ni REAL. Moneda: USD.</span>
+<span class="ln">- Instantes: TIMESTAMP (hora local de la cadena); días: DATE. Nunca texto.</span>
+<span class="ln">- Estados: TEXT con CHECK de valores fijos.</span>
+<span class="ln"></span>
+<span class="ln">## Reglas del esquema</span>
+<span class="ln">- Toda tabla tiene clave primaria. Toda relación es una clave foránea declarada,</span>
+<span class="ln">  con ON DELETE decidido a propósito.</span>
+<span class="ln">- NOT NULL por defecto: NULL solo si «no aplica» tiene sentido para el negocio.</span>
+<span class="ln">- Los dominios (rangos, estados, UNIQUE) se protegen con restricciones en la base,</span>
+<span class="ln">  además de en la aplicación.</span>
+<span class="ln">- Normalizado a tercera forma normal: un dato no se copia de otra tabla,</span>
+<span class="ln">  salvo el precio_unitario del momento, que es historia.</span>
+<span class="ln">- Cada clave foránea y cada consulta frecuente tiene su índice. Muestra el EXPLAIN.</span>
+<span class="ln"></span>
+<span class="ln">## Migraciones</span>
+<span class="ln">- Cada migración trae su reversa y se prueba en una copia con datos realistas.</span>
+<span class="ln">- Prohibido: un UPDATE masivo o un ALTER con valor calculado en una sola transacción.</span>
+<span class="ln">  Se expande y se contrae, por lotes.</span>
+<span class="ln">- Todo DDL con lock_timeout. CREATE INDEX CONCURRENTLY en tablas con tráfico.</span>
+<span class="ln"></span>
+<span class="ln">## Terminado significa</span>
+<span class="ln">- El SQL, la reversa, las pruebas de restricciones y el EXPLAIN de cada consulta nueva.</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 33 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Dos advertencias del método general valen doble en una base de datos. El archivo es <b>contexto, no un candado</b>: el modelo lo lee y casi siempre lo sigue, y por eso las reglas que no pueden fallar (la clave foránea, el <code>CHECK</code>) tienen además una prueba que las vigila, como la del laboratorio anterior. Y el archivo es <b>corto y concreto</b>: «dinero en <code>NUMERIC(8,2)</code>, nunca <code>FLOAT</code>» rinde mucho más que «cuida la integridad de los datos». Cada línea de arriba viene de un capítulo del curso: las convenciones de nombres hacen que el esquema se lea igual de una tabla a otra, el tipo del dinero es el del capítulo 6 (los precios de Café Ejemplo son múltiplos de 0,25 y por eso las sumas en coma flotante de SQLite salen exactas; con otros precios no lo serían), y la tercera forma normal con su excepción del <code>precio_unitario</code> es el capítulo 8. Dos términos del bloque «Migraciones»: <b>DDL</b> (<i>Data Definition Language</i>) son las órdenes que cambian el esquema (<code>CREATE</code>, <code>ALTER</code>, <code>DROP</code>, capítulo 6), y <b><code>lock_timeout</code></b> (<i>lock timeout</i>, «tiempo límite de bloqueo») es el máximo que una orden espera por un bloqueo antes de rendirse.</p></div><figure class="fig fig-esquema" id="14-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 500" style="min-width:720px" role="img" aria-label="Tres capas de instrucciones y una de comprobación. De arriba abajo, cuatro franjas. Arriba, el archivo de instrucciones de la base, AGENTS punto md, con sus cuatro partes: nombres, tipos, reglas del esquema y migraciones. En el medio, los prompts por pieza: el esquema, las consultas con su índice y la migración. Debajo, lo que entrega el asistente: SQL, reversa, EXPLAIN y pruebas. Abajo, la comprobación, que es de la persona: la lista de criterios y las pruebas contra una copia con datos realistas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f142-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f142-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f142-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f142-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f142-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f142-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f142-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">QUIÉN DICE QUÉ: DEL ARCHIVO DE REGLAS A LA COMPROBACIÓN</text>
+<rect x="20" y="40" width="820" height="96" rx="6" class="c-tra" />
+<text x="34" y="62" class="t t-b" text-anchor="start">1 · El archivo de instrucciones de la base (AGENTS.md)</text>
+<text x="34" y="78" class="t t-s t-m" text-anchor="start">lo que vale siempre, escrito una sola vez y leído al empezar cada sesión</text>
+<rect x="34" y="92" width="186" height="32" rx="6" class="caja" />
+<text x="127" y="113" class="t t-s t-b" text-anchor="middle">Nombres</text>
+<rect x="234" y="92" width="186" height="32" rx="6" class="caja" />
+<text x="327" y="113" class="t t-s t-b" text-anchor="middle">Tipos</text>
+<rect x="434" y="92" width="186" height="32" rx="6" class="caja" />
+<text x="527" y="113" class="t t-s t-b" text-anchor="middle">Reglas del esquema</text>
+<rect x="634" y="92" width="186" height="32" rx="6" class="caja" />
+<text x="727" y="113" class="t t-s t-b" text-anchor="middle">Migraciones</text>
+<line x1="430" y1="136" x2="430" y2="154" class="ln s-tra" marker-end="url(#f142-tra)" />
+<rect x="20" y="156" width="820" height="120" rx="6" class="c-apl" />
+<text x="34" y="178" class="t t-b" text-anchor="start">2 · Un prompt por pieza</text>
+<rect x="34" y="192" width="254" height="70" rx="6" class="caja" />
+<text x="161" y="216" class="t t-b" text-anchor="middle">Esquema</text>
+<text x="161" y="238" class="t t-s t-m" text-anchor="middle">supuestos, columnas, restricciones</text>
+<rect x="302" y="192" width="254" height="70" rx="6" class="caja" />
+<text x="429" y="216" class="t t-b" text-anchor="middle">Consultas e índices</text>
+<text x="429" y="238" class="t t-s t-m" text-anchor="middle">parámetros, EXPLAIN, justificar índices</text>
+<rect x="570" y="192" width="254" height="70" rx="6" class="caja" />
+<text x="697" y="216" class="t t-b" text-anchor="middle">Migración</text>
+<text x="697" y="238" class="t t-s t-m" text-anchor="middle">expandir y contraer, reversa</text>
+<line x1="430" y1="278" x2="430" y2="296" class="ln s-apl" marker-end="url(#f142-apl)" />
+<rect x="20" y="298" width="820" height="80" rx="6" class="c-fis" />
+<text x="34" y="320" class="t t-b" text-anchor="start">3 · Lo que entrega el asistente</text>
+<rect x="34" y="332" width="186" height="32" rx="6" class="caja" />
+<text x="127" y="353" class="t t-s t-b" text-anchor="middle">SQL</text>
+<rect x="234" y="332" width="186" height="32" rx="6" class="caja" />
+<text x="327" y="353" class="t t-s t-b" text-anchor="middle">Reversa</text>
+<rect x="434" y="332" width="186" height="32" rx="6" class="caja" />
+<text x="527" y="353" class="t t-s t-b" text-anchor="middle">EXPLAIN</text>
+<rect x="634" y="332" width="186" height="32" rx="6" class="caja" />
+<text x="727" y="353" class="t t-s t-b" text-anchor="middle">Pruebas</text>
+<line x1="430" y1="380" x2="430" y2="398" class="ln s-enl" marker-end="url(#f142-enl)" />
+<rect x="20" y="400" width="820" height="80" rx="6" class="c-enl" />
+<text x="34" y="422" class="t t-b" text-anchor="start">4 · La comprobación (es tuya, no del asistente)</text>
+<rect x="34" y="436" width="254" height="32" rx="6" class="caja" />
+<text x="161" y="457" class="t t-s t-b" text-anchor="middle">Lista de criterios</text>
+<rect x="302" y="436" width="254" height="32" rx="6" class="caja" />
+<text x="429" y="457" class="t t-s t-b" text-anchor="middle">Pruebas que intentan violar las reglas</text>
+<rect x="570" y="436" width="254" height="32" rx="6" class="caja" />
+<text x="697" y="457" class="t t-s t-b" text-anchor="middle">Copia con datos realistas</text>
+</svg></div><figcaption><b>Tres capas de instrucciones y una de comprobación.</b> De arriba abajo, cuatro franjas. Arriba, el archivo de instrucciones de la base (<code>AGENTS.md</code>): lo que vale siempre, con sus cuatro partes como etiquetas (nombres, tipos, reglas del esquema y migraciones). En el medio, los prompts por pieza, lado a lado: el esquema, las consultas con su índice y la migración. Debajo, lo que entrega el asistente: SQL, reversa, <code>EXPLAIN</code> y pruebas. Abajo, la comprobación, que no es del asistente sino tuya: la lista de criterios y las pruebas contra una copia con datos realistas.</figcaption></figure></section>
+<section><h2>Prompt para el esquema: entidades, normalización hasta la forma acordada y restricciones en la base, no solo en la aplicación</h2><div class="prose"><p>Con el archivo en su lugar, el primer prompt pide el esquema. Se parece al corto en el pedido y se diferencia en todo lo que dice después: decide las preguntas de diseño que el asistente decidiría solo (y casi siempre en silencio), y pide los supuestos por escrito.</p></div><div class="prompt"><div class="prompt-title"><span class="tag">Prompt para la IA</span><h3>Prompt para el esquema de reservas</h3></div><div class="code-copia"><pre><code>Contexto: base de Café Ejemplo (tablas clientes y sucursales ya existentes). Sigue AGENTS.md.
+Motor de la prueba: SQLite. El esquema debe poder pasarse a PostgreSQL sin cambiar su lógica.
+
+Objetivo: la tabla reservas, con una reserva de mesa de un cliente en una sucursal.
+Columnas, con estos nombres: id, cliente_id, sucursal_id, fecha_hora, personas, estado, creada_en.
+- cliente_id y sucursal_id son claves foráneas, ON DELETE RESTRICT: una reserva no desaparece
+  porque alguien borre un cliente. No copies el nombre del cliente ni de la sucursal.
+- fecha_hora es un TIMESTAMP, nunca texto; creada_en tiene por defecto la hora actual.
+- personas es un entero entre 1 y 12. estado es uno de: pendiente, confirmada, cancelada, cumplida,
+  con valor inicial pendiente.
+- Todas las columnas NOT NULL.
+- Un cliente no puede tener dos reservas en la misma sucursal a la misma hora: UNIQUE.
+- Un índice para la consulta «las reservas de una sucursal en un día».
+Antes del SQL, dime los supuestos que hiciste y las preguntas que tengas, y espera mi respuesta.
+
+Restricciones: sin triggers; nada de columnas calculadas; los CHECK y las claves foráneas en la
+base, no solo en la aplicación.
+Terminado: el CREATE TABLE y el CREATE INDEX, y un script de pruebas que intente insertar:
+personas = 0, un estado inventado, una sucursal inexistente, un cliente inexistente, fecha_hora
+nula, una reserva duplicada y una fecha que no es fecha. Cada intento debe fallar.</code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="prose"><p>Cada línea del objetivo viene de un capítulo del curso. El <code>ON DELETE RESTRICT</code> es una <b>decisión que el asistente toma solo si no la pides</b>: con <code>CASCADE</code> borrar un cliente borraría su historial de reservas; con <code>SET NULL</code> dejaría reservas huérfanas; <code>RESTRICT</code> obliga a resolver primero lo que depende del cliente (capítulo 6). «No copies el nombre» evita que el nombre del cliente se repita en cada reserva y se contradiga (capítulo 8). El <code>UNIQUE</code> y los rangos del <code>CHECK</code> son <b>reglas del negocio</b> que viven en el esquema; el 12 es la decisión de la analista, y por eso va escrito.</p><p>La línea «dime los supuestos y espera» es la que más rinde. Un esquema esconde decisiones que parecen detalles: ¿cuánto dura una reserva?, ¿qué pasa con una reserva <code>cancelada</code>, se borra o se conserva? Pedirlas por escrito las convierte en una conversación de dos minutos en vez de en un error de producción. Para este prompt el esquema que debería salir, en PostgreSQL, es:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE reservas (</span>
+<span class="ln">  id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,</span>
+<span class="ln">  cliente_id  INTEGER NOT NULL REFERENCES clientes (id) ON DELETE RESTRICT,</span>
+<span class="ln">  sucursal_id INTEGER NOT NULL REFERENCES sucursales (id) ON DELETE RESTRICT,</span>
+<span class="ln">  fecha_hora  TIMESTAMP NOT NULL,</span>
+<span class="ln">  personas    INTEGER NOT NULL CHECK (personas BETWEEN 1 AND 12),</span>
+<span class="ln">  estado      TEXT NOT NULL DEFAULT 'pendiente'</span>
+<span class="ln">              CHECK (estado IN ('pendiente', 'confirmada', 'cancelada', 'cumplida')),</span>
+<span class="ln">  creada_en   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,</span>
+<span class="ln">  UNIQUE (cliente_id, sucursal_id, fecha_hora)</span>
+<span class="ln">);</span>
+<span class="ln">CREATE INDEX reservas_sucursal_id_fecha_hora_idx ON reservas (sucursal_id, fecha_hora);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>(La probamos en PostgreSQL con la base de las cafeterías: la reserva duplicada, la fecha «mañana», la sucursal 99 y las cero personas fallan, cada una con su mensaje.) En SQLite hay dos diferencias que el asistente debe conocer: la clave generada se escribe <code>INTEGER PRIMARY KEY</code>, y como SQLite no valida el tipo de una columna, la fecha necesita una restricción propia, <code>CHECK (fecha_hora IS NULL OR datetime(fecha_hora) IS NOT NULL)</code>. Y otra, que se olvida: <b>SQLite no aplica las claves foráneas a menos que se active</b> con <code>PRAGMA foreign_keys = ON</code> en cada conexión, así que la mejor restricción del mundo no sirve si la conexión no la enciende.</p><p>El criterio de terminado pide un detalle fácil de pasar por alto: <b>un script que intenta violar cada regla</b>. Una restricción que nadie probó es una suposición.</p></div></section>
+<section><h2>Prompt para consultas e índices: pedir la consulta con su <code>EXPLAIN</code> y el índice que la justifica</h2><div class="prose"><p>Tras el esquema vienen las consultas, y aquí el error típico del asistente es doble: escribe consultas correctas pero lentas, o agrega un índice sobre cada columna «por si acaso». Un índice sin consulta que lo use solo encarece las escrituras (capítulo 9). El prompt cierra las dos puertas: pide la consulta, el plan antes y después, y la justificación de cada índice.</p></div><div class="prompt"><div class="prompt-title"><span class="tag">Prompt para la IA</span><h3>Prompt para consultas e índices de reservas</h3></div><div class="code-copia"><pre><code>Contexto: tabla reservas del paso anterior; sigue AGENTS.md. Motor de la prueba: SQLite.
+
+Objetivo: las dos consultas que usa la aplicación.
+1. Las reservas confirmadas de una sucursal en un día, ordenadas por hora: sucursal_id, fecha_hora,
+   personas y cliente_id.
+2. Las próximas reservas de un cliente, desde ahora, ordenadas por fecha.
+
+Para cada una:
+- La consulta con parámetros (?), nunca con valores pegados en el texto, y sin SELECT *.
+- El filtro por día como un rango (fecha_hora &gt;= inicio AND fecha_hora &lt; inicio del día siguiente),
+  nunca con una función sobre la columna.
+- El EXPLAIN QUERY PLAN sin el índice nuevo y con él, y una frase que diga qué cambió.
+- Si hace falta un índice, cuál, y qué consulta lo usa. Si ya lo cubre un índice existente
+  (por ejemplo el del UNIQUE), dilo y no crees otro.
+Restricciones: ningún índice sin una consulta que lo use. Dime cuánto cuesta cada índice en
+escrituras, en una frase.
+Terminado: las dos consultas, el plan antes y después de cada una, y una prueba que verifique que
+el resultado no cambia al crear el índice.</code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="prose"><p>«Con parámetros» evita el texto concatenado: la inyección SQL como ataque está en <a href="https://aaramirez.github.io/seguridad-informatica/temario.html" target="_blank" rel="noopener">Seguridad informática</a>, pero la defensa se pide aquí, en el prompt. «El filtro por día como un rango» evita una trampa que el capítulo 10 mostró: <code>WHERE date(fecha_hora) = '2026-04-10'</code> es una función sobre la columna y no puede usar el índice como rango. La prueba lo muestra con la base de práctica en SQLite (el plan de <code>SELECT id FROM reservas WHERE sucursal_id = 3 AND …</code>, antes y después de crear el índice de <code>sucursal_id</code> y <code>fecha_hora</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">sin el índice:                    SCAN reservas USING COVERING INDEX sqlite_autoindex_reservas_1</span>
+<span class="ln">con el índice, como rango:        SEARCH reservas USING COVERING INDEX reservas_sucursal_id_fecha_hora_idx</span>
+<span class="ln">                                  (sucursal_id=? AND fecha_hora&gt;? AND fecha_hora&lt;?)</span>
+<span class="ln">con date(fecha_hora) = día:       SEARCH reservas USING COVERING INDEX reservas_sucursal_id_fecha_hora_idx</span>
+<span class="ln">                                  (sucursal_id=?)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Sin el índice nuevo, SQLite igual recorre entera la estructura del <code>UNIQUE</code> (un <code>SCAN</code>, no una búsqueda: el índice del <code>UNIQUE</code> es más angosto que la tabla, pero se lee completo). En el tercer caso el índice sigue sirviendo, pero solo para la sucursal: recorre todas las reservas de esa sucursal y evalúa la función en cada una. Con pocas filas no se nota; con millones, sí. La segunda consulta (las reservas de un cliente) no necesita un índice nuevo: la restricción <code>UNIQUE (cliente_id, sucursal_id, fecha_hora)</code> ya creó un índice que empieza por <code>cliente_id</code>, y SQLite lo usa (<code>SEARCH … USING COVERING INDEX sqlite_autoindex_reservas_1 (cliente_id=?)</code>); solo agrega un paso para ordenar por fecha, porque <code>sucursal_id</code> queda en medio, y con unas pocas reservas por cliente ordenar es barato. La frase «si ya lo cubre otro índice, dilo» evita que el asistente duplique un costo sin ganar nada.</p><p>Un aviso sobre <code>EXPLAIN</code>: en PostgreSQL, el plan de una tabla casi vacía engaña, porque con diez filas el optimizador prefiere recorrerla aunque exista el índice. Un plan solo cuenta sobre una copia con volumen y distribución parecidos a los de producción: es la idea de la última sección.</p></div></section>
+<section><h2>Prompt para migraciones seguras: expandir y contraer, sin bloquear tablas grandes y con reversa probada (las migraciones desde el código están en Backend y APIs)</h2><div class="prose"><p>Cambiar el esquema de una tabla con datos y con tráfico es la operación más peligrosa de este capítulo, y la que un asistente hace peor si no se le dice cómo. Piensa en la mudanza de un restaurante: la manera ingenua es cerrar el local viejo, trasladar todo en una noche y abrir el nuevo; si algo sale mal, no hay a dónde volver. La manera segura es <b>abrir el local nuevo mientras el viejo sigue atendiendo</b>, pasar las mesas de a poco y cerrar el viejo solo cuando el nuevo ha demostrado que funciona. En bases de datos se llama <b>expandir y contraer</b> (<i>expand and contract</i>, o <i>parallel change</i>).</p><p>El ejemplo es el de la cadena: la aplicación va a distinguir el <b>canal</b> de cada pedido (<code>'mostrador'</code>, <code>'app'</code> o <code>'delivery'</code>) y la tabla <code>pedidos</code> debe ganar una columna <code>canal</code> <code>NOT NULL</code>. Con los 1.800 pedidos de la base es un instante. Imagina la tabla <b>hipotética</b> de un millón de pedidos con la cafetería funcionando. Esto es lo que suele escribir un asistente con «agrega a pedidos la columna canal obligatoria»:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">BEGIN;</span>
+<span class="ln">ALTER TABLE pedidos ADD COLUMN canal text;</span>
+<span class="ln">UPDATE pedidos SET canal = 'mostrador';</span>
+<span class="ln">ALTER TABLE pedidos ALTER COLUMN canal SET NOT NULL;</span>
+<span class="ln">COMMIT;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Es correcto y es peligroso, por tres motivos. El <code>ALTER TABLE</code> toma un bloqueo de acceso exclusivo (<code>ACCESS EXCLUSIVE</code>) sobre <code>pedidos</code> y <b>lo conserva hasta el <code>COMMIT</code></b>: durante todo el <code>UPDATE</code>, que reescribe un millón de filas, nadie puede leer ni escribir en la tabla, y los cajeros ven la aplicación congelada. El <code>UPDATE</code> genera una versión nueva de cada fila (MVCC, <i>Multi-Version Concurrency Control</i>, capítulo 12), y la tabla casi se duplica hasta que el <i>vacuum</i> (el proceso de PostgreSQL que limpia las versiones viejas de las filas) la limpia. Y en cuanto el <code>SET NOT NULL</code> termina, la versión anterior de la aplicación, que todavía no envía <code>canal</code>, empieza a fallar en cada pedido nuevo.</p><p>(Una aclaración de honestidad: para un valor por defecto <b>constante</b>, PostgreSQL desde la versión 11 agrega <code>NOT NULL DEFAULT 'mostrador'</code> sin reescribir la tabla. Expandir y contraer sigue siendo imprescindible cuando el valor se calcula fila por fila, cuando se agrega una restricción a datos existentes o en otros motores. Se usa este ejemplo porque muestra todas las piezas.)</p><p>La versión segura reparte el cambio en pasos pequeños, cada uno reversible:</p></div><figure class="fig fig-flujo" id="14-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 520" style="min-width:800px" role="img" aria-label="Expandir y contraer, en seis pasos. Una tabla de izquierda a derecha con seis pasos. Expandir: uno, agregar la columna canal que admite NULL, con un bloqueo exclusivo de milisegundos; dos, desplegar la aplicación versión 2, que escribe canal, sin bloqueo; tres, agregar la restricción de valores NOT VALID con un bloqueo breve; no revisa las filas viejas pero sí toda escritura nueva. Migrar: cuatro, rellenar los pedidos viejos por lotes, bloqueando solo las filas del lote. Contraer: cinco, agregar la regla de no nulo, validar y poner NOT NULL: validar no bloquea lecturas ni escrituras, y NOT NULL y quitar la restricción auxiliar toman un bloqueo exclusivo muy breve; seis, desplegar la versión 3 sin COALESCE. Para cada paso se indica su reversa; la del paso uno es volver a la versión 1 y después quitar la columna." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f143-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f143-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f143-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f143-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f143-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f143-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f143-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EXPANDIR Y CONTRAER: CADA PASO ES PEQUEÑO Y TIENE VUELTA ATRÁS</text>
+<rect x="102" y="36" width="368" height="24" rx="6" class="c-enl" />
+<text x="286.0" y="53" class="t t-xs t-b" text-anchor="middle">EXPANDIR</text>
+<rect x="474" y="36" width="120" height="24" rx="6" class="c-fis" />
+<text x="534.0" y="53" class="t t-xs t-b" text-anchor="middle">MIGRAR</text>
+<rect x="598" y="36" width="244" height="24" rx="6" class="c-tra" />
+<text x="720.0" y="53" class="t t-xs t-b" text-anchor="middle">CONTRAER</text>
+<rect x="102" y="68" width="120" height="44" rx="6" class="caja" />
+<text x="162.0" y="87" class="t t-s t-b" text-anchor="middle">① Agregar</text>
+<text x="162.0" y="102" class="t t-s t-b" text-anchor="middle">canal</text>
+<rect x="226" y="68" width="120" height="44" rx="6" class="caja" />
+<text x="286.0" y="87" class="t t-s t-b" text-anchor="middle">② Desplegar</text>
+<text x="286.0" y="102" class="t t-s t-b" text-anchor="middle">la app v2</text>
+<rect x="350" y="68" width="120" height="44" rx="6" class="caja" />
+<text x="410.0" y="87" class="t t-s t-b" text-anchor="middle">③ Regla de valores</text>
+<text x="410.0" y="102" class="t t-s t-b" text-anchor="middle">NOT VALID</text>
+<rect x="474" y="68" width="120" height="44" rx="6" class="caja" />
+<text x="534.0" y="87" class="t t-s t-b" text-anchor="middle">④ Rellenar</text>
+<text x="534.0" y="102" class="t t-s t-b" text-anchor="middle">por lotes</text>
+<rect x="598" y="68" width="120" height="44" rx="6" class="caja" />
+<text x="658.0" y="87" class="t t-s t-b" text-anchor="middle">⑤ Validar y</text>
+<text x="658.0" y="102" class="t t-s t-b" text-anchor="middle">NOT NULL</text>
+<rect x="722" y="68" width="120" height="44" rx="6" class="caja" />
+<text x="782.0" y="87" class="t t-s t-b" text-anchor="middle">⑥ Desplegar</text>
+<text x="782.0" y="102" class="t t-s t-b" text-anchor="middle">la app v3</text>
+<text x="92" y="162" class="t t-s t-b" text-anchor="end">columna canal</text>
+<rect x="102" y="126" width="120" height="66" rx="6" class="caja" />
+<text x="162.0" y="154" class="t t-s" text-anchor="middle">existe y admite</text>
+<text x="162.0" y="172" class="t t-s" text-anchor="middle">NULL</text>
+<rect x="226" y="126" width="120" height="66" rx="6" class="caja" />
+<text x="286.0" y="154" class="t t-s" text-anchor="middle">la escribe</text>
+<text x="286.0" y="172" class="t t-s" text-anchor="middle">la app</text>
+<rect x="350" y="126" width="120" height="66" rx="6" class="caja" />
+<text x="410.0" y="146" class="t t-s" text-anchor="middle">CHECK de valores:</text>
+<text x="410.0" y="162" class="t t-s" text-anchor="middle">cada escritura,</text>
+<text x="410.0" y="178" class="t t-s" text-anchor="middle">no las viejas</text>
+<rect x="474" y="126" width="120" height="66" rx="6" class="caja" />
+<text x="534.0" y="154" class="t t-s" text-anchor="middle">filas viejas</text>
+<text x="534.0" y="172" class="t t-s" text-anchor="middle">= «mostrador»</text>
+<rect x="598" y="126" width="120" height="66" rx="6" class="caja" />
+<text x="658.0" y="154" class="t t-s" text-anchor="middle">validada,</text>
+<text x="658.0" y="172" class="t t-s" text-anchor="middle">NOT NULL</text>
+<rect x="722" y="126" width="120" height="66" rx="6" class="caja" />
+<text x="782.0" y="154" class="t t-s" text-anchor="middle">NOT NULL</text>
+<text x="782.0" y="172" class="t t-s" text-anchor="middle">sin COALESCE</text>
+<text x="92" y="244" class="t t-s t-b" text-anchor="end">la aplicación</text>
+<rect x="102" y="208" width="120" height="66" rx="6" class="caja" />
+<text x="162.0" y="246" class="t t-s" text-anchor="middle">v1 (no la usa)</text>
+<rect x="226" y="208" width="120" height="66" rx="6" class="caja" />
+<text x="286.0" y="236" class="t t-s" text-anchor="middle">v2 escribe canal</text>
+<text x="286.0" y="254" class="t t-s" text-anchor="middle">y lee COALESCE</text>
+<rect x="350" y="208" width="120" height="66" rx="6" class="caja" />
+<text x="410.0" y="246" class="t t-s" text-anchor="middle">v2</text>
+<rect x="474" y="208" width="120" height="66" rx="6" class="caja" />
+<text x="534.0" y="246" class="t t-s" text-anchor="middle">v2</text>
+<rect x="598" y="208" width="120" height="66" rx="6" class="caja" />
+<text x="658.0" y="246" class="t t-s" text-anchor="middle">v2</text>
+<rect x="722" y="208" width="120" height="66" rx="6" class="caja" />
+<text x="782.0" y="236" class="t t-s" text-anchor="middle">v3: sin</text>
+<text x="782.0" y="254" class="t t-s" text-anchor="middle">COALESCE</text>
+<text x="92" y="326" class="t t-s t-b" text-anchor="end">bloqueo</text>
+<rect x="102" y="290" width="120" height="66" rx="6" class="caja" />
+<text x="162.0" y="318" class="t t-s" text-anchor="middle">exclusivo,</text>
+<text x="162.0" y="336" class="t t-s" text-anchor="middle">milisegundos</text>
+<rect x="226" y="290" width="120" height="66" rx="6" class="caja" />
+<text x="286.0" y="328" class="t t-s" text-anchor="middle">ninguno</text>
+<rect x="350" y="290" width="120" height="66" rx="6" class="caja" />
+<text x="410.0" y="318" class="t t-s" text-anchor="middle">exclusivo,</text>
+<text x="410.0" y="336" class="t t-s" text-anchor="middle">muy breve</text>
+<rect x="474" y="290" width="120" height="66" rx="6" class="caja" />
+<text x="534.0" y="318" class="t t-s" text-anchor="middle">solo las filas</text>
+<text x="534.0" y="336" class="t t-s" text-anchor="middle">de cada lote</text>
+<rect x="598" y="290" width="120" height="66" rx="6" class="caja" />
+<text x="658.0" y="312" class="t t-s" text-anchor="middle">validar: deja pasar</text>
+<text x="658.0" y="328" class="t t-s" text-anchor="middle">NOT NULL y DROP:</text>
+<text x="658.0" y="344" class="t t-s" text-anchor="middle">exclusivo, breve</text>
+<rect x="722" y="290" width="120" height="66" rx="6" class="caja" />
+<text x="782.0" y="328" class="t t-s" text-anchor="middle">ninguno</text>
+<text x="92" y="408" class="t t-s t-b" text-anchor="end">reversa</text>
+<rect x="102" y="372" width="120" height="66" rx="6" class="caja" />
+<text x="162.0" y="394" class="t t-s" text-anchor="middle">volver a v1 y</text>
+<text x="162.0" y="410" class="t t-s" text-anchor="middle">después</text>
+<text x="162.0" y="426" class="t t-s" text-anchor="middle">DROP COLUMN</text>
+<rect x="226" y="372" width="120" height="66" rx="6" class="caja" />
+<text x="286.0" y="410" class="t t-s" text-anchor="middle">volver a v1</text>
+<rect x="350" y="372" width="120" height="66" rx="6" class="caja" />
+<text x="410.0" y="410" class="t t-s" text-anchor="middle">DROP CONSTRAINT</text>
+<rect x="474" y="372" width="120" height="66" rx="6" class="caja" />
+<text x="534.0" y="400" class="t t-s" text-anchor="middle">no hace falta</text>
+<text x="534.0" y="418" class="t t-s" text-anchor="middle">(la columna sirve)</text>
+<rect x="598" y="372" width="120" height="66" rx="6" class="caja" />
+<text x="658.0" y="410" class="t t-s" text-anchor="middle">DROP NOT NULL</text>
+<rect x="722" y="372" width="120" height="66" rx="6" class="caja" />
+<text x="782.0" y="410" class="t t-s" text-anchor="middle">volver a v2</text>
+<text x="430" y="498" class="t t-s t-m" text-anchor="middle">Se avanza un paso, se comprueba y recién entonces se sigue. El paso 6 va al final: después de él, volver atrás exige redesplegar el código viejo.</text>
+</svg></div><figcaption><b>Expandir y contraer, en seis pasos.</b> Una línea de tiempo de izquierda a derecha con la columna <code>canal</code> y la versión de la aplicación en cada paso. Expandir: ① agregar <code>canal</code> nullable (un cambio instantáneo); ② desplegar la aplicación v2, que escribe <code>canal</code> en cada pedido nuevo y lee con <code>COALESCE</code>; ③ agregar la restricción de valores <code>NOT VALID</code>. Migrar: ④ rellenar los pedidos viejos por lotes. Contraer: ⑤ agregar la regla «no nulo», validar ambas restricciones y poner <code>NOT NULL</code>; ⑥ desplegar la aplicación v3, que ya no usa <code>COALESCE</code>. Bajo cada paso, el bloqueo que toma y su reversa.</figcaption></figure><div class="prose"><p>Los pasos, con su SQL en PostgreSQL (lo probamos con la base de las cafeterías, 1.800 pedidos; las instrucciones son las mismas con un millón):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">-- Paso 1 · expandir: la columna nueva admite NULL, así que no reescribe nada</span>
+<span class="ln">SET lock_timeout = '2s';</span>
+<span class="ln">ALTER TABLE pedidos ADD COLUMN canal text;</span>
+<span class="ln"></span>
+<span class="ln">-- Paso 2 · se despliega la aplicación v2: escribe canal en cada pedido nuevo</span>
+<span class="ln">--          y lee COALESCE(canal, 'mostrador'). Ya no hay pedidos nuevos sin canal.</span>
+<span class="ln"></span>
+<span class="ln">-- Paso 3 · la regla de los valores, sin recorrer la tabla. NOT VALID: se</span>
+<span class="ln">--          comprueba en cada INSERT y UPDATE nuevo, no en las filas viejas.</span>
+<span class="ln">--          (Un NULL no rompe un CHECK ... IN: los pedidos viejos siguen editables.)</span>
+<span class="ln">ALTER TABLE pedidos ADD CONSTRAINT pedidos_canal_valido</span>
+<span class="ln">  CHECK (canal IN ('mostrador', 'app', 'delivery')) NOT VALID;</span>
+<span class="ln"></span>
+<span class="ln">-- Paso 4 · migrar: rellenar lo viejo por lotes, cada uno en su propia transacción</span>
+<span class="ln">UPDATE pedidos SET canal = 'mostrador'</span>
+<span class="ln">WHERE id IN (SELECT id FROM pedidos WHERE canal IS NULL ORDER BY id LIMIT 10000);</span>
+<span class="ln">-- ...se repite hasta que no cambie ninguna fila (con una pausa corta entre lotes)</span>
+<span class="ln"></span>
+<span class="ln">-- Paso 5 · contraer: ya no queda ningún NULL, ahora sí se exige «no nulo»</span>
+<span class="ln">--          (antes, un UPDATE de v2 sobre un pedido viejo habría fallado)</span>
+<span class="ln">ALTER TABLE pedidos ADD CONSTRAINT pedidos_canal_no_nulo</span>
+<span class="ln">  CHECK (canal IS NOT NULL) NOT VALID;</span>
+<span class="ln">ALTER TABLE pedidos VALIDATE CONSTRAINT pedidos_canal_valido;   -- deja pasar lecturas y escrituras</span>
+<span class="ln">ALTER TABLE pedidos VALIDATE CONSTRAINT pedidos_canal_no_nulo;</span>
+<span class="ln">ALTER TABLE pedidos ALTER COLUMN canal SET NOT NULL;   -- usa la restricción ya validada</span>
+<span class="ln">ALTER TABLE pedidos DROP CONSTRAINT pedidos_canal_no_nulo;</span>
+<span class="ln"></span>
+<span class="ln">-- Paso 6 · se despliega la aplicación v3, sin COALESCE</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 28 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cada decisión tiene un porqué. <b><code>lock_timeout</code></b> evita una trampa poco conocida: aunque el <code>ALTER</code> sea instantáneo, necesita el bloqueo exclusivo un momento, y si una transacción larga tiene la tabla en uso, el <code>ALTER</code> espera, y <b>todas las consultas que lleguen después hacen cola detrás de él</b>: un cambio inocente congela la tabla. Con un tiempo límite, el <code>ALTER</code> se rinde a los dos segundos y se reintenta. <b><code>NOT VALID</code></b> agrega la restricción con un bloqueo breve y sin recorrer la tabla: desde ese momento se comprueba en todo <code>INSERT</code> y <code>UPDATE</code>, y lo único que no revisa son las filas viejas que ya estaban. Por eso la regla de «no nulo» se agrega después del relleno: si existiera antes, un <code>UPDATE</code> de la v2 sobre un pedido viejo con <code>canal</code> vacío fallaría. <b><code>VALIDATE CONSTRAINT</code></b> revisa después las filas viejas con un bloqueo <code>SHARE UPDATE EXCLUSIVE</code>, que deja pasar lecturas y escrituras y solo choca con otros cambios de esquema. <b>Los lotes</b> acotan el trabajo de cada transacción: cada uno retiene bloqueos de fila solo unos instantes y el vacuum puede ir limpiando. Y <b><code>SET NOT NULL</code></b>, desde PostgreSQL 12, no recorre la tabla si encuentra una restricción <code>CHECK (… IS NOT NULL)</code> ya validada: por eso existe la restricción auxiliar del paso 5, que se borra al final. Ese <code>SET NOT NULL</code> y el <code>DROP CONSTRAINT</code> sí toman <code>ACCESS EXCLUSIVE</code>, pero solo un instante, y llevan el mismo <code>lock_timeout</code>.</p></div><figure class="fig fig-flujo" id="14-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 480" style="min-width:720px" role="img" aria-label="Cuando un ALTER instantáneo congela la tabla. Cuatro participantes: una transacción larga, el ALTER TABLE, la cola de espera de pedidos y los pedidos de los cajeros. 1, la transacción larga tiene un bloqueo de lectura sobre pedidos. 2, el ALTER pide el bloqueo exclusivo y espera. 3, los pedidos de los cajeros llegan y hacen cola detrás del ALTER, aunque solo quieran leer. 4, la transacción larga termina. 5, el ALTER entra, cambia el catálogo y sale. 6, la cola se vacía. Con lock_timeout de 2 segundos, el ALTER abandona en el paso 3 y la cola se libera." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f144-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f144-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f144-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f144-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f144-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f144-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f144-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA COLA DETRÁS DE UN ALTER QUE ESPERA</text>
+<rect x="40" y="40" width="140" height="36" rx="6" class="c-fis" />
+<text x="110" y="63" class="t t-s t-b" text-anchor="middle">Transacción larga</text>
+<line x1="110" y1="76" x2="110" y2="386" class="vida" />
+<rect x="260" y="40" width="140" height="36" rx="6" class="c-apl" />
+<text x="330" y="63" class="t t-s t-b" text-anchor="middle">ALTER TABLE</text>
+<line x1="330" y1="76" x2="330" y2="386" class="vida" />
+<rect x="480" y="40" width="140" height="36" rx="6" class="caja" />
+<text x="550" y="63" class="t t-s t-b" text-anchor="middle">Cola de pedidos</text>
+<line x1="550" y1="76" x2="550" y2="386" class="vida" />
+<rect x="700" y="40" width="140" height="36" rx="6" class="c-enl" />
+<text x="770" y="63" class="t t-s t-b" text-anchor="middle">Cajeros</text>
+<line x1="770" y1="76" x2="770" y2="386" class="vida" />
+<line x1="110" y1="104" x2="550" y2="104" class="ln s-fis" marker-end="url(#f144-fis)" style="stroke-width:1.8"/>
+<text x="330.0" y="97" class="t t-s t-b k-fis" text-anchor="middle">① tiene pedidos en uso (lee, sin cerrar)</text>
+<line x1="330" y1="146" x2="550" y2="146" class="ln s-apl" marker-end="url(#f144-apl)" style="stroke-width:1.8"/>
+<text x="440.0" y="139" class="t t-s t-b k-apl" text-anchor="middle">② pide el bloqueo exclusivo y espera</text>
+<text x="440.0" y="160" class="t t-xs t-m" text-anchor="middle">no puede entrar: hay lecturas</text>
+<line x1="770" y1="204" x2="550" y2="204" class="ln s-enl" marker-end="url(#f144-enl)" style="stroke-width:1.8"/>
+<text x="660.0" y="197" class="t t-s t-b k-enl" text-anchor="middle">③ llegan pedidos: se forman detrás del ALTER</text>
+<text x="660.0" y="218" class="t t-xs t-m" text-anchor="middle">aunque solo quieran leer</text>
+<rect x="580" y="240" width="270" height="24" rx="6" class="c-apl" />
+<text x="715" y="256" class="t t-xs t-b" text-anchor="middle">la tabla parece congelada</text>
+<line x1="110" y1="300" x2="550" y2="300" class="ln s-fis" marker-end="url(#f144-fis)" style="stroke-width:1.8"/>
+<text x="330.0" y="293" class="t t-s t-b k-fis" text-anchor="middle">④ la transacción larga termina</text>
+<line x1="330" y1="340" x2="550" y2="340" class="ln s-apl" marker-end="url(#f144-apl)" style="stroke-width:1.8"/>
+<text x="440.0" y="333" class="t t-s t-b k-apl" text-anchor="middle">⑤ el ALTER entra, cambia el catálogo y sale</text>
+<line x1="550" y1="376" x2="770" y2="376" class="ln s-enl" marker-end="url(#f144-enl)" style="stroke-width:1.8"/>
+<text x="660.0" y="369" class="t t-s t-b k-enl" text-anchor="middle">⑥ la cola se vacía</text>
+<rect x="20" y="392" width="820" height="76" rx="6" class="caja" />
+<text x="34" y="414" class="t t-s t-b t-mono" text-anchor="start">lock_timeout = '2s'</text>
+<text x="34" y="434" class="t t-s" text-anchor="start">El ALTER abandona tras 2 segundos de espera (②): la cola se libera de inmediato, la migración se reintenta más tarde,</text>
+<text x="34" y="452" class="t t-s" text-anchor="start">cuando no haya una transacción larga. La demora pasa de «lo que dure la otra transacción» a «2 segundos como máximo».</text>
+</svg></div><figcaption><b>Cuando un <code>ALTER</code> instantáneo congela la tabla.</b> Cuatro participantes: una transacción larga, el <code>ALTER TABLE</code>, la cola de espera de <code>pedidos</code> y los pedidos de los cajeros. ① La transacción larga tiene un bloqueo de lectura sobre <code>pedidos</code>. ② El <code>ALTER</code> pide el bloqueo exclusivo y espera. ③ Los pedidos de los cajeros llegan y hacen cola detrás del <code>ALTER</code>, aunque solo quieran leer. ④ La transacción larga termina. ⑤ El <code>ALTER</code> entra, cambia el catálogo y sale. ⑥ La cola se vacía. Con <code>lock_timeout</code> de 2 segundos, el <code>ALTER</code> abandona tras esperar dos segundos y la cola se libera.</figcaption></figure><div class="prose"><p>Y la <b>reversa</b>. En cada paso hay un camino de vuelta que se escribe antes y se prueba: antes del paso 5, volver atrás es, en este orden, regresar a la aplicación v1 y después <code>ALTER TABLE pedidos DROP COLUMN canal</code> (en PostgreSQL es instantáneo; al revés, la v2 escribiría en una columna que ya no existe y fallaría); después del 5, se vuelve a la v2 y se quita el <code>NOT NULL</code>. Lo que no tiene reversa limpia es el paso 6, y por eso se hace de último, cuando ya se vio que todo funciona. Con esa idea se escribe el prompt:</p></div><div class="prompt"><div class="prompt-title"><span class="tag">Prompt para la IA</span><h3>Prompt para la migración de la columna canal</h3></div><div class="code-copia"><pre><code>Contexto: PostgreSQL; tabla pedidos de unas 1.000.000 de filas, con escrituras continuas de las
+cajas. Sigue AGENTS.md.
+
+Objetivo: agregar a pedidos la columna canal, NOT NULL, con los valores mostrador, app y delivery.
+Los pedidos existentes se rellenan con mostrador.
+Método: expandir y contraer. Nada de un UPDATE masivo ni de un ALTER largo en una sola transacción.
+Entrega, en pasos numerados:
+1. Los pasos de la migración, cada uno con su SQL y qué bloqueo toma la tabla (ACCESS EXCLUSIVE,
+   SHARE UPDATE EXCLUSIVE, o ninguno) y por cuánto tiempo.
+2. La reversa de cada paso, y en qué paso deja de ser posible.
+3. El rellenado por lotes de 10.000 filas, con una pausa entre lotes y la forma de reanudarlo
+   si se corta.
+4. Qué cambia en la aplicación en cada versión, y en qué orden se despliega.
+Restricciones: lock_timeout de 2 segundos en cada ALTER; CHECK con NOT VALID y VALIDATE después;
+si hace falta un índice, CREATE INDEX CONCURRENTLY (fuera de una transacción).
+Terminado: los pasos probados en una copia con datos realistas, con el tiempo de cada uno, y la
+reversa probada también.
+Antes de escribir SQL, dame el plan en una lista y espera mi visto bueno.</code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="prose"><p>El <b>índice concurrente</b> (<code>CREATE INDEX CONCURRENTLY</code>) no bloquea las escrituras mientras se construye, tarda más y no puede ir dentro de una transacción; si falla a la mitad, deja un índice inválido que hay que borrar a mano, y el asistente no suele decirlo.</p></div><div class="lab" id="14-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Migración bajo carga: aplica la misma migración ingenua y la de expandir y contraer mientras corren pedidos y mira cuál bloquea</h3></div><p class="hint">Elige el tamaño de la tabla, cuántos pedidos por segundo llegan y el tamaño del lote. Mueve el instante de la línea de tiempo y mira, en cada migración, cuántas peticiones están esperando. Los tiempos usan velocidades de ejemplo (20.000 filas por segundo para actualizar, 200.000 para recorrer): no son una medición, y en tu servidor serán otras; por eso se prueba en una copia. Abajo, el botón corre los pasos seguros en un PostgreSQL de verdad con los 1.800 pedidos de la base.</p><style>
+[id="14-lab-2"] .c14l2-ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-bottom:10px}
+[id="14-lab-2"] .c14l2-ctl label{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="14-lab-2"] .c14l2-ctl output{font-family:var(--f-mono);color:var(--ink)}
+[id="14-lab-2"] .c14l2-svg{width:100%;height:auto;display:block;background:var(--card);border:1px solid var(--line);border-radius:10px}
+[id="14-lab-2"] .c14l2-svg text{font-family:var(--f-display);fill:var(--ink)}
+[id="14-lab-2"] .c14l2-svg .m{fill:var(--muted)}
+[id="14-lab-2"] .c14l2-svg .eje{stroke:var(--line);stroke-width:1}
+[id="14-lab-2"] .c14l2-svg .rojo{fill:var(--warm);stroke:var(--warm)}
+[id="14-lab-2"] .c14l2-svg .amar{fill:var(--accent-soft);stroke:var(--accent)}
+[id="14-lab-2"] .c14l2-svg .verde{fill:var(--good-soft);stroke:var(--good)}
+[id="14-lab-2"] .c14l2-svg .ahora{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}
+[id="14-lab-2"] .c14l2-t{border-collapse:collapse;width:100%;font:500 .82rem var(--f-display);margin:10px 0}
+[id="14-lab-2"] .c14l2-t th,[id="14-lab-2"] .c14l2-t td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+[id="14-lab-2"] .c14l2-t th{color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}
+[id="14-lab-2"] .c14l2-t td.n{color:var(--warm);font-weight:700}
+[id="14-lab-2"] .c14l2-t td.s{color:var(--good);font-weight:700}
+[id="14-lab-2"] .c14l2-sc{overflow-x:auto}
+[id="14-lab-2"] .c14l2-pas{font:500 .78rem/1.5 var(--f-mono);font-variant-ligatures:none;background:var(--paper);border-radius:8px;padding:8px 10px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<div class="c14l2-ctl">
+  <label>Filas de la tabla pedidos
+    <select id="c14l2-n" aria-label="Filas de la tabla pedidos"><option value="100000">100.000</option><option value="1000000" selected>1.000.000 (la tabla hipotética)</option><option value="10000000">10.000.000</option></select></label>
+  <label>Pedidos que llegan por segundo: <output id="c14l2-rv">8</output>
+    <input type="range" id="c14l2-r" min="1" max="50" value="8" step="1"></label>
+  <label>Filas por lote (migración segura)
+    <select id="c14l2-b" aria-label="Filas por lote"><option value="1000">1.000</option><option value="10000" selected>10.000</option><option value="100000">100.000</option></select></label>
+</div>
+<svg class="c14l2-svg" id="c14l2-svg" viewBox="0 0 820 230" role="img" aria-label="Línea de tiempo de las dos migraciones: la ingenua bloquea la tabla de punta a punta; la de expandir y contraer solo toma bloqueos de milisegundos"></svg>
+<div class="c14l2-ctl" style="margin-top:8px"><label>Instante de la línea de tiempo: <output id="c14l2-tv"></output>
+  <input type="range" id="c14l2-t" min="0" max="1000" value="100" step="1" aria-label="Instante"></label></div>
+<div class="c14l2-sc" id="c14l2-tab"></div>
+<div class="readout texto" id="c14l2-out" aria-live="polite"></div>
+<div class="btns"><button type="button" class="primary" id="c14l2-pg">Correr los pasos seguros en PostgreSQL (1.800 pedidos reales)</button></div>
+<div class="c14l2-pas" id="c14l2-log" aria-live="polite" hidden></div>
+<p class="hint">Modelo: actualizar corre a 20.000 filas por segundo y recorrer, a 200.000 (valores de ejemplo, no una medición: en tu servidor serán otros, y por eso la migración se prueba en una copia). La migración ingenua es la del capítulo: un solo <code>BEGIN … COMMIT</code> con <code>ADD COLUMN</code>, <code>UPDATE</code> y <code>SET NOT NULL</code>. La segura usa los seis pasos, con una pausa de 0,5 s entre lotes. «Esperando» cuenta las peticiones que ya llegaron y no pueden avanzar; las aplicaciones suelen cortar una petición a los 30 s.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Pide a un asistente una tabla de reservas, cárgala y compruébala con ocho pruebas</h3></div><p>Vas a conseguir la tabla <code>reservas</code>, guardarla en <code>reservas.sql</code> y pasarla por un script que intenta ocho cosas que un esquema de producción debe resistir. Hay dos caminos: la respuesta de referencia que está más abajo (no necesitas ningún asistente ni cuenta) o, si quieres, pedírsela con el prompt del capítulo a un asistente de IA (algunos chats piden registrarse: es opcional). El script trabaja sobre una copia en memoria de tu <code>cafeteria.db</code>, así que no cambia tu base. Necesitas la carpeta <code>bd</code> con <code>cafeteria.db</code> del capítulo 1.</p><p>Guarda este programa como <code>revisar_reservas.py</code> en la carpeta <code>bd</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">archivo = sys.argv[1] if len(sys.argv) &gt; 1 else "reservas.sql"</span>
+<span class="ln">origen = sqlite3.connect("cafeteria.db")</span>
+<span class="ln">db = sqlite3.connect(":memory:")</span>
+<span class="ln">origen.backup(db)                      # copia en memoria: tu base no cambia</span>
+<span class="ln">db.execute("PRAGMA foreign_keys = ON")</span>
+<span class="ln">try:</span>
+<span class="ln">    db.executescript(open(archivo, encoding="utf-8").read())</span>
+<span class="ln">except sqlite3.Error as e:</span>
+<span class="ln">    sys.exit(f"El SQL no se pudo cargar: {e}")</span>
+<span class="ln"></span>
+<span class="ln">INS = "INSERT INTO reservas (cliente_id, sucursal_id, fecha_hora, personas, estado) VALUES (?, ?, ?, ?, ?)"</span>
+<span class="ln">pruebas = [</span>
+<span class="ln">    ("personas = 0", (15, 3, "2026-04-10 13:01", 0, "pendiente")),</span>
+<span class="ln">    ("estado inventado", (15, 3, "2026-04-10 13:02", 4, "quizás")),</span>
+<span class="ln">    ("sucursal que no existe", (15, 99, "2026-04-10 13:03", 4, "pendiente")),</span>
+<span class="ln">    ("cliente que no existe", (999, 3, "2026-04-10 13:04", 4, "pendiente")),</span>
+<span class="ln">    ("fecha_hora nula", (15, 3, None, 4, "pendiente")),</span>
+<span class="ln">    ("fecha que no es fecha", (15, 3, "mañana por la tarde", 4, "pendiente")),</span>
+<span class="ln">]</span>
+<span class="ln">try:</span>
+<span class="ln">    db.execute(INS, (15, 3, "2026-04-10 13:00", 4, "pendiente"))   # esta sí es válida</span>
+<span class="ln">    valida = "aceptada"</span>
+<span class="ln">except sqlite3.Error as e:</span>
+<span class="ln">    valida = f"RECHAZADA ({e})"</span>
+<span class="ln">print(f"reserva válida: {valida}\n")</span>
+<span class="ln"></span>
+<span class="ln">pasan = 0</span>
+<span class="ln">for nombre, datos in pruebas + [("reserva duplicada", (15, 3, "2026-04-10 13:00", 4, "pendiente"))]:</span>
+<span class="ln">    try:</span>
+<span class="ln">        db.execute(INS, datos)</span>
+<span class="ln">        print(f"  FALLA   {nombre}: la base la aceptó")</span>
+<span class="ln">    except sqlite3.Error:</span>
+<span class="ln">        print(f"  pasa    {nombre}: la base la rechazó")</span>
+<span class="ln">        pasan += 1</span>
+<span class="ln"></span>
+<span class="ln">plan = db.execute("EXPLAIN QUERY PLAN SELECT id FROM reservas WHERE sucursal_id = 3 AND "</span>
+<span class="ln">                  "fecha_hora &gt;= '2026-04-10' AND fecha_hora &lt; '2026-04-11'").fetchall()[0][3]</span>
+<span class="ln">usa_indice = plan.startswith("SEARCH")</span>
+<span class="ln">print(f"  {'pasa   ' if usa_indice else 'FALLA  '} la consulta del día usa un índice: {plan}")</span>
+<span class="ln">pasan += usa_indice</span>
+<span class="ln">print(f"\n{pasan} de 8 criterios")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 44 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Ahora el SQL. <b>Camino sin asistente:</b> guarda esta respuesta de referencia como <code>reservas.sql</code> en la carpeta <code>bd</code> (es el esquema de este capítulo, adaptado a SQLite: la clave es <code>INTEGER PRIMARY KEY</code> y la fecha lleva su propio <code>CHECK</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE reservas (</span>
+<span class="ln">  id          INTEGER PRIMARY KEY,</span>
+<span class="ln">  cliente_id  INTEGER NOT NULL REFERENCES clientes (id) ON DELETE RESTRICT,</span>
+<span class="ln">  sucursal_id INTEGER NOT NULL REFERENCES sucursales (id) ON DELETE RESTRICT,</span>
+<span class="ln">  fecha_hora  TIMESTAMP NOT NULL CHECK (datetime(fecha_hora) IS NOT NULL),</span>
+<span class="ln">  personas    INTEGER NOT NULL CHECK (personas BETWEEN 1 AND 12),</span>
+<span class="ln">  estado      TEXT NOT NULL DEFAULT 'pendiente'</span>
+<span class="ln">              CHECK (estado IN ('pendiente', 'confirmada', 'cancelada', 'cumplida')),</span>
+<span class="ln">  creada_en   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,</span>
+<span class="ln">  UNIQUE (cliente_id, sucursal_id, fecha_hora)</span>
+<span class="ln">);</span>
+<span class="ln">CREATE INDEX reservas_sucursal_id_fecha_hora_idx ON reservas (sucursal_id, fecha_hora);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Camino con asistente (opcional):</b> pega el «Prompt para el esquema de reservas» de este capítulo y guarda el SQL que devuelva en <code>reservas.sql</code> (sin el texto de alrededor). En los dos casos, ejecuta:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python revisar_reservas.py reservas.sql</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 revisar_reservas.py reservas.sql</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Mira qué criterios fallan, si alguno (con la referencia deben pasar los ocho). Para cada uno, busca en tu <code>reservas.sql</code> la línea que lo habría evitado.</span></li><li><span>Provoca un fallo a propósito: borra de <code>reservas.sql</code> la línea <code>UNIQUE (…)</code> (y la coma de la línea anterior) y corre el script otra vez: la reserva duplicada pasa a «FALLA». Con un asistente, pide la corrección con una frase («falta que una reserva no pueda repetirse: agrega un UNIQUE»).</span></li><li><span>Compara con el esquema de la demo de la primera sección: guárdalo como <code>reservas_demo.sql</code> y corre <code>python revisar_reservas.py reservas_demo.sql</code> (en macOS y Linux, <code>python3</code>). Con un asistente, repite con el prompt corto.</span></li><li><span>Cuando pasen las ocho, cárgala de verdad en una copia de tu base, <code>reservas.db</code> (así <code>cafeteria.db</code> queda intacta; si repites el comando, la copia se rehace desde cero), y cuenta sus filas: debe dar 0, porque todavía no hay reservas.</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python -c "import shutil, sqlite3; shutil.copy('cafeteria.db', 'reservas.db'); sqlite3.connect('reservas.db').executescript(open('reservas.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "import sqlite3; print(sqlite3.connect('reservas.db').execute('SELECT COUNT(*) FROM reservas').fetchone()[0])"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 -c "import shutil, sqlite3; shutil.copy('cafeteria.db', 'reservas.db'); sqlite3.connect('reservas.db').executescript(open('reservas.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "import sqlite3; print(sqlite3.connect('reservas.db').execute('SELECT COUNT(*) FROM reservas').fetchone()[0])"</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> con el prompt completo, lo esperable es que pasen las ocho pruebas, y si alguna falla, esa línea es la que tienes que volver a pedir: la respuesta de un asistente varía de una vez a otra, y por eso el script comprueba el comportamiento y no el texto. Con el prompt corto, lo habitual es que la base acepte casi todo lo que debería rechazar, en particular la sucursal inexistente (SQLite no aplica las claves foráneas sin <code>PRAGMA foreign_keys = ON</code>, y el script lo enciende), y que la consulta del día recorra toda la tabla. Fíjate también en lo que el script no mide: si eligió bien el <code>ON DELETE</code>, si los nombres siguen la convención o si el <code>CHECK</code> del rango de personas es el que querías. Eso lo revisa una persona.</p></div></section>
+<section><h2>Revisar lo generado: la lista de criterios y las pruebas contra una copia con datos realistas</h2><div class="prose"><p>Lo que el asistente genera es un <b>borrador de un colega rápido que no conoce tu negocio</b>: se lee con más desconfianza que el código propio, no con menos. La revisión tiene dos partes: una lista de criterios, para no olvidar nada, y una prueba contra datos parecidos a los de producción. Cada criterio tiene su capítulo y su forma de comprobarlo:</p><div class="tbl"><table><thead><tr><th>#</th><th>Criterio</th><th>Cómo se comprueba</th><th>Capítulo</th></tr></thead><tbody><tr><td>1</td><td>Toda tabla tiene clave primaria</td><td>Mirar el <code>CREATE TABLE</code></td><td>2</td></tr><tr><td>2</td><td>Toda relación es una clave foránea con <code>ON DELETE</code> decidido</td><td>Prueba: insertar un hijo huérfano y borrar un padre</td><td>6</td></tr><tr><td>3</td><td><code>NOT NULL</code> salvo donde <code>NULL</code> significa algo</td><td>Prueba: insertar con una columna vacía</td><td>2</td></tr><tr><td>4</td><td>Los dominios están en <code>CHECK</code> y <code>UNIQUE</code>, no solo en la aplicación</td><td>Prueba: insertar un valor fuera de rango y un duplicado</td><td>6</td></tr><tr><td>5</td><td>Dinero en <code>NUMERIC</code>, instantes en <code>TIMESTAMP</code>, nunca texto</td><td>Mirar los tipos; probar una fecha inválida</td><td>6</td></tr><tr><td>6</td><td>Sin datos copiados de otra tabla (tercera forma normal)</td><td>Preguntar por cada columna: ¿depende solo de la clave?</td><td>8</td></tr><tr><td>7</td><td>Cada clave foránea y cada consulta frecuente tiene índice, y ninguno sobra</td><td><code>EXPLAIN</code> antes y después</td><td>9 y 10</td></tr><tr><td>8</td><td>Las consultas usan parámetros y no funciones sobre columnas indexadas</td><td>Leer la consulta y su plan</td><td>3 y 10</td></tr><tr><td>9</td><td>La migración es por pasos, con <code>lock_timeout</code> y sin <code>UPDATE</code> masivo</td><td>Leer el orden de los pasos y qué bloqueo toma cada uno</td><td>11 y 12</td></tr><tr><td>10</td><td>Cada paso de la migración tiene reversa probada</td><td>Ejecutar la reversa en una copia</td><td>11</td></tr><tr><td>11</td><td>El archivo de instrucciones se siguió (nombres, tipos)</td><td>Comparar con <code>AGENTS.md</code></td><td>14</td></tr><tr><td>12</td><td>Las pruebas con datos realistas pasan</td><td>La sección siguiente</td><td>14</td></tr></tbody></table></div><p>Una buena parte de esta lista se vuelve <b>automática</b>: las ocho pruebas del script de la práctica cubren los criterios 2, 3, 4, 5 y 7 (el 1, el 6 y los demás los revisa una persona), y se pueden pedir como parte del «terminado» del prompt. Para las migraciones existen herramientas que leen el SQL y avisan de las operaciones peligrosas (un <code>UPDATE</code> masivo, un índice sin <code>CONCURRENTLY</code>, un <code>ALTER</code> sin <code>lock_timeout</code>): <code>squawk</code> para PostgreSQL y <code>strong_migrations</code> para Rails son dos ejemplos del mercado. Lo que no se automatiza es el criterio 6 y la intención: solo una persona sabe que el 12 es el límite de personas por reserva.</p></div><figure class="fig fig-esquema" id="14-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:720px" role="img" aria-label="El circuito de la revisión. Un ciclo de cinco cajas: el prompt, con el archivo de instrucciones; el plan y los supuestos que devuelve el asistente; el SQL generado; las pruebas y la lista de criterios sobre una copia con datos realistas; y la decisión de aprobar. Una flecha de falló un criterio vuelve de las pruebas al prompt, con la frase de corrección. Solo lo que pasa por todas las cajas llega a producción." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f145-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f145-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f145-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f145-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f145-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f145-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f145-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">NADA LLEGA A PRODUCCIÓN SIN PASAR POR LA LISTA Y POR LA COPIA</text>
+<rect x="20" y="90" width="140" height="100" rx="6" class="c-tra" />
+<text x="90" y="116" class="t t-b" text-anchor="middle">1 · Prompt</text>
+<text x="90" y="142" class="t t-s" text-anchor="middle">con el archivo</text>
+<text x="90" y="157" class="t t-s" text-anchor="middle">de instrucciones</text>
+<rect x="190" y="90" width="140" height="100" rx="6" class="c-apl" />
+<text x="260" y="116" class="t t-b" text-anchor="middle">2 · Plan</text>
+<text x="260" y="142" class="t t-s" text-anchor="middle">y supuestos del</text>
+<text x="260" y="157" class="t t-s" text-anchor="middle">asistente</text>
+<rect x="360" y="90" width="140" height="100" rx="6" class="c-fis" />
+<text x="430" y="116" class="t t-b" text-anchor="middle">3 · SQL</text>
+<text x="430" y="142" class="t t-s" text-anchor="middle">esquema, consultas,</text>
+<text x="430" y="157" class="t t-s" text-anchor="middle">migración, reversa</text>
+<rect x="530" y="90" width="140" height="100" rx="6" class="c-red" />
+<text x="600" y="116" class="t t-b" text-anchor="middle">4 · Pruebas</text>
+<text x="600" y="142" class="t t-s" text-anchor="middle">criterios + copia</text>
+<text x="600" y="157" class="t t-s" text-anchor="middle">con datos reales</text>
+<rect x="700" y="90" width="140" height="100" rx="6" class="c-enl" />
+<text x="770" y="116" class="t t-b" text-anchor="middle">5 · Aprobar</text>
+<text x="770" y="142" class="t t-s" text-anchor="middle">una persona</text>
+<text x="770" y="157" class="t t-s" text-anchor="middle">decide</text>
+<line x1="162" y1="140" x2="188" y2="140" class="ln s-red" marker-end="url(#f145-red)" style="stroke-width:1.8"/>
+<line x1="332" y1="140" x2="358" y2="140" class="ln s-red" marker-end="url(#f145-red)" style="stroke-width:1.8"/>
+<line x1="502" y1="140" x2="528" y2="140" class="ln s-red" marker-end="url(#f145-red)" style="stroke-width:1.8"/>
+<line x1="672" y1="140" x2="698" y2="140" class="ln s-red" marker-end="url(#f145-red)" style="stroke-width:1.8"/>
+<path d="M600 192 L600 262 L90 262 L90 194" class="ln s-warm" marker-end="url(#f145-warm)" style="fill:none" style="stroke-width:2"/>
+<rect x="240" y="246" width="270" height="32" rx="6" class="caja" />
+<text x="375" y="266" class="t t-s t-b" text-anchor="middle">falló un criterio: se corrige el prompt</text>
+<text x="375" y="304" class="t t-s t-m" text-anchor="middle">y se repite el ciclo</text>
+<text x="770" y="216" class="t t-s t-b" text-anchor="middle">producción</text>
+<line x1="770" y1="192" x2="770" y2="204" class="ln s-enl" marker-end="url(#f145-enl)" />
+<rect x="20" y="330" width="820" height="52" rx="6" class="caja" />
+<text x="34" y="352" class="t t-s" text-anchor="start">Cada vuelta mejora además el archivo de instrucciones: lo que faltó en el prompt, y se volvió a pedir, pasa a ser una regla.</text>
+<text x="34" y="370" class="t t-s t-m" text-anchor="start">Mientras más difícil de deshacer es el cambio (datos, restricciones, migraciones), más estricta es la puerta 4.</text>
+</svg></div><figcaption><b>El circuito de la revisión.</b> Un ciclo con cinco cajas: el prompt (con el archivo de instrucciones), el plan y los supuestos que devuelve el asistente, el SQL generado, las pruebas y la lista de criterios sobre una copia con datos realistas y, a la derecha, la decisión de aprobar o volver a pedir. Una flecha de «falló un criterio» vuelve del paso de pruebas al prompt, con la frase de corrección. Solo lo que pasa por todas las cajas llega a producción.</figcaption></figure><div class="prose"><p>La segunda parte es la <b>copia con datos realistas</b>. Una migración que funciona con diez filas dice poco: el optimizador elige otros planes con más datos (capítulo 10), un <code>UPDATE</code> de un millón de filas se comporta distinto, y una restricción nueva puede chocar con datos viejos que nadie recordaba. La copia se hace así: se <b>restaura una copia de seguridad reciente</b> en un servidor de pruebas (el mismo motor y la misma versión que producción; las copias y su recuperación son el <a href="11-transacciones-y-recuperacion.html">capítulo 11</a>); se <b>enmascaran los datos personales</b> (los correos y teléfonos se reemplazan por valores falsos con la misma forma, porque una copia con datos reales de clientes es un riesgo: la protección de datos personales está en <a href="https://aaramirez.github.io/proteccion-de-datos/temario.html" target="_blank" rel="noopener">Protección de datos</a>, y el borrado y la retención, en <a href="https://aaramirez.github.io/ingenieria-de-datos/11-retencion-archivo-y-borrado.html" target="_blank" rel="noopener">Ingeniería de datos</a>); y se comprueba que la copia tenga <b>volumen y forma parecidos</b>: el mismo orden de magnitud de filas y distribuciones parecidas (que no todos los pedidos sean de una misma sucursal, por ejemplo), porque el plan depende de las estadísticas. Sobre esa copia se ejecuta la migración <b>con su cronómetro</b>, se corre <code>EXPLAIN ANALYZE</code> de las consultas nuevas y, si se puede, se aplica una carga parecida a la real mientras corre la migración (PostgreSQL trae <code>pgbench</code>, una herramienta pública de carga). Lo que se aprende es cuánto tarda cada paso y qué bloquea.</p></div><div class="caso"><b>Un caso real</b><p>Herramientas públicas de migración segura, como <code>strong_migrations</code> para Rails, coinciden en las mismas prohibiciones: no crear un índice sin <code>CONCURRENTLY</code>, no cambiar el tipo de una columna con un <code>ALTER</code> directo, no renombrar una columna que el código viejo todavía usa. Cada regla nació de una migración que congeló una tabla en horas de máxima venta. Un archivo de instrucciones que las repita le ahorra al asistente aprenderlas del modo difícil.</p></div><div class="ml"><b>En la práctica</b><p>Tres hábitos al usar un asistente en una base de producción. <b>Uno</b>: el archivo de instrucciones vive en el repositorio y se mejora cada vez que una revisión encuentra algo que faltaba; cada «se me olvidó pedirlo» es una línea nueva. <b>Dos</b>: ninguna migración se aprueba sin su reversa probada y su tiempo medido en una copia. <b>Tres</b>: el asistente propone y tú decides; los supuestos, el <code>ON DELETE</code>, el límite de personas y el orden de los pasos son decisiones del negocio.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Las restricciones, los índices y la reversa de una migración <b>se piden por escrito y se comprueban</b>; el asistente no los supone. Lo que no se pide se queda en el camino feliz: un esquema que acepta cero personas, una consulta que recorre la tabla y una migración que congela las cajas. El archivo de instrucciones de la base fija una vez las convenciones (nombres, tipos, <code>NOT NULL</code>, claves foráneas, índices); un prompt por pieza pide el esquema con sus supuestos, las consultas con su <code>EXPLAIN</code> y las migraciones con <b>expandir y contraer</b>: columna nullable, aplicación que escribe, restricción de valores <code>NOT VALID</code>, relleno por lotes, validación y recién entonces <code>NOT NULL</code>, cada paso con su reversa. Y una lista de criterios, más las pruebas contra una copia con datos realistas, decide si lo generado llega a producción. Mientras más difícil es deshacer un error, más se pide y más se comprueba.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué el esquema generado con un prompt corto acepta «mañana por la tarde» como fecha?</summary><p>Porque nadie pidió el tipo: sin esa instrucción el asistente lo declara como texto, y SQLite, que no valida el tipo de la columna, acepta cualquier valor. Hay que pedir <code>TIMESTAMP</code> y, en SQLite, un <code>CHECK</code> que compruebe que <code>datetime(fecha_hora)</code> no es nulo.</p></details><details><summary>¿Por qué un <code>UPDATE</code> de un millón de filas dentro de la misma transacción que un <code>ALTER TABLE</code> congela la tabla?</summary><p>Porque el <code>ALTER</code> toma un bloqueo exclusivo sobre la tabla y lo conserva hasta el <code>COMMIT</code>; mientras el <code>UPDATE</code> corre, nadie puede leer ni escribir en ella.</p></details><details><summary>¿Qué hacen <code>NOT VALID</code> y <code>VALIDATE CONSTRAINT</code>, y por qué se usan juntos?</summary><p><code>NOT VALID</code> agrega la restricción con un bloqueo breve, la aplica a todo <code>INSERT</code> y <code>UPDATE</code> desde ese momento y no revisa las filas viejas. <code>VALIDATE</code> las revisa después con un bloqueo que permite lecturas y escrituras. Juntos permiten agregar una restricción a una tabla grande sin congelarla.</p></details><details><summary>¿Para qué sirve <code>lock_timeout</code> en una migración, aunque el <code>ALTER</code> sea instantáneo?</summary><p>Porque el <code>ALTER</code> necesita el bloqueo exclusivo un momento, y si una transacción larga tiene la tabla, espera; las consultas nuevas hacen cola detrás de él. Con <code>lock_timeout</code> el <code>ALTER</code> se rinde y la cola se libera; se reintenta más tarde.</p></details><details><summary>Un asistente crea un segundo índice sobre <code>cliente_id</code> en <code>reservas</code>, que ya tiene <code>UNIQUE (cliente_id, sucursal_id, fecha_hora)</code>. ¿Qué problema hay?</summary><p>El índice del <code>UNIQUE</code> ya empieza por <code>cliente_id</code> y sirve para buscar por cliente, así que el segundo no aporta nada y encarece cada inserción. Hay que pedirle que justifique cada índice con la consulta que lo usa.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué niveles de bloqueo tiene PostgreSQL (<code>ACCESS SHARE</code>, <code>ROW EXCLUSIVE</code>, <code>SHARE UPDATE EXCLUSIVE</code>, <code>ACCESS EXCLUSIVE</code>…) y cuáles son incompatibles entre sí?<small>Pista: busca «PostgreSQL explicit locking table-level lock modes conflict».</small></li><li>¿Qué es <code>pg_repack</code> y cuándo se usa en lugar de un <code>VACUUM FULL</code> para recuperar el espacio que deja un <code>UPDATE</code> masivo?<small>Pista: busca «pg_repack bloat VACUUM FULL lock».</small></li><li>¿Cómo hacen herramientas como <code>gh-ost</code> o <code>pt-online-schema-change</code> un cambio de esquema en MySQL sin bloquear la tabla?<small>Pista: busca «gh-ost online schema change triggers binlog».</small></li><li>¿Qué diferencia hay entre un <code>CHECK</code> y un tipo <code>ENUM</code> o un dominio (<code>CREATE DOMAIN</code>) para restringir los estados de una reserva, y qué cuesta cambiar cada uno después?<small>Pista: busca «PostgreSQL enum vs check constraint migration».</small></li><li>¿Qué es una prueba de contrato de esquema, y cómo se comprueba en un pipeline de integración continua que una migración nueva no rompe a la versión anterior de la aplicación?<small>Pista: busca «schema migration CI backward compatible expand contract».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.postgresql.org/docs/current/explicit-locking.html" target="_blank" rel="noopener">PostgreSQL: bloqueos explícitos <small>qué bloqueo toma cada comando y con cuáles choca, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/sql-altertable.html" target="_blank" rel="noopener">PostgreSQL: ALTER TABLE <small><code>NOT VALID</code>, <code>VALIDATE CONSTRAINT</code> y el detalle de qué reescribe cada cambio, en inglés</small></a><a class="vid" href="https://github.com/ankane/strong_migrations" target="_blank" rel="noopener">strong_migrations <small>el catálogo de migraciones peligrosas y su alternativa segura, con ejemplos, en inglés</small></a><a class="vid" href="https://squawkhq.com/" target="_blank" rel="noopener">squawk <small>un <i>linter</i> (programa que lee el SQL y avisa de malas prácticas sin ejecutarlo) para migraciones de PostgreSQL, en inglés</small></a><a class="vid" href="https://martinfowler.com/bliki/ParallelChange.html" target="_blank" rel="noopener">Martin Fowler: ParallelChange <small>el patrón «expandir, migrar, contraer» explicado por quien lo nombró, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="14-lab-1"]');
+const $=s=>raiz.querySelector(s);
+/* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+   Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+function bdListo(){
+  if(window.bdSQL)return Promise.resolve(window.bdSQL);
+  if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+    const s=document.createElement('script');s.src='assets/bd.js';
+    s.onload=()=>ok(window.bdSQL);
+    s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+    document.head.appendChild(s);});
+  return window.bdSQLcarga;
+}
+/* ---- fin del cargador ---- */
+const LINEAS=[
+ {k:'nn',t:'Todas las columnas son NOT NULL.',p:'- Todas las columnas NOT NULL.'},
+ {k:'ck',t:'personas entre 1 y 12; estado solo pendiente, confirmada, cancelada o cumplida (CHECK).',p:'- personas es un entero entre 1 y 12. estado es uno de: pendiente, confirmada, cancelada, cumplida.'},
+ {k:'fk',t:'cliente_id y sucursal_id son claves foráneas, ON DELETE RESTRICT.',p:'- cliente_id y sucursal_id son claves foráneas, ON DELETE RESTRICT.'},
+ {k:'un',t:'Un cliente no repite reserva en la misma sucursal a la misma hora (UNIQUE).',p:'- Un cliente no puede tener dos reservas en la misma sucursal a la misma hora: UNIQUE.'},
+ {k:'fe',t:'fecha_hora es un TIMESTAMP, nunca texto (y se comprueba que sea una fecha).',p:'- fecha_hora es un TIMESTAMP, nunca texto.'},
+ {k:'ix',t:'Un índice para «las reservas de una sucursal en un día».',p:'- Un índice para la consulta «las reservas de una sucursal en un día».'}
+];
+const sel={};LINEAS.forEach(l=>{sel[l.k]=false;});
+let db=null;
+function decir(t){const o=$('#c14l1-out');o.innerHTML='';const s=document.createElement('span');s.textContent=t;o.appendChild(s);}
+function esquema(){
+  const f=sel.nn?' NOT NULL':'';
+  const cl=['  id          INTEGER PRIMARY KEY'];
+  cl.push('  cliente_id  INTEGER'+f+(sel.fk?' REFERENCES clientes (id) ON DELETE RESTRICT':''));
+  cl.push('  sucursal_id INTEGER'+f+(sel.fk?' REFERENCES sucursales (id) ON DELETE RESTRICT':''));
+  cl.push('  fecha_hora  '+(sel.fe?'TIMESTAMP':'TEXT')+f+(sel.fe?' CHECK (fecha_hora IS NULL OR datetime(fecha_hora) IS NOT NULL)':''));
+  cl.push('  personas    INTEGER'+f+(sel.ck?' CHECK (personas BETWEEN 1 AND 12)':''));
+  cl.push('  estado      TEXT'+(sel.nn?' NOT NULL':'')+" DEFAULT 'pendiente'"+(sel.ck?" CHECK (estado IN ('pendiente', 'confirmada', 'cancelada', 'cumplida'))":''));
+  if(sel.un)cl.push('  UNIQUE (cliente_id, sucursal_id, fecha_hora)');
+  let s='CREATE TABLE reservas (\n'+cl.join(',\n')+'\n);';
+  if(sel.ix)s+='\nCREATE INDEX reservas_sucursal_id_fecha_hora_idx ON reservas (sucursal_id, fecha_hora);';
+  return s;
+}
+function pinta(){
+  const base='Crea la tabla reservas para la base de la cafetería (SQLite):\nid, cliente_id, sucursal_id, fecha_hora, personas y estado.';
+  const extra=LINEAS.filter(l=>sel[l.k]).map(l=>l.p);
+  $('#c14l1-prompt').textContent=base+(extra.length?'\nCon estas condiciones:\n'+extra.join('\n'):'');
+  $('#c14l1-sql').textContent=esquema();
+  raiz.querySelectorAll('#c14l1-lin input').forEach(i=>{i.checked=sel[i.dataset.k];});
+}
+function iniciar(){
+  const c=$('#c14l1-lin');
+  LINEAS.forEach(l=>{const lb=document.createElement('label');const i=document.createElement('input');i.type='checkbox';i.dataset.k=l.k;
+    i.addEventListener('change',()=>{sel[l.k]=i.checked;pinta();$('#c14l1-res').textContent='';decir('Cambiaste el prompt: pulsa «Probar el esquema».');});
+    lb.appendChild(i);const sp=document.createElement('span');sp.textContent=l.t;lb.appendChild(sp);c.appendChild(lb);});
+  $('#c14l1-corto').addEventListener('click',()=>{LINEAS.forEach(l=>{sel[l.k]=false;});pinta();$('#c14l1-res').textContent='';decir('Prompt corto: ninguna condición. Pulsa «Probar el esquema».');});
+  $('#c14l1-completo').addEventListener('click',()=>{LINEAS.forEach(l=>{sel[l.k]=true;});pinta();$('#c14l1-res').textContent='';decir('Prompt completo: todas las condiciones. Pulsa «Probar el esquema».');});
+  $('#c14l1-probar').addEventListener('click',probar);
+  pinta();
+}
+const INS="INSERT INTO reservas (cliente_id, sucursal_id, fecha_hora, personas, estado) VALUES ";
+const PRUEBAS=[
+ {c:'personas = 0',sql:INS+"(15, 3, '2026-04-10 13:01', 0, 'pendiente')",linea:'personas entre 1 y 12 (CHECK)'},
+ {c:'un estado inventado («quizás»)',sql:INS+"(15, 3, '2026-04-10 13:02', 4, 'quizás')",linea:'estado con valores fijos (CHECK)'},
+ {c:'una sucursal que no existe (99)',sql:INS+"(15, 99, '2026-04-10 13:03', 4, 'pendiente')",linea:'claves foráneas'},
+ {c:'un cliente que no existe (999)',sql:INS+"(999, 3, '2026-04-10 13:04', 4, 'pendiente')",linea:'claves foráneas'},
+ {c:'fecha_hora nula',sql:INS+"(15, 3, NULL, 4, 'pendiente')",linea:'NOT NULL'},
+ {c:'la misma reserva dos veces',sql:INS+"(15, 3, '2026-04-10 13:00', 4, 'pendiente')",linea:'UNIQUE'},
+ {c:'«mañana por la tarde» como fecha',sql:INS+"(15, 3, 'mañana por la tarde', 4, 'pendiente')",linea:'TIMESTAMP con comprobación'}
+];
+function celda(tr,txt,cls){const td=tr.insertCell();if(cls)td.className=cls;td.textContent=txt;return td;}
+async function probar(){
+  const res=$('#c14l1-res');
+  try{
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    if(!db)db=await bd.sqlite();
+    let r=bd.correr(db,'DROP TABLE IF EXISTS reservas;');
+    r=bd.correr(db,esquema());
+    if(r.error){decir('El motor rechazó el esquema: '+r.error);return;}
+    const v=bd.correr(db,INS+"(15, 3, '2026-04-10 13:00', 4, 'pendiente')");
+    const tb=document.createElement('table');tb.className='c14l1-t';
+    const h=tb.createTHead().insertRow();['Prueba','Qué hizo la base','','Lo evita'].forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th);});
+    const cu=tb.createTBody();
+    let pasan=0;
+    const tr0=cu.insertRow();celda(tr0,'una reserva válida (control)');celda(tr0,v.error?'la rechazó: '+v.error:'la aceptó');celda(tr0,v.error?'✗':'✓',v.error?'mal':'ok');celda(tr0,'—');
+    PRUEBAS.forEach(p=>{
+      const q=bd.correr(db,p.sql);
+      const rech=!!q.error;if(rech)pasan++;
+      const tr=cu.insertRow();celda(tr,p.c);
+      celda(tr,rech?'la rechazó: '+q.error.replace(/^.*?: /,''):'la aceptó');
+      celda(tr,rech?'✓':'✗',rech?'ok':'mal');celda(tr,p.linea);
+    });
+    const e=bd.correr(db,"EXPLAIN QUERY PLAN SELECT id FROM reservas WHERE sucursal_id = 3 AND fecha_hora >= '2026-04-10' AND fecha_hora < '2026-04-11'");
+    let plan='';
+    if(e.resultados.length){const f=e.resultados[0].filas[0];plan=String(f[f.length-1]);}
+    const usa=/^SEARCH/.test(plan);if(usa)pasan++;
+    const tr=cu.insertRow();celda(tr,'la consulta de las reservas del día');celda(tr,plan||'(sin plan)');celda(tr,usa?'✓':'✗',usa?'ok':'mal');celda(tr,'un índice por sucursal y hora');
+    res.textContent='';res.appendChild(tb);
+    const n=document.createElement('p');n.className='c14l1-nota';n.textContent=pasan+' de 8 criterios';res.appendChild(n);
+    let m;
+    if(pasan===8)m='Con este prompt el esquema resiste las ocho pruebas: cada línea que pediste cierra una puerta.';
+    else if(pasan===0)m='Con este prompt la base acepta todo lo que no debería: una reserva para cero personas, para una sucursal que no existe, sin fecha y repetida, y la consulta del día recorre toda la tabla. Es el esquema de la demo.';
+    else m='Pasan '+pasan+' de 8. Mira en la tabla qué prueba falla y qué línea del prompt (la última columna) la habría evitado: marca esa línea y vuelve a probar.';
+    decir(m);
+  }catch(err){decir('No se pudo cargar el motor: '+err.message+'. Revisa tu conexión y vuelve a intentar.');}
+}
+iniciar();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="14-lab-2"]');
+const $=s=>raiz.querySelector(s);
+/* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+   Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+function bdListo(){
+  if(window.bdSQL)return Promise.resolve(window.bdSQL);
+  if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+    const s=document.createElement('script');s.src='assets/bd.js';
+    s.onload=()=>ok(window.bdSQL);
+    s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+    document.head.appendChild(s);});
+  return window.bdSQLcarga;
+}
+/* ---- fin del cargador ---- */
+const U=20000,S=200000,PAUSA=0.5,TIMEOUT=30;
+function fmt(s){
+  if(s<1)return (s*1000).toFixed(0).replace('.',',')+' ms';
+  if(s<60)return s.toFixed(1).replace('.',',')+' s';
+  const m=Math.floor(s/60),r=Math.round(s-m*60);
+  if(m<60)return m+' min '+r+' s';
+  const h=Math.floor(m/60);return h+' h '+(m-h*60)+' min';
+}
+function nf(x){return Math.round(x).toLocaleString('es');}
+function modelo(){
+  const N=+$('#c14l2-n').value,r=+$('#c14l2-r').value,B=+$('#c14l2-b').value;
+  const Tn=N/U+N/S;                         // ingenua: todo dentro del bloqueo exclusivo
+  const lotes=Math.ceil(N/B),tLote=B/U,tBack=lotes*(tLote+PAUSA);
+  const tVal=2*N/S;                         // dos VALIDATE CONSTRAINT
+  const seg=[{t0:0,d:0.05,tipo:'rojo',tx:'1'},{t0:0.05,d:0.05,tipo:'rojo',tx:'3'},{t0:0.1,d:tBack,tipo:'amar',tx:'4'},{t0:0.1+tBack,d:tVal,tipo:'verde',tx:'5'},{t0:0.1+tBack+tVal,d:0.05,tipo:'rojo',tx:'5'}];
+  const Ts=0.1+tBack+tVal+0.05;
+  return{N,r,B,Tn,lotes,tLote,tBack,tVal,seg,Ts,max:Math.max(Tn,Ts)};
+}
+function dibuja(m,t){
+  const svg=$('#c14l2-svg');const W=820,x0=150,x1=800,esc=(x1-x0)/m.max;
+  const X=s=>x0+s*esc;
+  let h='';
+  h+='<text x="10" y="58" font-size="12" font-weight="700">Ingenua</text><text x="10" y="74" font-size="10" class="m">una transacción</text>';
+  h+='<text x="10" y="148" font-size="12" font-weight="700">Expandir y</text><text x="10" y="164" font-size="12" font-weight="700">contraer</text><text x="10" y="180" font-size="10" class="m">seis pasos</text>';
+  h+='<line class="eje" x1="'+x0+'" y1="200" x2="'+x1+'" y2="200"/>';
+  for(let i=0;i<=4;i++){const s=m.max*i/4;h+='<line class="eje" x1="'+X(s)+'" y1="196" x2="'+X(s)+'" y2="204"/><text x="'+X(s)+'" y="219" font-size="10" text-anchor="'+(i===4?'end':i===0?'start':'middle')+'" class="m">'+fmt(s)+'</text>';}
+  // ingenua
+  h+='<rect class="rojo" style="fill-opacity:.25" x="'+x0+'" y="36" width="'+Math.max(2,m.Tn*esc)+'" height="52" rx="4"/>';
+  h+='<text x="'+(x0+8)+'" y="58" font-size="11" font-weight="700">ACCESS EXCLUSIVE: nadie lee ni escribe pedidos</text><text x="'+(x0+8)+'" y="76" font-size="10" class="m">ADD COLUMN + UPDATE + SET NOT NULL, hasta el COMMIT ('+fmt(m.Tn)+')</text>';
+  // segura
+  m.seg.forEach(sg=>{
+    const w=Math.max(2.5,sg.d*esc);
+    h+='<rect class="'+sg.tipo+'" style="fill-opacity:'+(sg.tipo==='rojo'?'.9':'.4')+'" x="'+X(sg.t0)+'" y="124" width="'+w+'" height="'+(sg.tipo==='rojo'?'66':'52')+'" rx="2"/>';
+  });
+  const bx=X(m.seg[2].t0),bw=m.seg[2].d*esc;
+  if(bw>90)h+='<text x="'+(bx+bw/2)+'" y="154" font-size="11" font-weight="700" text-anchor="middle">④ '+nf(m.lotes)+' lotes de '+nf(m.B)+' filas</text><text x="'+(bx+bw/2)+'" y="170" font-size="10" class="m" text-anchor="middle">solo bloquean las filas del lote</text>';
+  const vx=X(m.seg[3].t0),vw=m.seg[3].d*esc;
+  if(vw>70)h+='<text x="'+(vx+vw/2)+'" y="154" font-size="11" font-weight="700" text-anchor="middle">⑤ VALIDATE</text><text x="'+(vx+vw/2)+'" y="170" font-size="10" class="m" text-anchor="middle">sin bloquear</text>';
+  // instante
+  const tx=X(t);
+  h+='<line class="ahora" x1="'+tx+'" y1="28" x2="'+tx+'" y2="200"/>';
+  svg.innerHTML=h;
+}
+function tabla(m){
+  const fallan=m.r*Math.max(0,m.Tn-TIMEOUT);
+  const filas=[
+    ['Bloqueo total de la tabla',fmt(m.Tn)+' (de punta a punta)','≈ 0,15 s en total, en tres cambios de catálogo'],
+    ['Peticiones que esperan',nf(m.r*m.Tn),'0 (solo las que toquen las filas del lote en curso, hasta '+fmt(m.tLote)+')'],
+    ['Peticiones que fallan por tiempo (a los '+TIMEOUT+' s)',nf(fallan),'0'],
+    ['Duración total de la migración',fmt(m.Tn),fmt(m.Ts)],
+    ['Lo que deja la tabla','una versión nueva de cada una de las '+nf(m.N)+' filas, de golpe','el vacuum limpia a medida que avanzan los lotes']
+  ];
+  let h='<table class="c14l2-t"><thead><tr><th></th><th>Migración ingenua</th><th>Expandir y contraer</th></tr></thead><tbody>';
+  filas.forEach(f=>{h+='<tr><td>'+f[0]+'</td><td class="n">'+f[1]+'</td><td class="s">'+f[2]+'</td></tr>';});
+  $('#c14l2-tab').innerHTML=h+'</tbody></table>';
+}
+function pinta(){
+  const m=modelo();
+  $('#c14l2-rv').textContent=m.r;
+  const t=+$('#c14l2-t').value/1000*m.max;
+  $('#c14l2-tv').textContent=fmt(t);
+  dibuja(m,t);tabla(m);
+  const espN=t<m.Tn?m.r*t:0;
+  let espS=0,lote='';
+  const b0=m.seg[2].t0,b1=b0+m.seg[2].d;
+  if(t>=b0&&t<b1)lote=' El lote en curso retiene solo sus '+nf(m.B)+' filas unos '+fmt(m.tLote)+'.';
+  else if(t>=m.seg[3].t0&&t<m.seg[3].t0+m.seg[3].d)lote=' Se está validando: lecturas y escrituras siguen pasando.';
+  const enDespues=t>m.Tn?' La ingenua ya terminó, pero dejó la tabla congelada '+fmt(m.Tn)+'.':'';
+  let msg='<b>En el instante '+fmt(t)+':</b> con la migración ingenua '+(t<m.Tn?'hay <b>'+nf(espN)+'</b> peticiones esperando (la tabla está bloqueada)':'ya no hay peticiones esperando')+'; con expandir y contraer hay <b>'+nf(espS)+'</b>.'+lote+enDespues;
+  if(m.Ts>m.Tn)msg+=' La segura tarda más en total ('+fmt(m.Ts)+' frente a '+fmt(m.Tn)+'): se paga tiempo para no bloquear a nadie.';
+  else msg+=' Aquí la segura también termina antes ('+fmt(m.Ts)+' frente a '+fmt(m.Tn)+'): con un lote más grande o una tabla más grande la ingenua se alarga mucho más.';
+  $('#c14l2-out').innerHTML='<span>'+msg+'</span>';
+}
+['c14l2-n','c14l2-r','c14l2-b','c14l2-t'].forEach(id=>$('#'+id).addEventListener('input',pinta));
+$('#c14l2-n').addEventListener('change',pinta);$('#c14l2-b').addEventListener('change',pinta);
+/* ---- los pasos seguros, de verdad, en PostgreSQL (PGlite) con los 1.800 pedidos ---- */
+let corriendo=false;
+async function pasos(){
+  if(corriendo)return;corriendo=true;
+  const log=$('#c14l2-log');log.hidden=false;log.textContent='Descargando PostgreSQL (unos 3 MB)…\n';
+  const dec=t=>{log.textContent+=t+'\n';};
+  try{
+    const bd=await bdListo();
+    const pg=await bd.pg();
+    const run=async(titulo,sql)=>{const r=await bd.correrPG(pg,sql);dec(titulo+'\n    '+sql.replace(/\s+/g,' ').slice(0,150)+'\n    → '+(r.error?'ERROR: '+r.error:'ok'+(r.cambios?' ('+r.cambios+' filas)':'')));return r;};
+    const cuenta=async()=>{const r=await bd.correrPG(pg,'SELECT count(*) FILTER (WHERE canal IS NULL) AS sin_canal, count(*) AS total FROM pedidos');return r.resultados[0].filas[0];};
+    await run("Paso 1 · expandir: columna que admite NULL","ALTER TABLE pedidos ADD COLUMN canal text");
+    let c=await cuenta();dec('    pedidos sin canal: '+c[0]+' de '+c[1]);
+    await run("Paso 2 · la aplicación v2 ya escribe canal","INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado, canal) VALUES (2801, 1, 15, 10, '2026-04-01 08:00', 'pagado', 'app')");
+    await run("Paso 3 · regla de valores (NOT VALID: vigila toda escritura nueva, no revisa las viejas)","ALTER TABLE pedidos ADD CONSTRAINT pedidos_canal_valido CHECK (canal IN ('mostrador', 'app', 'delivery')) NOT VALID");
+    await run("        prueba: actualizar un pedido viejo (sin canal) sigue funcionando","UPDATE pedidos SET estado = 'pagado' WHERE id = 1001");
+    await run("        prueba: un pedido con canal «telefono» debe fallar","INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado, canal) VALUES (2802, 1, 15, 10, '2026-04-01 08:01', 'pagado', 'telefono')");
+    let lotes=0,tot=0;
+    for(let i=0;i<50;i++){
+      const r=await bd.correrPG(pg,"UPDATE pedidos SET canal = 'mostrador' WHERE id IN (SELECT id FROM pedidos WHERE canal IS NULL ORDER BY id LIMIT 500)");
+      if(r.error){dec('Paso 4 · ERROR: '+r.error);break;}
+      if(!r.cambios)break;lotes++;tot+=r.cambios;
+    }
+    dec('Paso 4 · migrar: '+lotes+' lotes de hasta 500 filas, '+tot+' filas rellenadas (cada lote en su propia transacción)');
+    c=await cuenta();dec('    pedidos sin canal: '+c[0]+' de '+c[1]);
+    await run("Paso 5 · contraer: regla de no nulo y validar (validar no bloquea lecturas ni escrituras)","ALTER TABLE pedidos ADD CONSTRAINT pedidos_canal_no_nulo CHECK (canal IS NOT NULL) NOT VALID; ALTER TABLE pedidos VALIDATE CONSTRAINT pedidos_canal_valido; ALTER TABLE pedidos VALIDATE CONSTRAINT pedidos_canal_no_nulo");
+    await run("        poner NOT NULL (usa la restricción ya validada)","ALTER TABLE pedidos ALTER COLUMN canal SET NOT NULL; ALTER TABLE pedidos DROP CONSTRAINT pedidos_canal_no_nulo");
+    await run("        prueba: un pedido sin canal debe fallar","INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado) VALUES (2803, 1, 15, 10, '2026-04-01 08:02', 'pagado')");
+    const r=await bd.correrPG(pg,"SELECT canal, count(*) AS pedidos FROM pedidos GROUP BY canal ORDER BY 2 DESC");
+    dec('Resultado: '+r.resultados[0].filas.map(f=>f[0]+' = '+f[1]).join(' · ')+'.');
+    dec('Paso 6 · se despliega la aplicación v3 (sin COALESCE): ya no hay nada que hacer en la base.');
+    $('#c14l2-out').innerHTML='<span>Los pasos corrieron en PostgreSQL de verdad: la columna quedó <b>NOT NULL</b>, los 1.800 pedidos viejos son «mostrador», el pedido nuevo conserva «app», y los dos intentos inválidos (canal «telefono» y pedido sin canal) fallaron. Con 1.800 filas es inmediato; con un millón, lo que cambia es el paso 4, y por eso va por lotes.</span>';
+  }catch(e){dec('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  corriendo=false;
+}
+$('#c14l2-pg').addEventListener('click',pasos);
+pinta();
+})();
+</script>
+</body>
+</html>

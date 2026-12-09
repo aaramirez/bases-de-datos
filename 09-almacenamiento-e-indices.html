@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Almacenamiento e índices · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="almacenamiento-e-indices">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 09 DE 14</span><h1>Almacenamiento e índices</h1><p class="lede">Una consulta por el número de pedido tarda casi lo mismo en una tabla de mil filas que en una de mil millones, si hay un índice. Sin él, hace millones de veces más trabajo. Este capítulo abre la caja: cómo se guarda una tabla en páginas de 8 KiB, por qué un árbol B+ de tres o cuatro niveles basta para millones de filas, cuándo conviene un índice hash, compuesto, de cobertura o parcial, y cuánto cuesta mantenerlos cuando se escribe.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>El índice de un libro como analogía: no leer todo para encontrar una página</h2><div class="prose"><p>Hasta aquí el curso trató la base de datos como una caja que responde. Este capítulo la abre. Empecemos por una pregunta del gerente de Café Ejemplo: «¿qué pedidos ha hecho la clienta 15?». La tabla <code>pedidos</code> tiene 1.800 filas, y encontrar las de la clienta 15 es instantáneo. ¿Y si fueran mil millones? El motor tendría que mirar las mil millones de filas, una por una, para quedarse con las pocas que cumplen.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en un libro de 800 páginas y en la pregunta «¿en qué páginas se habla de la inflación?». Sin ayuda, hojeas el libro entero, página por página: eso es un <b>recorrido completo</b> (<i>full scan</i>). Con el <b>índice analítico</b> del final, vas a la letra I, encuentras «inflación: 112, 340, 517» y abres esas tres páginas. El índice no contiene el libro: contiene <b>las palabras ordenadas y, junto a cada una, dónde encontrarla</b>. Es pequeño, está ordenado, y por eso se busca rápido. A cambio, alguien tuvo que construirlo, y si el autor agrega un capítulo hay que actualizarlo.</p></div><div class="prose"><p>Un <b>índice</b> (<i>index</i>) de una base de datos es exactamente eso: una estructura aparte, ordenada por una o varias columnas, que guarda cada valor junto con la dirección de la fila donde está. La tabla no cambia; el índice es una copia ordenada y compacta de una parte de ella. Se crea con la orden <code>CREATE INDEX</code> (<i>create index</i>, «crear índice»), que se presenta aquí por primera vez; el <a href="06-definir-y-modificar.html">capítulo 6</a> trató las demás órdenes que definen una base:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE INDEX pedidos_cliente_idx ON pedidos (cliente_id);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resultado de la consulta es el mismo con índice y sin él: lo único que cambia es <b>cuánto trabajo</b> hace el motor. Ese trabajo se mide en <b>páginas leídas</b> (a continuación se explica qué es una página), porque leer del disco, o aun de la memoria, es lo caro. Un índice es una apuesta: pagas espacio y tiempo de escritura para que ciertas lecturas cuesten unas pocas páginas en vez de miles. El capítulo termina con el precio de esa apuesta; antes hace falta entender cómo se guarda una tabla.</p></div></section>
+<section><h2>Cómo se guarda una tabla: páginas, filas y el archivo de montículo</h2><div class="prose"><p>El motor no lee ni escribe fila por fila. Divide el almacenamiento en bloques de tamaño fijo llamados <b>páginas</b> (<i>pages</i>): 8 KiB en PostgreSQL, 4 KiB por omisión en SQLite, 16 KiB en MySQL con InnoDB. La <b>página es la unidad de entrada y salida</b>: para leer una fila, el motor trae la página entera a la memoria, y para cambiarla, escribe la página entera. Es el mismo principio de la <a href="https://aaramirez.github.io/sistemas-operativos/09-memoria-virtual.html" target="_blank" rel="noopener">memoria virtual y la paginación</a>, una capa más arriba.</p><p>Una tabla es entonces un archivo de páginas. En PostgreSQL se llama <b>archivo de montículo</b> (<i>heap file</i>): las filas están en el orden en que cupieron, sin ordenar. La tabla <code>pedidos</code> de Café Ejemplo ocupa <b>14 páginas</b>, unas 129 filas por página; <code>detalle_pedido</code>, 21; <code>clientes</code> y <code>productos</code>, una cada una.</p></div><figure class="fig fig-esquema" id="09-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:860px" role="img" aria-label="Esquema de cómo se guarda la tabla pedidos en PostgreSQL. Arriba, el archivo de la tabla es una fila de 14 páginas numeradas de 0 a 13, de 8 KiB cada una. Abajo, la página 0 ampliada: un encabezado de 24 bytes y un arreglo de ranuras que crece desde el inicio, un espacio libre en el centro y las filas, pedido 1001, 1002 y 1003, que se acomodan desde el final hacia atrás. Cada ranura apunta a una fila. La dirección de una fila es el par página y ranura." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c91-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c91-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c91-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c91-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c91-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c91-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c91-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">UNA TABLA ES UN ARCHIVO DE PÁGINAS, Y CADA PÁGINA GUARDA MUCHAS FILAS</text>
+<text x="20" y="48" class="t t-s t-b" text-anchor="start">El archivo de pedidos (el «montículo», heap): 14 páginas de 8 KiB, unas 129 filas por página</text>
+<rect x="20" y="58" width="52" height="30" rx="6" class="c-enl"/>
+<text x="46.0" y="77.0" class="t t-s t-b" text-anchor="middle">0</text>
+<rect x="78" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="104.0" y="77.0" class="t t-s t-b" text-anchor="middle">1</text>
+<rect x="136" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="162.0" y="77.0" class="t t-s t-b" text-anchor="middle">2</text>
+<rect x="194" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="220.0" y="77.0" class="t t-s t-b" text-anchor="middle">3</text>
+<rect x="252" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="278.0" y="77.0" class="t t-s t-b" text-anchor="middle">4</text>
+<rect x="310" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="336.0" y="77.0" class="t t-s t-b" text-anchor="middle">5</text>
+<rect x="368" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="394.0" y="77.0" class="t t-s t-b" text-anchor="middle">6</text>
+<rect x="426" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="452.0" y="77.0" class="t t-s t-b" text-anchor="middle">7</text>
+<rect x="484" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="510.0" y="77.0" class="t t-s t-b" text-anchor="middle">8</text>
+<rect x="542" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="568.0" y="77.0" class="t t-s t-b" text-anchor="middle">9</text>
+<rect x="600" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="626.0" y="77.0" class="t t-s t-b" text-anchor="middle">10</text>
+<rect x="658" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="684.0" y="77.0" class="t t-s t-b" text-anchor="middle">11</text>
+<rect x="716" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="742.0" y="77.0" class="t t-s t-b" text-anchor="middle">12</text>
+<rect x="774" y="58" width="52" height="30" rx="6" class="caja"/>
+<text x="800.0" y="77.0" class="t t-s t-b" text-anchor="middle">13</text>
+<text x="20" y="108" class="t t-xs t-m" text-anchor="start">páginas</text>
+<line x1="46" y1="90" x2="46" y2="128" class="ln" marker-end="url(#c91-m)"/>
+<text x="56" y="120" class="t t-xs t-m" text-anchor="start">la página 0, ampliada</text>
+<rect x="20" y="130" width="820" height="140" rx="6" class="caja"/>
+<rect x="30" y="140" width="110" height="36" rx="6" class="c-fis"/>
+<text x="85.0" y="154.5" class="t t-s" text-anchor="middle">encabezado</text>
+<text x="85.0" y="169.5" class="t t-xs t-m" text-anchor="middle">24 bytes</text>
+<rect x="150" y="140" width="56" height="36" rx="6" class="c-red"/>
+<text x="178.0" y="162.0" class="t t-xs t-b" text-anchor="middle">ranura 1</text>
+<rect x="212" y="140" width="56" height="36" rx="6" class="c-red"/>
+<text x="240.0" y="162.0" class="t t-xs t-b" text-anchor="middle">ranura 2</text>
+<rect x="274" y="140" width="56" height="36" rx="6" class="c-red"/>
+<text x="302.0" y="162.0" class="t t-xs t-b" text-anchor="middle">ranura 3</text>
+<rect x="336" y="140" width="56" height="36" rx="6" class="c-red"/>
+<text x="364.0" y="162.0" class="t t-xs t-b" text-anchor="middle">ranura 4</text>
+<text x="150" y="196" class="t t-xs t-m" text-anchor="start">arreglo de ranuras: crece hacia la derecha</text>
+<rect x="404" y="140" width="190" height="90" rx="6" class="caja ln-d"/>
+<text x="499" y="190" class="t t-s t-m" text-anchor="middle">espacio libre</text>
+<rect x="600" y="140" width="230" height="28" rx="6" class="c-apl"/>
+<text x="715.0" y="158.0" class="t t-s t-mono" text-anchor="middle">fila  pedido 1003</text>
+<rect x="600" y="172" width="230" height="28" rx="6" class="c-apl"/>
+<text x="715.0" y="190.0" class="t t-s t-mono" text-anchor="middle">fila  pedido 1002</text>
+<rect x="600" y="204" width="230" height="28" rx="6" class="c-apl"/>
+<text x="715.0" y="222.0" class="t t-s t-mono" text-anchor="middle">fila  pedido 1001</text>
+<text x="715" y="250" class="t t-xs t-m" text-anchor="middle">las filas se apilan desde el final hacia atrás</text>
+<path d="M212 178 C212 215 420 238 600 218" class="ln" marker-end="url(#c91-red)"/>
+<text x="215" y="214" class="t t-xs t-m" text-anchor="start">cada ranura apunta a su fila</text>
+<rect x="20" y="292" width="400" height="52" rx="6" class="c-tra"/>
+<text x="220.0" y="314.5" class="t t-s t-b" text-anchor="middle">Dirección de una fila: TID (tuple identifier)</text>
+<text x="220.0" y="329.5" class="t t-s t-mono" text-anchor="middle">(página 0, ranura 1)  =  el pedido 1001</text>
+<rect x="440" y="292" width="400" height="52" rx="6" class="caja"/>
+<text x="640.0" y="314.5" class="t t-s t-b" text-anchor="middle">El archivo no está ordenado:</text>
+<text x="640.0" y="329.5" class="t t-s" text-anchor="middle">las filas nuevas van donde haya espacio</text>
+<text x="20" y="372" class="t t-s t-m" text-anchor="start">Leer una fila siempre es leer la página entera de 8 KiB: la unidad de entrada y salida del motor es la página, no la fila.</text>
+<text x="20" y="392" class="t t-s t-m" text-anchor="start">Borrar solo marca la fila; el espacio se recupera después (VACUUM en PostgreSQL).</text>
+</svg></div><figcaption><b>Una tabla es un archivo de páginas.</b> Arriba, el archivo de <code>pedidos</code> como una fila de 14 páginas numeradas de 0 a 13. Abajo, la página 0 ampliada: un encabezado de 24 bytes, un arreglo de ranuras que crece desde el inicio hacia la derecha, el espacio libre en medio y las filas (los pedidos 1001, 1002 y 1003) apiladas desde el final hacia atrás. Cada ranura apunta a una fila, y la dirección de una fila es el par «página, ranura».</figcaption></figure><div class="prose"><p>Dentro de cada página, el diseño más común se llama de <b>páginas con ranuras</b> (<i>slotted pages</i>). Un encabezado guarda datos de control. Después viene un arreglo de <b>ranuras</b> (<i>line pointers</i> en PostgreSQL): cada una dice en qué posición de la página empieza una fila y cuánto mide. Las filas se escriben desde el final de la página hacia el inicio, y el arreglo de ranuras crece desde el inicio hacia el final; el espacio libre queda en el centro. La página está llena cuando los dos se encuentran.</p><p>La razón de las ranuras es una indirección útil. La <b>dirección de una fila</b> es el par (número de página, número de ranura), llamado <b>TID</b> (<i>tuple identifier</i>) en PostgreSQL. Si hay que mover una fila dentro de su página (para compactar el espacio de las borradas), solo cambia el contenido de la ranura: el TID sigue valiendo, y los índices que lo guardan no se enteran. El primer pedido de la base, el 1001, está en la página 0, ranura 1: su TID es (0, 1).</p><p>¿Qué pasa al borrar o modificar? En PostgreSQL, un <code>DELETE</code> solo <b>marca</b> la fila como muerta, y un <code>UPDATE</code> escribe una versión nueva y marca la vieja (el motivo está en el <a href="12-concurrencia-y-aislamiento.html">capítulo 12</a>, sobre el control de concurrencia multiversión, MVCC, <i>multiversion concurrency control</i>). El espacio se recupera después con <code>VACUUM</code> (<i>vacuum</i>, «aspirar»: la limpieza que devuelve el espacio de las filas muertas). Una fila muy larga (un texto de varios KiB) no cabe en una página, así que PostgreSQL la guarda aparte, en un mecanismo llamado TOAST (<i>The Oversized-Attribute Storage Technique</i>). Para este capítulo basta con saber que la unidad es la página.</p><p>Esto responde la pregunta de dónde se pierde el tiempo. Cuando la clienta 15 pide sus pedidos, el motor, sin índice, hace un <b>recorrido secuencial</b> (<i>sequential scan</i>): lee las 14 páginas de <code>pedidos</code>, mira las 1.800 filas y se queda con 44. En una tabla de un millón de filas hipotética, serían 12.500 páginas.</p></div></section>
+<section><h2>El árbol B+: nodos anchos, hojas enlazadas y altura de tres o cuatro niveles para millones de filas</h2><div class="prose"><p>Un índice ordenado se puede guardar de muchas maneras. Un arreglo ordenado se busca con búsqueda binaria, pero insertar una llave obliga a correr todo lo que viene después. Un <a href="https://aaramirez.github.io/algoritmos/06-arboles-de-busqueda.html" target="_blank" rel="noopener">árbol binario de búsqueda</a> inserta bien, pero es <b>alto</b>: un millón de llaves son unos 20 niveles, y si cada nivel es una lectura de disco, son 20 lecturas. Un disco, y también la memoria, premia lo contrario: pocas lecturas, cada una grande.</p><p>La respuesta que usan casi todos los motores desde los años setenta es el <b>árbol B</b> (<i>B-tree</i>, de Bayer y McCreight, 1972) y su variante, el <b>árbol B+</b> (<i>B+ tree</i>; la descripción canónica es el artículo de Comer, 1979, «The Ubiquitous B-Tree»). La idea es hacer cada nodo <b>tan ancho como una página</b>. En lugar de dos hijos, un nodo tiene cientos. El árbol resultante es ancho y bajo.</p></div><figure class="fig fig-esquema" id="09-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:780px" role="img" aria-label="Esquema de un árbol B+ sobre la columna id de pedidos. La raíz tiene la llave 2000 y dos hijos. El hijo izquierdo tiene la llave 1500 y el derecho la llave 2400. Abajo hay cuatro hojas enlazadas entre sí de izquierda a derecha: la primera con los ids 1001 a 1499, la segunda con 1500 a 1999, la tercera con 2000 a 2399 y la cuarta con 2400 a 2800. Cada llave de una hoja apunta con una flecha punteada a la fila de la tabla, en el archivo de páginas de abajo. Resaltada, la ruta de la búsqueda del pedido 2000: raíz, nodo interno derecho... y hoja tercera." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c92-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c92-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c92-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c92-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c92-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c92-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c92-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL ÁRBOL B+: NODOS ANCHOS, HOJAS ENLAZADAS Y LAS FILAS APARTE</text>
+<rect x="330" y="40" width="200" height="40" rx="6" class="c-enl"/>
+<text x="430.0" y="56.5" class="t t-xs t-m" text-anchor="middle">raíz</text>
+<text x="430.0" y="71.5" class="t t-s t-b t-mono" text-anchor="middle">2000</text>
+<rect x="150" y="130" width="200" height="40" rx="6" class="caja"/>
+<text x="250.0" y="146.5" class="t t-xs t-m" text-anchor="middle">nodo interno</text>
+<text x="250.0" y="161.5" class="t t-s t-b t-mono" text-anchor="middle">1500</text>
+<rect x="510" y="130" width="200" height="40" rx="6" class="caja"/>
+<text x="610.0" y="146.5" class="t t-xs t-m" text-anchor="middle">nodo interno</text>
+<text x="610.0" y="161.5" class="t t-s t-b t-mono" text-anchor="middle">2400</text>
+<line x1="400" y1="80" x2="250" y2="130" class="ln" marker-end="url(#c92-m)"/>
+<line x1="460" y1="80" x2="610" y2="130" class="ln" marker-end="url(#c92-m)"/>
+<text x="300" y="100" class="t t-xs t-m" text-anchor="end">&lt; 2000</text>
+<text x="540" y="100" class="t t-xs t-m" text-anchor="start">≥ 2000</text>
+<rect x="30" y="230" width="180" height="44" rx="6" class="caja"/>
+<text x="120.0" y="248.5" class="t t-xs t-m" text-anchor="middle">hoja 1</text>
+<text x="120.0" y="263.5" class="t t-s t-mono" text-anchor="middle">1001 1002 … 1499</text>
+<rect x="230" y="230" width="180" height="44" rx="6" class="caja"/>
+<text x="320.0" y="248.5" class="t t-xs t-m" text-anchor="middle">hoja 2</text>
+<text x="320.0" y="263.5" class="t t-s t-mono" text-anchor="middle">1500 1501 … 1999</text>
+<rect x="430" y="230" width="180" height="44" rx="6" class="c-enl"/>
+<text x="520.0" y="248.5" class="t t-xs t-m" text-anchor="middle">hoja 3</text>
+<text x="520.0" y="263.5" class="t t-s t-mono" text-anchor="middle">2000 2001 … 2399</text>
+<rect x="630" y="230" width="180" height="44" rx="6" class="caja"/>
+<text x="720.0" y="248.5" class="t t-xs t-m" text-anchor="middle">hoja 4</text>
+<text x="720.0" y="263.5" class="t t-s t-mono" text-anchor="middle">2400 2401 … 2800</text>
+<line x1="250" y1="170" x2="120" y2="230" class="ln" marker-end="url(#c92-m)"/>
+<line x1="250" y1="170" x2="320" y2="230" class="ln" marker-end="url(#c92-m)"/>
+<line x1="610" y1="170" x2="520" y2="230" class="ln" marker-end="url(#c92-m)"/>
+<line x1="610" y1="170" x2="720" y2="230" class="ln" marker-end="url(#c92-m)"/>
+<line x1="210" y1="252" x2="230" y2="252" class="ln" marker-end="url(#c92-m)"/>
+<line x1="410" y1="252" x2="430" y2="252" class="ln" marker-end="url(#c92-m)"/>
+<line x1="610" y1="252" x2="630" y2="252" class="ln" marker-end="url(#c92-m)"/>
+<text x="30" y="296" class="t t-xs t-m" text-anchor="start">las hojas están enlazadas: un rango se recorre sin volver a subir</text>
+<text x="20" y="332" class="t t-xs t-m" text-anchor="start">archivo de la tabla pedidos (páginas 0 a 13)</text>
+<rect x="20" y="340" width="56" height="30" rx="6" class="caja"/>
+<text x="48.0" y="359.0" class="t t-s t-b" text-anchor="middle">0</text>
+<rect x="82" y="340" width="56" height="30" rx="6" class="caja"/>
+<text x="110.0" y="359.0" class="t t-s t-b" text-anchor="middle">1</text>
+<rect x="144" y="340" width="56" height="30" rx="6" class="caja"/>
+<text x="172.0" y="359.0" class="t t-s t-b" text-anchor="middle">2</text>
+<rect x="206" y="340" width="56" height="30" rx="6" class="caja"/>
+<text x="234.0" y="359.0" class="t t-s t-b" text-anchor="middle">3</text>
+<rect x="268" y="340" width="56" height="30" rx="6" class="caja"/>
+<text x="296.0" y="359.0" class="t t-s t-b" text-anchor="middle">4</text>
+<rect x="330" y="340" width="56" height="30" rx="6" class="caja"/>
+<text x="358.0" y="359.0" class="t t-s t-b" text-anchor="middle">5</text>
+<rect x="392" y="340" width="56" height="30" rx="6" class="caja"/>
+<text x="420.0" y="359.0" class="t t-s t-b" text-anchor="middle">6</text>
+<rect x="454" y="340" width="56" height="30" rx="6" class="c-red"/>
+<text x="482.0" y="359.0" class="t t-s t-b" text-anchor="middle">7</text>
+<text x="530" y="360" class="t t-s t-m" text-anchor="start">…</text>
+<path d="M520 274 C520 300 480 330 470 340" class="ln ln-d" marker-end="url(#c92-red)"/>
+<text x="560" y="312" class="t t-xs t-m" text-anchor="start">cada llave guarda el TID de su fila</text>
+<text x="20" y="400" class="t t-s" text-anchor="start">Buscar el pedido 2000: raíz (2000 ≥ 2000, a la derecha) → nodo 2400 (2000 &lt; 2400, a la izquierda) → hoja 3 → el TID → la fila.</text>
+<text x="20" y="420" class="t t-s t-m" text-anchor="start">Tres lecturas de índice y una de la tabla. Los nodos de la figura guardan pocas llaves para que quepan; en PostgreSQL guardan cientos.</text>
+</svg></div><figcaption><b>Un árbol B+ sobre el id de los pedidos.</b> La raíz tiene la llave 2000 y apunta a dos nodos internos, con las llaves 1500 y 2400. Abajo hay cuatro hojas enlazadas de izquierda a derecha, con los ids de 1001 a 1499, de 1500 a 1999, de 2000 a 2399 y de 2400 a 2800. Cada llave de una hoja guarda el TID de su fila, que apunta a la página de la tabla. En azul, la ruta de la búsqueda del pedido 2000. Los nodos dibujan pocas llaves para caber; en PostgreSQL guardan cientos.</figcaption></figure><div class="prose"><p>Las reglas del árbol B+ son pocas:</p><ul><li><b>Las llaves están ordenadas</b> dentro de cada nodo, y cada llave de un nodo interno es una <b>señal de tráfico</b>: «a la izquierda, lo menor que 2000; a la derecha, lo igual o mayor».</li><li><b>Todas las hojas están a la misma profundidad.</b> El árbol crece por la raíz, no por las hojas; por eso se dice que está <b>balanceado</b> (<i>balanced</i>) y que ninguna búsqueda es mucho más larga que otra.</li><li><b>Solo las hojas guardan los datos del índice</b>, es decir, cada llave con el TID de su fila. Los nodos internos solo guardan llaves que dirigen la búsqueda. Esa es la diferencia con el árbol B original, que guardaba datos también en los internos, y es lo que permite meter más llaves por nodo interno: de ahí el abanico.</li><li><b>Las hojas están enlazadas</b> entre sí, en orden. Una búsqueda de rango (<code>BETWEEN</code>, <code>&gt;=</code>) baja una sola vez hasta la primera hoja y luego <b>camina por los enlaces</b> sin volver a subir. También por eso un índice B+ sirve para <code>ORDER BY</code>.</li><li><b>Cada nodo está lleno al menos a la mitad</b> (salvo la raíz). Esa condición mantiene el árbol ancho y evita que se llene de nodos casi vacíos.</li></ul><h3>Buscar y crecer</h3><p><b>Buscar</b> el pedido 2000 es descender: en la raíz se compara con la llave (2000 ≥ 2000: a la derecha), en el nodo interno con 2400 (2000 &lt; 2400: a la izquierda), y se llega a la hoja que contiene el 2000 junto con su TID. Con ese TID se lee <b>una</b> página de la tabla. El total es la altura del árbol más uno.</p><p><b>Insertar</b> una llave nueva se hace así: se desciende hasta la hoja que le toca y se acomoda en su lugar. Si cabe, listo. Si la hoja está llena, <b>se divide</b> (<i>split</i>) en dos hojas con la mitad de llaves cada una, y la llave que separa las dos mitades se <b>copia</b> al nodo padre como nueva señal; en la hoja se queda, porque las hojas guardan todos los datos. Solo cuando se divide un nodo interno la llave del medio <b>sube</b> de verdad y deja de estar abajo. Si el padre también estaba lleno, se divide él, y así hacia arriba. Si se divide la raíz, nace una raíz nueva y el árbol <b>crece un nivel</b>. El árbol no se desbalancea: siempre crece desde arriba. Es lo que muestra el laboratorio.</p></div><div class="lab" id="09-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Árbol B+ en vivo: inserta llaves, mira dividirse los nodos y sigue una búsqueda de la raíz a la hoja</h3></div><p class="hint">Cada nodo guarda hasta 3 llaves (en PostgreSQL, cientos). Inserta 1045, 1046, 1047 y 1048, una por una, y mira lo que pasa: el 1046 divide una hoja (su llave de corte se copia al padre y se queda en la hoja); el 1048 divide otra hoja, luego el nodo de arriba (ahí la llave sí sube) y el árbol crece un nivel. Busca después una llave que exista y una que no: el camino lee una página por nivel. Cambia a 4 o 5 llaves por nodo y repite las mismas cuatro inserciones: las divisiones llegan en otros momentos y la altura no cambia.</p><style>
+[id="09-lab-1"] .c9l1-fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+[id="09-lab-1"] .c9l1-fila label{font:500 .8rem var(--f-mono);color:var(--muted)}
+[id="09-lab-1"] .c9l1-fila input,[id="09-lab-1"] .c9l1-fila select{font:500 .9rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+[id="09-lab-1"] .c9l1-fila input{width:7rem}
+[id="09-lab-1"] .c9l1-caja{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card);margin:8px 0;padding:6px;max-height:26rem}
+[id="09-lab-1"] .c9l1-caja svg{display:block;margin:0 auto}
+[id="09-lab-1"] .c9l1-nodo{fill:var(--paper);stroke:var(--line);stroke-width:1.4}
+[id="09-lab-1"] .c9l1-nodo.c9l1-hoja{fill:var(--card)}
+[id="09-lab-1"] .c9l1-nodo.c9l1-ruta{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}
+[id="09-lab-1"] .c9l1-nodo.c9l1-nuevo{fill:var(--warm-soft);stroke:var(--warm);stroke-width:2}
+[id="09-lab-1"] .c9l1-llave{font:600 12px var(--f-mono);fill:var(--ink)}
+[id="09-lab-1"] .c9l1-sep{stroke:var(--line);stroke-width:1}
+[id="09-lab-1"] .c9l1-lin{stroke:var(--muted);stroke-width:1.3;fill:none}
+[id="09-lab-1"] .c9l1-lin.c9l1-ruta{stroke:var(--accent);stroke-width:2.2}
+[id="09-lab-1"] .c9l1-sig{stroke:var(--muted);stroke-width:1.2;stroke-dasharray:3 3;fill:none}
+[id="09-lab-1"] .c9l1-pie{font:500 10px var(--f-mono);fill:var(--muted)}
+[id="09-lab-1"] .c9l1-meta{display:flex;flex-wrap:wrap;gap:14px;font:500 .8rem var(--f-mono);color:var(--muted);margin:2px 0 4px}
+[id="09-lab-1"] .c9l1-meta b{color:var(--ink)}
+</style>
+<div class="c9l1-fila">
+  <label for="c9l1-llave">llave (id de pedido)</label><input type="number" id="c9l1-llave" value="1045" min="1" max="9999">
+  <label for="c9l1-m">llaves por nodo (máx.)</label>
+  <select id="c9l1-m"><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select>
+</div>
+<div class="btns"><button type="button" class="primary" id="c9l1-ins">Insertar</button><button type="button" id="c9l1-bus">Buscar</button><button type="button" id="c9l1-azar">Insertar 5 al azar</button><button type="button" id="c9l1-reset">Volver a empezar</button></div>
+<div class="c9l1-meta" aria-live="polite"><span>altura: <b id="c9l1-alt">1</b> niveles</span><span>llaves: <b id="c9l1-n">0</b></span><span>divisiones hasta ahora: <b id="c9l1-div">0</b></span></div>
+<div class="c9l1-caja" id="c9l1-caja" role="img" aria-label="Árbol B+ con las llaves insertadas"></div>
+<div class="c9l1-meta"><span>Arriba la raíz; abajo las hojas, enlazadas con líneas punteadas. Amarillo = acaba de dividirse; azul = ruta de la búsqueda.</span></div>
+<div class="readout" id="c9l1-out" aria-live="polite"><span>Inserta llaves y mira dividirse los nodos. Prueba 1045, 1046, 1047, 1048…</span></div></div><div class="prose"><p>La altura crece muy despacio. Con <b>abanico</b> (<i>fan-out</i>) <span class="math">f</span>, es decir, con <span class="math">f</span> llaves por nodo, un árbol de altura <span class="math">h</span> tiene hasta <span class="math">f^h</span> llaves. A la inversa, para <span class="math">N</span> llaves bastan</p><div class="math-display">h = \lceil \log_f N \rceil</div><p>niveles. Con las cifras de una <b>tabla hipotética de un millón de pedidos</b>, a 80 filas por página de 8 KiB, la tabla ocupa 12.500 páginas. Si el índice tiene unas 300 llaves por nodo, <span class="math">300^2 = 90.000 &lt; 1.000.000 \le 300^3</span>, así que el árbol tiene <b>tres niveles</b>: la raíz, unas doce páginas intermedias y unas 3.334 hojas. Buscar un pedido lee 3 páginas de índice y 1 de la tabla: <b>4 lecturas contra 12.500</b> del recorrido completo. Con mil millones de filas (mil veces más) el árbol pasa a <b>cuatro niveles</b> (<span class="math">300^3 = 27.000.000 &lt; 10^9 \le 300^4</span>): 5 lecturas, mientras el recorrido completo ya serían 12,5 millones de páginas.</p></div><figure class="fig fig-esquema" id="09-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:860px" role="img" aria-label="Esquema, con cifras hipotéticas, de por qué un árbol B+ es tan bajo. Una tabla imaginaria de un millón de pedidos ocupa 12.500 páginas, a 80 filas por página. Su índice, con unas 300 llaves por nodo, tiene tres niveles: la raíz con 1 página, un nivel intermedio de unas 12 páginas y las hojas, de unas 3.334 páginas. Buscar un pedido lee 3 páginas del índice y 1 de la tabla, 4 en total. Recorrer la tabla entera lee 12.500 páginas. Una barra compara las dos cantidades." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c93-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c93-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c93-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c93-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c93-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c93-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c93-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">UN MILLÓN DE PEDIDOS (TABLA HIPOTÉTICA): 4 LECTURAS CONTRA 12.500</text>
+<text x="20" y="52" class="t t-s t-b" text-anchor="start">El índice (nodos de unas 300 llaves)</text>
+<rect x="330" y="66" width="80" height="34" rx="6" class="c-enl"/>
+<text x="370.0" y="79.5" class="t t-xs t-m" text-anchor="middle">raíz</text>
+<text x="370.0" y="94.5" class="t t-s t-b" text-anchor="middle">1 página</text>
+<rect x="290" y="118" width="160" height="34" rx="6" class="c-tra"/>
+<text x="370.0" y="131.5" class="t t-xs t-m" text-anchor="middle">nivel 2</text>
+<text x="370.0" y="146.5" class="t t-s t-b" text-anchor="middle">unas 12 páginas</text>
+<rect x="230" y="170" width="280" height="34" rx="6" class="c-red"/>
+<text x="370.0" y="183.5" class="t t-xs t-m" text-anchor="middle">hojas (nivel 3)</text>
+<text x="370.0" y="198.5" class="t t-s t-b" text-anchor="middle">unas 3.334 páginas</text>
+<line x1="370" y1="100" x2="370" y2="118" class="ln" marker-end="url(#c93-m)"/>
+<line x1="370" y1="152" x2="370" y2="170" class="ln" marker-end="url(#c93-m)"/>
+<rect x="230" y="222" width="280" height="34" rx="6" class="caja"/>
+<text x="370.0" y="235.5" class="t t-s t-b" text-anchor="middle">la tabla: 12.500 páginas</text>
+<text x="370.0" y="250.5" class="t t-xs t-m" text-anchor="middle">80 filas por página</text>
+<line x1="370" y1="204" x2="370" y2="222" class="ln ln-d" marker-end="url(#c93-m)"/>
+<text x="530" y="86" class="t t-s" text-anchor="start">① lee la raíz</text>
+<text x="530" y="138" class="t t-s" text-anchor="start">② baja un nivel</text>
+<text x="530" y="190" class="t t-s" text-anchor="start">③ llega a la hoja: el TID</text>
+<text x="530" y="242" class="t t-s" text-anchor="start">④ lee la página de la fila</text>
+<text x="20" y="290" class="t t-s t-b" text-anchor="start">Páginas leídas para encontrar un pedido</text>
+<text x="20" y="316" class="t t-s" text-anchor="start">con el índice</text>
+<rect x="130" y="303" width="4" height="16" rx="1" class="c-red"/>
+<text x="142" y="316" class="t t-s t-b" text-anchor="start">4 páginas</text>
+<text x="20" y="346" class="t t-s" text-anchor="start">sin índice</text>
+<rect x="130" y="333" width="700" height="16" rx="3" class="c-apl"/>
+<text x="836" y="346" class="t t-s t-b" text-anchor="end">12.500 páginas</text>
+<text x="20" y="380" class="t t-s t-m" text-anchor="start">Altura: 300² = 90.000 &lt; 1.000.000 ≤ 300³ = 27.000.000, por eso bastan 3 niveles. Con 10⁹ filas: 4 niveles y 5 lecturas.</text>
+</svg></div><figcaption><b>Por qué el árbol es tan bajo (cifras hipotéticas).</b> Una tabla imaginaria de un millón de pedidos ocupa 12.500 páginas. Su índice, con unas 300 llaves por nodo, tiene la raíz (1 página), un nivel intermedio de unas 12 páginas y las hojas, de unas 3.334 páginas. Los cuatro pasos de una búsqueda aparecen a la derecha: raíz, nivel intermedio, hoja con el TID y página de la fila. Abajo, dos barras comparan las 4 páginas leídas con el índice y las 12.500 del recorrido completo. Al pie, la cuenta de la altura: con mil millones de filas el árbol pasa a 4 niveles y 5 lecturas.</figcaption></figure><div class="lab" id="09-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Con y sin índice: busca un pedido entre un millón y cuenta las páginas leídas en cada caso</h3></div><p class="hint">La tabla es hipotética: 80 filas por página y una altura que depende del abanico del índice. Elige «un pedido por su id» y compara 4 páginas contra 12.500. Sube las filas que devuelve la consulta hasta una cuarta parte de la tabla y mira en qué punto el índice deja de ganar: devolver muchas filas por un índice, una visita a la tabla por cada una, cuesta más que leerla entera en orden. Cambia las filas de la tabla a mil millones y mira cuántos niveles más necesita el árbol.</p><style>
+[id="09-lab-2"] .c9l2-ctl{display:grid;grid-template-columns:minmax(9rem,14rem) 1fr minmax(6rem,9rem);gap:6px 10px;align-items:center;margin:6px 0}
+[id="09-lab-2"] .c9l2-ctl label{font:500 .8rem var(--f-mono);color:var(--muted)}
+[id="09-lab-2"] .c9l2-ctl output{font:600 .85rem var(--f-mono);color:var(--ink);text-align:right}
+[id="09-lab-2"] .c9l2-ctl input[type=range]{width:100%}
+[id="09-lab-2"] .c9l2-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+[id="09-lab-2"] .c9l2-ej button{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="09-lab-2"] .c9l2-ej button:hover,[id="09-lab-2"] .c9l2-ej button:focus-visible{border-color:var(--accent)}
+[id="09-lab-2"] .c9l2-fila{display:grid;grid-template-columns:minmax(6.5rem,9rem) 1fr;gap:8px;align-items:center;margin:8px 0}
+[id="09-lab-2"] .c9l2-rot{font:600 .8rem var(--f-mono);color:var(--ink)}
+[id="09-lab-2"] .c9l2-pista{background:var(--card);border:1px solid var(--line);border-radius:6px;height:26px;position:relative;overflow:hidden}
+[id="09-lab-2"] .c9l2-barra{height:100%;min-width:3px;border-radius:5px;background:var(--accent);transition:width .25s}
+[id="09-lab-2"] .c9l2-barra.c9l2-scan{background:var(--warm)}
+[id="09-lab-2"] .c9l2-barra.c9l2-gana{outline:2px solid var(--good)}
+[id="09-lab-2"] .c9l2-val{position:absolute;right:8px;top:4px;font:600 .78rem var(--f-mono);color:var(--ink);text-shadow:0 0 3px var(--paper),0 0 3px var(--paper)}
+[id="09-lab-2"] .c9l2-niv{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;font:500 .78rem var(--f-mono)}
+[id="09-lab-2"] .c9l2-niv span{border:1px solid var(--line);border-radius:6px;padding:4px 8px;background:var(--card)}
+[id="09-lab-2"] .c9l2-eje{font:500 .72rem var(--f-mono);color:var(--muted);margin:0 0 4px}
+@media(max-width:620px){[id="09-lab"] .c9l2-ctl{grid-template-columns:1fr auto}[id="09-lab"] .c9l2-ctl label{grid-column:1/-1}[id="09-lab"] .c9l2-fila{grid-template-columns:1fr}}
+</style>
+<div class="c9l2-ej" role="group" aria-label="Casos">
+  <button type="button" data-n="6" data-k="0">un pedido por su id</button>
+  <button type="button" data-n="6" data-k="1.7">los de un cliente (unos 50)</button>
+  <button type="button" data-n="6" data-k="4">un día de pedidos (unos 10.000)</button>
+  <button type="button" data-n="6" data-k="5.4">una cuarta parte de la tabla</button>
+  <button type="button" data-n="9" data-k="0">mil millones de filas, 1 pedido</button>
+</div>
+<div class="c9l2-ctl">
+  <label for="c9l2-n">filas de la tabla (10^x)</label><input type="range" id="c9l2-n" min="3" max="9" step="0.1" value="6"><output id="c9l2-nv"></output>
+  <label for="c9l2-k">filas que devuelve la consulta (10^x)</label><input type="range" id="c9l2-k" min="0" max="9" step="0.1" value="0"><output id="c9l2-kv"></output>
+  <label for="c9l2-f">llaves por nodo del índice</label><input type="range" id="c9l2-f" min="100" max="500" step="50" value="300"><output id="c9l2-fv"></output>
+</div>
+<div class="c9l2-eje">Longitud de la barra = páginas leídas, en escala logarítmica: cada 11 % de la pista multiplica las páginas por 10.</div>
+<div class="c9l2-fila"><span class="c9l2-rot">Sin índice</span><div class="c9l2-pista"><div class="c9l2-barra c9l2-scan" id="c9l2-b1"></div><span class="c9l2-val" id="c9l2-v1"></span></div></div>
+<div class="c9l2-fila"><span class="c9l2-rot">Con índice</span><div class="c9l2-pista"><div class="c9l2-barra" id="c9l2-b2"></div><span class="c9l2-val" id="c9l2-v2"></span></div></div>
+<div class="c9l2-niv" id="c9l2-niv" aria-label="Páginas del índice por nivel"></div>
+<div class="readout" id="c9l2-out" aria-live="polite"><span>Mueve los deslizadores o elige un caso.</span></div></div><div class="prose"><p>Con la base real de Café Ejemplo, en PostgreSQL, la clave primaria de <code>pedidos</code> ocupa 7 páginas (la metapágina, <i>metapage</i>, la página 0 con los datos de control del índice; la raíz y cinco hojas) y una búsqueda por <code>id</code> hace un <code>Index Scan using pedidos_pkey</code> que lee 3 páginas: la raíz, la hoja y la página de la fila. El índice de <code>detalle_pedido</code> ocupa 11. Dos hechos más que importan en la práctica: las <b>claves primarias</b> y las columnas <code>UNIQUE</code> ya tienen su índice B+, creado por el motor para poder comprobar que no se repiten; y en PostgreSQL y SQLite una <b>clave foránea no crea índice</b> en el lado que la declara: si buscas muchas veces las filas de <code>pedidos</code> por <code>cliente_id</code>, tendrás que crearlo tú.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Crea un índice sobre la base de Café Ejemplo y mira cuánto pesa</h3></div><p>Vas a pedirle a SQLite el plan de una consulta antes y después de crear un índice, y a medir el tamaño del archivo de la base de Café Ejemplo (<code>cafeteria.db</code>). Necesitas Python 3, que ya trae SQLite (también puedes usar la línea de órdenes de <code>sqlite3</code>). Trabaja en la carpeta <code>bd</code> de tu carpeta personal.</p><p><b>Solo si todavía no tienes <code>cafeteria.db</code></b> (la práctica del capítulo 1 la deja lista), descarga la base y cárgala con estos comandos; si ya la tienes, salta al bloque siguiente, desde la carpeta <code>bd</code>.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>mkdir bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "import sqlite3; sqlite3.connect('cafeteria.db').executescript(open('cafeteria.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "import sqlite3; sqlite3.connect('cafeteria.db').executescript(open('cafeteria.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Con <code>cafeteria.db</code> lista, estando en la carpeta <code>bd</code>, ejecuta estos dos comandos: el primero muestra el tamaño y el plan antes del índice; el segundo crea el índice y muestra el plan después.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python -c "import sqlite3; db=sqlite3.connect('cafeteria.db'); print(db.execute('PRAGMA page_size').fetchone(), db.execute('PRAGMA page_count').fetchone()); print(db.execute('EXPLAIN QUERY PLAN SELECT * FROM pedidos WHERE cliente_id = 15').fetchall())"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "import sqlite3; db=sqlite3.connect('cafeteria.db'); db.execute('CREATE INDEX IF NOT EXISTS idx_pedidos_cliente ON pedidos(cliente_id)'); db.commit(); print(db.execute('PRAGMA page_count').fetchone()); print(db.execute('EXPLAIN QUERY PLAN SELECT * FROM pedidos WHERE cliente_id = 15').fetchall())"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 -c "import sqlite3; db=sqlite3.connect('cafeteria.db'); print(db.execute('PRAGMA page_size').fetchone(), db.execute('PRAGMA page_count').fetchone()); print(db.execute('EXPLAIN QUERY PLAN SELECT * FROM pedidos WHERE cliente_id = 15').fetchall())"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "import sqlite3; db=sqlite3.connect('cafeteria.db'); db.execute('CREATE INDEX IF NOT EXISTS idx_pedidos_cliente ON pedidos(cliente_id)'); db.commit(); print(db.execute('PRAGMA page_count').fetchone()); print(db.execute('EXPLAIN QUERY PLAN SELECT * FROM pedidos WHERE cliente_id = 15').fetchall())"</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> en una base recién cargada, la primera salida trae <code>(4096,)</code>, el tamaño de página de SQLite, y <code>(62,)</code>, el número de páginas de toda la base (si ya tenías <code>cafeteria.db</code> con otros índices u otros cambios, tus cifras serán distintas); el plan dice <code>SCAN pedidos</code> (recorre toda la tabla). Tras crear el índice, el archivo pasa a <code>(67,)</code> en una base recién cargada: <b>cinco páginas más</b>, el espacio del índice, y el plan cambia a <code>SEARCH pedidos USING INDEX idx_pedidos_cliente (cliente_id=?)</code>. Con 1.800 filas la diferencia de tiempo no se nota; lo que se ve es el cambio de camino, que en un millón de filas es la diferencia entre segundos y milisegundos.</p></div></section>
+<section><h2>Índices hash y cuándo sirven</h2><div class="prose"><p>El árbol no es la única forma de buscar rápido. Una <b>tabla hash</b> (<i>hash table</i>, el tema del capítulo de <a href="https://aaramirez.github.io/algoritmos/05-tablas-hash.html" target="_blank" rel="noopener">tablas hash</a> de Algoritmos) convierte la llave en un número con una <b>función hash</b> (<i>hash function</i>) y lo usa para elegir un <b>cubo</b> (<i>bucket</i>) donde guardar el valor. Buscar una llave es calcular el cubo y mirar solo ahí: una operación, sin importar el tamaño. Un <b>índice hash</b> (<i>hash index</i>) hace lo mismo con el TID de las filas.</p></div><figure class="fig fig-esquema" id="09-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 360" style="min-width:860px" role="img" aria-label="Esquema de un índice hash sobre la columna correo de clientes. Una función hash convierte el correo simon.rios@correo.example en un número, y ese número elige uno de cuatro cubos, del 0 al 3. Cada cubo guarda pares de valor y dirección de la fila. Para buscar un correo exacto se calcula el cubo y se mira solo ahí: una lectura. Una búsqueda de rango, como correos que empiezan con la letra s, no se puede hacer: los vecinos alfabéticos quedaron en cubos distintos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c95-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c95-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c95-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c95-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c95-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c95-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c95-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">UN ÍNDICE HASH: IGUALDAD EN UN SOLO SALTO, PERO SIN ORDEN</text>
+<rect x="20" y="60" width="230" height="40" rx="6" class="c-apl"/>
+<text x="135.0" y="76.5" class="t t-xs t-m" text-anchor="middle">correo = </text>
+<text x="135.0" y="91.5" class="t t-s t-mono" text-anchor="middle">simon.rios@correo.example</text>
+<rect x="310" y="60" width="150" height="40" rx="6" class="c-tra"/>
+<text x="385.0" y="76.5" class="t t-s t-b" text-anchor="middle">función hash</text>
+<text x="385.0" y="91.5" class="t t-xs t-mono" text-anchor="middle">h(correo) mod 4</text>
+<line x1="252" y1="80" x2="308" y2="80" class="ln" marker-end="url(#c95-m)"/>
+<rect x="520" y="130" width="80" height="38" rx="6" class="caja"/>
+<text x="560.0" y="153.0" class="t t-s t-b" text-anchor="middle">cubo 0</text>
+<rect x="610" y="130" width="220" height="38" rx="4" class="caja"/>
+<rect x="520" y="178" width="80" height="38" rx="6" class="caja"/>
+<text x="560.0" y="201.0" class="t t-s t-b" text-anchor="middle">cubo 1</text>
+<rect x="610" y="178" width="220" height="38" rx="4" class="caja"/>
+<rect x="520" y="226" width="80" height="38" rx="6" class="c-red"/>
+<text x="560.0" y="249.0" class="t t-s t-b" text-anchor="middle">cubo 2</text>
+<rect x="610" y="226" width="220" height="38" rx="4" class="c-red"/>
+<rect x="520" y="274" width="80" height="38" rx="6" class="caja"/>
+<text x="560.0" y="297.0" class="t t-s t-b" text-anchor="middle">cubo 3</text>
+<rect x="610" y="274" width="220" height="38" rx="4" class="caja"/>
+<text x="620" y="154" class="t t-xs t-m t-mono" text-anchor="start">(…, TID)  (…, TID)</text>
+<text x="620" y="202" class="t t-xs t-m t-mono" text-anchor="start">(…, TID)</text>
+<text x="620" y="250" class="t t-xs t-mono" text-anchor="start">(simon.rios…, TID)  (…, TID)</text>
+<text x="620" y="298" class="t t-xs t-m t-mono" text-anchor="start">(…, TID)</text>
+<line x1="460" y1="82" x2="518" y2="244" class="ln" marker-end="url(#c95-red)"/>
+<text x="20" y="150" class="t t-s" text-anchor="start">Igualdad (=): se calcula el cubo y se mira solo ahí.</text>
+<text x="20" y="172" class="t t-s" text-anchor="start">Rango (&lt;, &gt;, BETWEEN, LIKE 's%'): imposible. Los correos</text>
+<text x="20" y="190" class="t t-s" text-anchor="start">vecinos en el alfabeto caen en cubos sin relación.</text>
+<text x="20" y="214" class="t t-s" text-anchor="start">Tampoco sirve para ORDER BY ni para prefijos.</text>
+<text x="20" y="340" class="t t-s t-m" text-anchor="start">Por eso el árbol B+ es el índice por omisión de casi todos los motores, y el hash es una opción para igualdades puras.</text>
+</svg></div><figcaption><b>Un índice hash sobre el correo.</b> La función hash convierte <code>simon.rios@correo.example</code> en un número, y ese número elige uno de cuatro cubos. Cada cubo guarda pares de valor y TID, y para buscar un correo exacto basta mirar su cubo. Una búsqueda por rango o por prefijo no se puede hacer, porque los correos vecinos en el alfabeto quedan en cubos que no tienen relación entre sí.</figcaption></figure><div class="prose"><p>La ventaja del hash es la velocidad en el mejor caso: una búsqueda por igualdad, sin bajar niveles. Las desventajas son concretas, y por eso el B+ gana la mayoría de los casos:</p><ul><li><b>Solo sirve para igualdad</b> (<code>=</code>). No ordena, así que no sirve para <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code>, <code>ORDER BY</code> ni <code>LIKE 'sim%'</code>. Un árbol B+ sirve para todo eso con casi la misma velocidad en igualdad.</li><li><b>Una columna a la vez.</b> No hay un índice hash útil para prefijos de varias columnas, como se verá en la sección siguiente.</li><li><b>Crecer cuesta.</b> Cuando los cubos se llenan hay que redistribuirlos, y el costo se paga en el momento menos oportuno.</li></ul><p>PostgreSQL ofrece <code>CREATE INDEX … USING hash</code>, que desde la versión 10 sí es seguro ante caídas, aunque rara vez gana al B+. Lo que sí es corriente es el hash <b>dentro</b> del motor: la reunión por hash del <a href="10-ejecucion-de-consultas.html">capítulo 10</a> usa una tabla hash temporal, en memoria, para cada consulta. En los sistemas de memoria y de clave-valor (como Redis, en el <a href="https://aaramirez.github.io/backend/10-caches-y-segundo-plano.html" target="_blank" rel="noopener">capítulo de cachés</a> de Backend) el hash es el índice principal. En una base relacional, el B+ es el índice por omisión de casi todos los motores.</p></div></section>
+<section><h2>Índices compuestos y el orden de las columnas</h2><div class="prose"><p>Un índice puede cubrir <b>varias columnas</b> a la vez: un <b>índice compuesto</b> (<i>composite index</i>, <i>multicolumn index</i>). Se ordena por la primera columna, y dentro de cada valor igual, por la segunda, y así. Es como una guía telefónica, que ordena por apellido y, dentro de cada apellido, por nombre.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE INDEX pedidos_sucursal_fecha ON pedidos (sucursal_id, fecha);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Y aquí está lo más importante del capítulo para quien escribe consultas: <b>el orden de las columnas decide qué consultas puede usar el índice.</b> En la guía telefónica, buscar a todos los «Salazar» es instantáneo, y buscar a todos los «Carlos» sin saber el apellido obliga a leerla entera. Para un índice <span class="math">(a, b)</span> vale la <b>regla del prefijo izquierdo</b> (<i>leftmost prefix rule</i>): el índice sirve para posicionarse cuando la consulta fija las columnas <b>empezando por la izquierda</b>, con igualdades, y a lo sumo una columna con un rango, al final.</p><div class="tbl"><table><thead><tr><th>Consulta sobre <code>pedidos</code></th><th>Índice <code>(sucursal_id, fecha)</code></th><th>Índice <code>(fecha, sucursal_id)</code></th></tr></thead><tbody><tr><td><code>WHERE sucursal_id = 3</code></td><td>sí: un tramo contiguo</td><td>no hay tramo contiguo: las sucursales están repartidas entre todas las fechas</td></tr><tr><td><code>WHERE fecha &gt;= '2026-03-31'</code></td><td>no hay tramo contiguo: las fechas están repartidas entre todas las sucursales</td><td>sí: un tramo contiguo</td></tr><tr><td>las dos condiciones juntas</td><td>sí: un tramo exacto</td><td>sí, pero lee las filas de todas las sucursales de ese rango y descarta las que no son de la 3</td></tr><tr><td><code>WHERE sucursal_id = 3 ORDER BY fecha</code></td><td>sí, y además ya sale en orden</td><td>recorre el índice y filtra</td></tr></tbody></table></div><p>Una <b>regla práctica</b> para el orden de las columnas: primero las que se comparan por <b>igualdad</b>, y al final la que se comparan por <b>rango</b>. Las igualdades acotan el índice a un tramo, y el rango recorre dentro de él.</p></div><figure class="fig fig-esquema" id="09-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:860px" role="img" aria-label="Esquema de dos índices compuestos sobre las mismas ocho filas de pedidos reales de los días 30 y 31 de marzo. A la izquierda, el índice (sucursal_id, fecha) ordena primero por sucursal y luego por fecha; la consulta sucursal 3 y fecha desde el 31 de marzo encuentra sus dos filas juntas, contiguas, al final. A la derecha, el índice (fecha, sucursal_id) ordena primero por fecha: las filas que cumplen la fecha son cuatro seguidas, y solo dos son de la sucursal 3, así que se leen cuatro para devolver dos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c94-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c94-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c94-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c94-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c94-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c94-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c94-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL ORDEN DE LAS COLUMNAS DECIDE QUÉ FILAS QUEDAN JUNTAS</text>
+<text x="20" y="46" class="t t-s t-b t-mono" text-anchor="start">Consulta: WHERE sucursal_id = 3 AND fecha &gt;= '2026-03-31'</text>
+<text x="20" y="80" class="t t-s t-b t-mono" text-anchor="start">índice (sucursal_id, fecha)</text>
+<text x="20" y="100" class="t t-xs t-m" text-anchor="start">sucursal</text>
+<text x="100" y="100" class="t t-xs t-m" text-anchor="start">fecha</text>
+<text x="240" y="100" class="t t-xs t-m" text-anchor="start">TID→pedido</text>
+<rect x="20" y="108" width="380" height="26" rx="4" class="caja"/>
+<text x="34" y="126" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="100" y="126" class="t t-s t-mono" text-anchor="start">03-30 10:33</text>
+<text x="240" y="126" class="t t-s t-mono" text-anchor="start">2759</text>
+<rect x="20" y="138" width="380" height="26" rx="4" class="caja"/>
+<text x="34" y="156" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="100" y="156" class="t t-s t-mono" text-anchor="start">03-30 14:48</text>
+<text x="240" y="156" class="t t-s t-mono" text-anchor="start">2757</text>
+<rect x="20" y="168" width="380" height="26" rx="4" class="caja"/>
+<text x="34" y="186" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="100" y="186" class="t t-s t-mono" text-anchor="start">03-31 07:30</text>
+<text x="240" y="186" class="t t-s t-mono" text-anchor="start">2788</text>
+<rect x="20" y="198" width="380" height="26" rx="4" class="caja"/>
+<text x="34" y="216" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="100" y="216" class="t t-s t-mono" text-anchor="start">03-31 17:39</text>
+<text x="240" y="216" class="t t-s t-mono" text-anchor="start">2786</text>
+<rect x="20" y="228" width="380" height="26" rx="4" class="caja"/>
+<text x="34" y="246" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="100" y="246" class="t t-s t-mono" text-anchor="start">03-30 09:34</text>
+<text x="240" y="246" class="t t-s t-mono" text-anchor="start">2768</text>
+<rect x="20" y="258" width="380" height="26" rx="4" class="caja"/>
+<text x="34" y="276" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="100" y="276" class="t t-s t-mono" text-anchor="start">03-30 15:25</text>
+<text x="240" y="276" class="t t-s t-mono" text-anchor="start">2766</text>
+<rect x="20" y="288" width="380" height="26" rx="4" class="c-red"/>
+<text x="34" y="306" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="100" y="306" class="t t-s t-mono" text-anchor="start">03-31 12:31</text>
+<text x="240" y="306" class="t t-s t-mono" text-anchor="start">2798</text>
+<rect x="20" y="318" width="380" height="26" rx="4" class="c-red"/>
+<text x="34" y="336" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="100" y="336" class="t t-s t-mono" text-anchor="start">03-31 16:25</text>
+<text x="240" y="336" class="t t-s t-mono" text-anchor="start">2799</text>
+<text x="440" y="80" class="t t-s t-b t-mono" text-anchor="start">índice (fecha, sucursal_id)</text>
+<text x="440" y="100" class="t t-xs t-m" text-anchor="start">sucursal</text>
+<text x="520" y="100" class="t t-xs t-m" text-anchor="start">fecha</text>
+<text x="660" y="100" class="t t-xs t-m" text-anchor="start">TID→pedido</text>
+<rect x="440" y="108" width="380" height="26" rx="4" class="caja"/>
+<text x="454" y="126" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="520" y="126" class="t t-s t-mono" text-anchor="start">03-30 09:34</text>
+<text x="660" y="126" class="t t-s t-mono" text-anchor="start">2768</text>
+<rect x="440" y="138" width="380" height="26" rx="4" class="caja"/>
+<text x="454" y="156" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="520" y="156" class="t t-s t-mono" text-anchor="start">03-30 10:33</text>
+<text x="660" y="156" class="t t-s t-mono" text-anchor="start">2759</text>
+<rect x="440" y="168" width="380" height="26" rx="4" class="caja"/>
+<text x="454" y="186" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="520" y="186" class="t t-s t-mono" text-anchor="start">03-30 14:48</text>
+<text x="660" y="186" class="t t-s t-mono" text-anchor="start">2757</text>
+<rect x="440" y="198" width="380" height="26" rx="4" class="caja"/>
+<text x="454" y="216" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="520" y="216" class="t t-s t-mono" text-anchor="start">03-30 15:25</text>
+<text x="660" y="216" class="t t-s t-mono" text-anchor="start">2766</text>
+<rect x="440" y="228" width="380" height="26" rx="4" class="c-enl"/>
+<text x="454" y="246" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="520" y="246" class="t t-s t-mono" text-anchor="start">03-31 07:30</text>
+<text x="660" y="246" class="t t-s t-mono" text-anchor="start">2788</text>
+<rect x="440" y="258" width="380" height="26" rx="4" class="c-red"/>
+<text x="454" y="276" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="520" y="276" class="t t-s t-mono" text-anchor="start">03-31 12:31</text>
+<text x="660" y="276" class="t t-s t-mono" text-anchor="start">2798</text>
+<rect x="440" y="288" width="380" height="26" rx="4" class="c-red"/>
+<text x="454" y="306" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="520" y="306" class="t t-s t-mono" text-anchor="start">03-31 16:25</text>
+<text x="660" y="306" class="t t-s t-mono" text-anchor="start">2799</text>
+<rect x="440" y="318" width="380" height="26" rx="4" class="c-enl"/>
+<text x="454" y="336" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="520" y="336" class="t t-s t-mono" text-anchor="start">03-31 17:39</text>
+<text x="660" y="336" class="t t-s t-mono" text-anchor="start">2786</text>
+<rect x="20" y="360" width="14" height="14" rx="3" class="c-red"/>
+<text x="42" y="372" class="t t-xs" text-anchor="start">cumple toda la consulta</text>
+<rect x="230" y="360" width="14" height="14" rx="3" class="c-enl"/>
+<text x="252" y="372" class="t t-xs" text-anchor="start">el índice la recorre, pero hay que descartarla</text>
+<text x="20" y="400" class="t t-s" text-anchor="start">Izquierda: sucursal fija, y dentro de ella el rango de fecha: 2 entradas juntas, 2 leídas. Derecha: el rango de fecha cubre 4 entradas seguidas</text>
+<text x="20" y="418" class="t t-s" text-anchor="start">y solo 2 son de la sucursal 3: se leen 4 para devolver 2. Con millones de filas, esa diferencia es la de un índice útil y uno a medias.</text>
+</svg></div><figcaption><b>El orden de las columnas decide qué filas quedan juntas.</b> Ocho pedidos reales de los días 30 y 31 de marzo, guardados en dos índices con el mismo contenido y distinto orden. La consulta pide la sucursal 3 con fecha desde el 31 de marzo (<code>sucursal_id = 3 AND fecha &gt;= …</code>). En el índice <code>(sucursal_id, fecha)</code>, las dos filas que cumplen quedan juntas, al final: se leen 2 para devolver 2. En el <code>(fecha, sucursal_id)</code>, el rango de fecha cubre cuatro entradas seguidas y solo dos son de la sucursal 3: se leen 4 para devolver 2.</figcaption></figure><div class="lab" id="09-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Índice compuesto: cambia el orden de las columnas y mira qué consultas lo pueden usar</h3></div><p class="hint">Elige uno de cuatro índices y una de cinco consultas. Las 44 entradas son pedidos reales de los días 30 y 31 de marzo, en el orden en que quedan guardadas. Mira cuántas entradas recorre el índice y cuántas cumplen. Con <code>(sucursal_id, fecha)</code> y la consulta de las dos condiciones, el tramo es exacto; con <code>(fecha, sucursal_id)</code>, sobran filas. Elige <code>WHERE fecha &gt;= …</code> con el índice <code>(sucursal_id, fecha)</code> y mira por qué no hay un tramo.</p><style>
+[id="09-lab-3"] .c9l3-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 6px}
+[id="09-lab-3"] .c9l3-op{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+[id="09-lab-3"] .c9l3-op label{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="09-lab-3"] .c9l3-op input{position:absolute;opacity:0;pointer-events:none}
+[id="09-lab-3"] .c9l3-op input:checked+span{font-weight:700;color:var(--accent)}
+[id="09-lab-3"] .c9l3-op label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+[id="09-lab-3"] .c9l3-op label:has(input:focus-visible){outline:2px solid var(--accent)}
+[id="09-lab-3"] .c9l3-caja{border:1px solid var(--line);border-radius:8px;background:var(--card);max-height:19rem;overflow:auto;margin:8px 0}
+[id="09-lab-3"] table.c9l3-t{border-collapse:collapse;width:100%;font:500 .8rem var(--f-mono)}
+[id="09-lab-3"] .c9l3-t th{position:sticky;top:0;background:var(--card);text-align:left;padding:3px 10px;border-bottom:1px solid var(--line);font-weight:600;color:var(--muted)}
+[id="09-lab-3"] .c9l3-t td{padding:2px 10px;border-bottom:1px solid var(--line);color:var(--muted)}
+[id="09-lab-3"] .c9l3-t tr.c9l3-r td{background:var(--accent-soft);color:var(--ink)}
+[id="09-lab-3"] .c9l3-t tr.c9l3-ok td{background:var(--good-soft);color:var(--ink);font-weight:700}
+[id="09-lab-3"] .c9l3-leyenda{display:flex;flex-wrap:wrap;gap:14px;font:500 .75rem var(--f-mono);color:var(--muted);margin:2px 0}
+[id="09-lab-3"] .c9l3-leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line);vertical-align:-2px;margin-right:4px}
+</style>
+<span class="c9l3-rot">1. Elige el índice (las columnas, en orden)</span>
+<div class="c9l3-op" id="c9l3-idx" role="radiogroup" aria-label="Índice">
+  <label><input type="radio" name="c9l3-i" value="s,f" checked><span>(sucursal_id, fecha)</span></label>
+  <label><input type="radio" name="c9l3-i" value="f,s"><span>(fecha, sucursal_id)</span></label>
+  <label><input type="radio" name="c9l3-i" value="s"><span>(sucursal_id)</span></label>
+  <label><input type="radio" name="c9l3-i" value="f"><span>(fecha)</span></label>
+</div>
+<span class="c9l3-rot">2. Elige la consulta sobre pedidos</span>
+<div class="c9l3-op" id="c9l3-q" role="radiogroup" aria-label="Consulta">
+  <label><input type="radio" name="c9l3-q" value="1"><span>WHERE sucursal_id = 3</span></label>
+  <label><input type="radio" name="c9l3-q" value="2"><span>WHERE fecha &gt;= '2026-03-31'</span></label>
+  <label><input type="radio" name="c9l3-q" value="3" checked><span>WHERE sucursal_id = 3 AND fecha &gt;= '2026-03-31'</span></label>
+  <label><input type="radio" name="c9l3-q" value="4"><span>WHERE sucursal_id = 3 ORDER BY fecha</span></label>
+  <label><input type="radio" name="c9l3-q" value="5"><span>ORDER BY sucursal_id, fecha</span></label>
+</div>
+<div class="c9l3-leyenda"><span><i style="background:var(--accent-soft)"></i>tramo que el índice recorre</span><span><i style="background:var(--good-soft)"></i>cumple toda la consulta</span><span>gris: no se toca (o se recorre entero si no hay tramo)</span></div>
+<div class="c9l3-caja" id="c9l3-caja" tabindex="0" aria-label="Entradas del índice, en el orden en que quedan guardadas"></div>
+<div class="readout" id="c9l3-out" aria-live="polite"><span>Elige un índice y una consulta.</span></div></div><div class="prose"><p>La regla del prefijo izquierdo tiene un matiz. Sin saltos no hay un tramo contiguo, pero un <b>recorrido de saltos</b> (<i>skip scan</i>) puede ir de un valor de la primera columna al siguiente y buscar en cada uno la condición de la segunda. Lo hace PostgreSQL desde la versión 18, y SQLite cuando tiene estadísticas (<code>ANALYZE</code>). Con la base de Café Ejemplo en PostgreSQL 19, <code>WHERE fecha &gt;= '2026-03-31'</code> sobre un índice <code>(sucursal_id, fecha)</code> hace 6 búsquedas en el índice, una por sucursal (<code>Index Searches: 6</code>). Solo compensa si la primera columna tiene pocos valores distintos; con muchos, los saltos no ayudan. Por eso la regla sigue valiendo como guía: la primera columna es la que abre la puerta. Una consecuencia: un índice <code>(a, b)</code> ya cubre las búsquedas solo por <code>a</code>, así que casi nunca hace falta además un índice solo por <code>a</code>.</p></div></section>
+<section><h2>Índices de cobertura, parciales y sobre expresiones</h2><div class="prose"><p>Tres variantes que resuelven problemas específicos.</p><h3>Cobertura: no tocar la tabla</h3><p>Un índice de <b>cobertura</b> (<i>covering index</i>) contiene <b>todas las columnas que la consulta necesita</b>, de modo que el motor responde sin leer la tabla. En PostgreSQL se llama <b>recorrido solo por índice</b> (<i>index-only scan</i>). La consulta que trae <code>cliente_id</code> y <code>fecha</code> de los pedidos de la clienta 15 necesita solo esas dos columnas. Con un índice normal sobre <code>cliente_id</code>, el motor encuentra los TID y luego visita la tabla por cada fila, a leer <code>fecha</code>. Con un índice que <b>incluye</b> la columna <code>fecha</code>, el dato ya está en la hoja:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE INDEX pedidos_cliente_cobertura ON pedidos (cliente_id) INCLUDE (fecha);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La cláusula <code>INCLUDE</code> (de PostgreSQL desde la versión 11, y de SQL Server) agrega columnas a la hoja sin usarlas para ordenar. En la prueba con la base de Café Ejemplo el plan pasó a <code>Index Only Scan using pedidos_cliente_cobertura</code>, con <code>Heap Fetches: 0</code>: ninguna visita a la tabla. Hay una condición: PostgreSQL necesita saber que las filas de una página son visibles para todos (lo anota <code>VACUUM</code> en el <b>mapa de visibilidad</b>, <i>visibility map</i>); si no, tiene que visitar la tabla de todos modos. En SQLite, el mismo efecto aparece como <code>USING COVERING INDEX</code> cuando el índice incluye todas las columnas pedidas, por ejemplo uno sobre <code>(cliente_id, fecha)</code>.</p><h3>Parciales: indexar solo lo que importa</h3><p>Un índice <b>parcial</b> (<i>partial index</i>) indexa solo las filas que cumplen una condición. Si lo que se busca casi siempre son los pedidos anulados, que son 35 de 1.800, ¿para qué indexar los otros 1.765?</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE INDEX pedidos_anulados ON pedidos (fecha) WHERE estado = 'anulado';</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En PostgreSQL este índice ocupó <b>2 páginas</b>, contra 9 de uno completo sobre <code>(fecha, sucursal_id)</code>. El motor lo usa cuando la consulta repite la condición (<code>WHERE estado = 'anulado' AND fecha &gt;= …</code>). Es un truco muy usado para «las filas pendientes» de una cola, o para hacer <b>única</b> una columna solo entre las filas activas.</p><h3>Sobre expresiones: indexar el resultado de una función</h3><p>Un índice sobre una <b>expresión</b> (<i>expression index</i>, <i>functional index</i>) guarda el resultado de aplicar una función a la columna. Si se busca a los clientes por correo sin distinguir mayúsculas, la consulta <code>WHERE lower(correo) = '…'</code> no puede usar el índice de <code>correo</code>, porque el índice ordena los correos tal cual y no sus versiones en minúscula. La solución es indexar la expresión misma:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE INDEX clientes_correo_minusculas ON clientes (lower(correo));</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con él, SQLite pasa de recorrer la tabla (<code>SCAN</code>) a buscar por el índice (<code>SEARCH … USING INDEX</code>). PostgreSQL también lo admite, pero con la tabla chica de Café Ejemplo (<code>clientes</code> cabe en 1 página) el optimizador sigue con <code>Seq Scan</code> tras <code>ANALYZE</code>: leer una página cuesta menos que bajar por el índice. El índice vale en tablas grandes. La consulta debe escribir la <b>misma expresión</b>, <code>lower(correo)</code>, no <code>correo</code>. El <a href="10-ejecucion-de-consultas.html">capítulo 10</a> vuelve sobre este tema: una función aplicada a una columna es la causa más común de que un índice no se use.</p></div></section>
+<section><h2>Índices agrupados y no agrupados</h2><div class="prose"><p>Hasta ahora todos los índices han sido <b>no agrupados</b> (<i>non-clustered</i>, <i>secondary</i>): una estructura aparte, con las llaves y los TID, mientras la tabla queda en el orden de llegada. Cada fila encontrada por el índice cuesta una visita a la tabla, y si las filas están desperdigadas, cada visita es a una página distinta.</p><p>Un <b>índice agrupado</b> (<i>clustered index</i>) cambia esto: <b>la tabla misma se guarda ordenada</b> por la llave, y las hojas del árbol son las propias filas, no punteros a ellas. Así, las filas con llaves vecinas están en páginas vecinas: una búsqueda por rango lee páginas seguidas, y no hace falta el salto del TID. Cada tabla solo puede tener <b>un</b> orden físico, así que solo puede tener un índice agrupado.</p><p>Cada motor lo resuelve a su manera:</p><ul><li><b>MySQL con InnoDB</b> y <b>SQL Server</b> agrupan la tabla por la clave primaria (en SQL Server se puede elegir otro índice). Los índices secundarios guardan, en lugar de un TID, la <b>clave primaria</b> de la fila: buscar por un índice secundario es hacer dos recorridos de árbol.</li><li><b>PostgreSQL</b> solo tiene el montículo, sin orden. La orden <code>CLUSTER</code> ordena la tabla una vez según un índice, pero el orden <b>no se mantiene</b>: las filas nuevas van donde haya espacio. Por eso se dice que PostgreSQL «no tiene índice agrupado».</li><li><b>SQLite</b> guarda cada tabla como un árbol B ordenado por un número interno, el <code>rowid</code>; con <code>WITHOUT ROWID</code>, el árbol se ordena por la clave primaria.</li></ul><p>La diferencia se ve cuando se buscan varias filas con llaves vecinas. En el ejemplo del cliente 15 (una igualdad, no un rango), las 44 filas están dispersas por 13 de las 14 páginas de <code>pedidos</code>: el índice por <code>cliente_id</code> apunta bien, pero leer esas filas toca casi toda la tabla. PostgreSQL usó un recorrido de mapa de bits (<i>bitmap scan</i>) que primero junta todos los TID, los ordena por página y visita cada página una sola vez, y aun así leyó 13 páginas de la tabla más 2 del índice, 15 en total, contra 14 del recorrido completo. <b>En una tabla de 14 páginas un índice no gana nada;</b> gana cuando las filas buscadas son pocas respecto del total de páginas, como las 4 lecturas (3 del índice y 1 de la tabla) contra 12.500 del ejemplo del millón. Si <code>pedidos</code> estuviera agrupada por <code>cliente_id</code>, esas 44 filas quedarían juntas en una o dos páginas, y lo mismo vale para un rango (<code>BETWEEN</code>) sobre la llave de agrupamiento. El efecto de devolver muchas filas es lo que muestra el laboratorio de «con y sin índice», que está más arriba: pruébalo con muchas filas devueltas.</p></div></section>
+<section><h2>El precio de un índice: escrituras más lentas y espacio en disco; árboles LSM en una sección</h2><div class="prose"><p>Un índice no es gratis, y por eso no se crean «por si acaso». Cada índice trae dos costos:</p><ul><li><b>Espacio.</b> El índice de <code>cliente_id</code> en la base de Café Ejemplo ocupó 4 páginas de PostgreSQL, y los dos índices compuestos de arriba, 9 cada uno, contra 14 páginas de la tabla: casi tanto como los datos. En SQLite, el índice del ejemplo sumó cinco páginas a las 62 de toda la base.</li><li><b>Tiempo de escritura.</b> Cada <code>INSERT</code> debe agregar una entrada en <b>cada</b> índice de la tabla; cada <code>DELETE</code>, quitarla; y cada <code>UPDATE</code> de una columna indexada, cambiarla de lugar. Si hay que dividir una hoja, es más trabajo todavía. Una tabla con diez índices hace once escrituras por cada fila nueva: la de la tabla y diez de los índices.</li><li><b>El orden de las llaves nuevas.</b> Si cada fila nueva trae una llave creciente (un número de secuencia, una fecha), las inserciones caen siempre en la hoja del extremo derecho, que se mantiene en memoria. Si la llave es de orden aleatorio, como un <b>UUID</b> (<i>universally unique identifier</i>, identificador único universal) de la versión 4, las inserciones se reparten por <b>todo</b> el árbol: cada una toca una hoja distinta, que hay que traer a memoria; se provocan más divisiones y quedan hojas medio vacías. Una llave que crece con el tiempo, como un UUID de la versión 7 o una secuencia, evita casi todo eso.</li></ul><p>La regla es crear índices <b>para las consultas que de verdad se hacen</b>: los de las claves foráneas que se recorren, los de las columnas que filtran o ordenan con frecuencia, los de los <code>JOIN</code> lentos. Y revisar de vez en cuando cuáles no se usan (PostgreSQL lo cuenta en <code>pg_stat_user_indexes</code>). Un índice sobre una columna con pocos valores distintos, como <code>estado</code> (dos valores), no ayuda cuando se busca el valor común (los 1.765 pedidos pagados son casi toda la tabla), y solo ayuda para el raro (los 35 anulados): para eso existe el índice parcial. Es la <b>selectividad</b> (<i>selectivity</i>), la fracción de filas que cumple, la que decide si vale la pena.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Un millón de filas: mide el índice y el precio que pagas al escribir</h3></div><p>Vas a generar en tu máquina una tabla de un millón de pedidos de juguete en SQLite, y a medir una búsqueda por cliente sin índice, la misma con índice, y la velocidad de inserción con y sin índice. Guarda esto como <code>crecer.py</code> en la carpeta <code>bd</code>. Crea un archivo <code>grande.db</code> de unos 30 MB que puedes borrar después.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import random</span>
+<span class="ln">import sqlite3</span>
+<span class="ln">import time</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect('grande.db')</span>
+<span class="ln">db.execute('DROP TABLE IF EXISTS pedidos_m')</span>
+<span class="ln">db.execute('CREATE TABLE pedidos_m (id INTEGER PRIMARY KEY, cliente_id INTEGER, sucursal_id INTEGER, total REAL)')</span>
+<span class="ln">random.seed(1)</span>
+<span class="ln">filas = ((i, random.randint(1, 50000), random.randint(1, 6), round(random.uniform(1, 30), 2)) for i in range(1, 1_000_001))</span>
+<span class="ln">db.executemany('INSERT INTO pedidos_m VALUES (?,?,?,?)', filas)</span>
+<span class="ln">db.commit()</span>
+<span class="ln"></span>
+<span class="ln">def medir(sql):</span>
+<span class="ln">    t = time.perf_counter()</span>
+<span class="ln">    n = len(db.execute(sql).fetchall())</span>
+<span class="ln">    return n, (time.perf_counter() - t) * 1000</span>
+<span class="ln"></span>
+<span class="ln">q = 'SELECT * FROM pedidos_m WHERE cliente_id = 15'</span>
+<span class="ln">print('plan sin índice:', db.execute('EXPLAIN QUERY PLAN ' + q).fetchall()[0][3])</span>
+<span class="ln">print('sin índice: %d filas en %.1f ms' % medir(q))</span>
+<span class="ln">paginas = db.execute('PRAGMA page_count').fetchone()[0]</span>
+<span class="ln">t = time.perf_counter()</span>
+<span class="ln">db.execute('CREATE INDEX idx_cliente ON pedidos_m(cliente_id)')</span>
+<span class="ln">print('crear el índice: %.0f ms; la base pasó de %d a %d páginas' % ((time.perf_counter() - t) * 1000, paginas, db.execute('PRAGMA page_count').fetchone()[0]))</span>
+<span class="ln">print('plan con índice:', db.execute('EXPLAIN QUERY PLAN ' + q).fetchall()[0][3])</span>
+<span class="ln">print('con índice: %d filas en %.2f ms' % medir(q))</span>
+<span class="ln"></span>
+<span class="ln">def insertar(desde):</span>
+<span class="ln">    t = time.perf_counter()</span>
+<span class="ln">    db.executemany('INSERT INTO pedidos_m VALUES (?,?,?,?)', ((i, random.randint(1, 50000), 1, 1.0) for i in range(desde, desde + 50000)))</span>
+<span class="ln">    db.commit()</span>
+<span class="ln">    return (time.perf_counter() - t) * 1000</span>
+<span class="ln"></span>
+<span class="ln">print('50.000 inserciones con índice: %.0f ms' % insertar(1_000_001))</span>
+<span class="ln">db.execute('DROP INDEX idx_cliente')</span>
+<span class="ln">print('50.000 inserciones sin índice: %.0f ms' % insertar(1_050_001))</span>
+<span class="ln">db.close()</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 37 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python crecer.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 crecer.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> el plan sin índice dice <code>SCAN pedidos_m</code> y la búsqueda tarda cientos de milisegundos (en una prueba, unos 130 ms); con el índice dice <code>SEARCH … USING INDEX</code> y baja a una fracción de milisegundo (0,4 ms en la misma prueba), unas 300 veces menos. El costo: crear el índice llevó casi un segundo y la base creció de unas 5.400 a unas 8.200 páginas, la mitad más. Y las inserciones <b>con</b> índice tardaron más de diez veces lo que sin él en esa prueba (1,6 s contra 0,12 s). Tus números cambiarán con tu máquina, pero las proporciones deben parecerse.</p></div><div class="prose"><h3>Árboles LSM: cuando lo que predomina es escribir</h3><p>El árbol B+ actualiza las páginas en su sitio: cada inserción puede tocar una hoja al azar, y las escrituras aleatorias son lo más caro en un disco. Para cargas dominadas por escrituras (registros, métricas, mensajes) existe otra estructura: el <b>árbol LSM</b> (<i>log-structured merge-tree</i>, «árbol de mezcla con estructura de registro», de O'Neil y colegas, 1996). La idea es <b>no actualizar nada en su sitio</b>.</p></div><figure class="fig fig-esquema" id="09-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:860px" role="img" aria-label="Esquema del árbol LSM, una alternativa al árbol B+ para muchas escrituras. Una escritura entra primero al registro de escrituras en disco y a la memtable, una tabla ordenada en memoria. Cuando la memtable se llena, se vuelca a disco como un archivo ordenado e inmutable llamado SSTable en el nivel 0. En segundo plano, la compactación mezcla varios archivos de un nivel en uno más grande del nivel siguiente, descartando valores viejos. Una lectura mira la memtable y luego cada nivel, con un filtro de Bloom para saltarse los archivos que no tienen la llave." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c96-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="c96-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="c96-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="c96-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="c96-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="c96-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="c96-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">ÁRBOL LSM: ESCRIBIR RÁPIDO, ORDENAR DESPUÉS</text>
+<rect x="20" y="60" width="140" height="44" rx="6" class="c-apl"/>
+<text x="90.0" y="78.5" class="t t-s t-b" text-anchor="middle">escritura</text>
+<text x="90.0" y="93.5" class="t t-xs t-mono" text-anchor="middle">(llave, valor)</text>
+<rect x="220" y="40" width="170" height="34" rx="6" class="c-fis"/>
+<text x="305.0" y="53.5" class="t t-s t-b" text-anchor="middle">registro en disco</text>
+<text x="305.0" y="68.5" class="t t-xs t-m" text-anchor="middle">(para no perder nada)</text>
+<rect x="220" y="92" width="170" height="44" rx="6" class="c-enl"/>
+<text x="305.0" y="110.5" class="t t-s t-b" text-anchor="middle">memtable</text>
+<text x="305.0" y="125.5" class="t t-xs t-m" text-anchor="middle">tabla ordenada en memoria</text>
+<line x1="162" y1="74" x2="218" y2="58" class="ln" marker-end="url(#c96-m)"/>
+<line x1="162" y1="88" x2="218" y2="108" class="ln" marker-end="url(#c96-m)"/>
+<rect x="470" y="60" width="170" height="44" rx="6" class="c-tra"/>
+<text x="555.0" y="78.5" class="t t-xs t-m" text-anchor="middle">nivel 0</text>
+<text x="555.0" y="93.5" class="t t-s t-b" text-anchor="middle">SSTables pequeñas</text>
+<rect x="470" y="140" width="250" height="44" rx="6" class="c-tra"/>
+<text x="595.0" y="158.5" class="t t-xs t-m" text-anchor="middle">nivel 1</text>
+<text x="595.0" y="173.5" class="t t-s t-b" text-anchor="middle">menos archivos, más grandes</text>
+<rect x="470" y="220" width="340" height="44" rx="6" class="c-tra"/>
+<text x="640.0" y="238.5" class="t t-xs t-m" text-anchor="middle">nivel 2</text>
+<text x="640.0" y="253.5" class="t t-s t-b" text-anchor="middle">todavía más grandes, sin llaves repetidas</text>
+<line x1="392" y1="114" x2="468" y2="86" class="ln" marker-end="url(#c96-m)"/>
+<text x="410" y="90" class="t t-xs t-m" text-anchor="start">volcado</text>
+<line x1="555" y1="106" x2="555" y2="138" class="ln" marker-end="url(#c96-m)"/>
+<line x1="595" y1="186" x2="595" y2="218" class="ln" marker-end="url(#c96-m)"/>
+<text x="662" y="128" class="t t-xs t-m" text-anchor="start">compactación (mezcla en segundo plano)</text>
+<text x="20" y="170" class="t t-s t-b" text-anchor="start">Escribir</text>
+<text x="20" y="190" class="t t-s" text-anchor="start">Solo escrituras secuenciales:</text>
+<text x="20" y="208" class="t t-s" text-anchor="start">sin saltar por el disco.</text>
+<text x="20" y="246" class="t t-s t-b" text-anchor="start">Leer</text>
+<text x="20" y="266" class="t t-s" text-anchor="start">Memtable → nivel 0 → 1 → 2.</text>
+<text x="20" y="284" class="t t-s" text-anchor="start">Un filtro de Bloom evita abrir</text>
+<text x="20" y="302" class="t t-s" text-anchor="start">los archivos sin la llave.</text>
+<text x="20" y="346" class="t t-s" text-anchor="start">El árbol B+ actualiza páginas en su sitio: lectura barata, escritura aleatoria. El LSM acumula y mezcla después:</text>
+<text x="20" y="366" class="t t-s" text-anchor="start">escritura barata, lecturas que pueden mirar varios archivos y reescrituras en la compactación (amplificación de escritura).</text>
+<text x="20" y="394" class="t t-s t-m" text-anchor="start">Lo usan RocksDB, Cassandra, HBase y LevelDB. O'Neil y colegas lo propusieron en 1996.</text>
+</svg></div><figcaption><b>Un árbol LSM.</b> Una escritura entra al registro en disco (para no perder nada) y a la <b>memtable</b>, una tabla ordenada en memoria. Cuando la memtable se llena, se vuelca a disco como un archivo ordenado e inmutable (una <i>SSTable</i>, <i>sorted string table</i>) en el nivel 0. En segundo plano, la <b>compactación</b> mezcla varios archivos de un nivel en uno más grande del siguiente, descartando valores viejos y borrados. Una lectura mira la memtable y luego cada nivel, y un filtro de Bloom evita abrir los archivos que no tienen la llave.</figcaption></figure><div class="prose"><p>Escribir es agregar al final de un registro y a una tabla en memoria: solo escrituras secuenciales. Cuando se llena, se vuelca ordenada a un archivo nuevo, que nunca se modifica. Con el tiempo se acumulan archivos, y un proceso de fondo, la <b>compactación</b> (<i>compaction</i>), los mezcla en archivos mayores, como el ordenamiento por mezcla del capítulo de <a href="https://aaramirez.github.io/algoritmos/03-ordenamiento.html" target="_blank" rel="noopener">ordenamiento</a> de Algoritmos. Leer es más caro: hay que mirar la memtable y los archivos de cada nivel, y para no abrirlos todos se usa un <b>filtro de Bloom</b> (<i>Bloom filter</i>), una estructura pequeña que responde «esta llave seguro no está» o «tal vez esté». El precio es la <b>amplificación de escritura</b> (<i>write amplification</i>): un dato se reescribe varias veces durante las compactaciones.</p><p>El LSM es el corazón de RocksDB, LevelDB, Cassandra, HBase y de muchas bases de series de tiempo; el B+ domina en las relacionales, como PostgreSQL, MySQL y SQL Server. Ninguno es mejor: el B+ prefiere leer, el LSM prefiere escribir. Cassandra y las demás bases distribuidas aparecen en el <a href="13-bases-nosql.html">capítulo 13</a>.</p></div><div class="ml"><b>En la práctica</b><p>Dónde vive esto hoy. PostgreSQL guarda sus tablas como montículos de páginas de 8 KiB e indexa con árboles B+ por omisión (y ofrece hash, GiST (<i>Generalized Search Tree</i>, árbol de búsqueda generalizado), GIN (<i>generalized inverted index</i>, índice invertido generalizado), BRIN (<i>block range index</i>, índice de rangos de bloques) y otros para casos especiales). MySQL con InnoDB agrupa la tabla por la clave primaria. SQLite guarda cada tabla y cada índice como un árbol B dentro de un solo archivo, y su formato está publicado. Cassandra, HBase y RocksDB usan árboles LSM. Pregunta a tu equipo qué motor usan y cuántos índices tiene su tabla de pedidos más grande: casi siempre hay alguno que nadie usa.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Una base de datos guarda las tablas en <b>páginas</b> de tamaño fijo y lee y escribe páginas enteras; contar páginas es contar el trabajo. Un <b>índice</b> es una estructura ordenada aparte que lleva de un valor a la dirección (TID) de la fila. El <b>árbol B+</b> es el más usado: nodos del ancho de una página, hojas enlazadas y altura de <span class="math">\lceil \log_f N \rceil</span>, tres o cuatro niveles para millones de filas, de modo que buscar cuesta unas 4 lecturas y no 12.500. El hash sirve solo para igualdad; el <b>compuesto</b> se usa de izquierda a derecha, igualdades primero y rango al final; el de <b>cobertura</b> evita la tabla; el <b>parcial</b> indexa solo lo que se consulta y el de <b>expresión</b> indexa el resultado de una función. Cada índice cuesta espacio y retrasa cada escritura, y no sirve si devuelve gran parte de la tabla; el LSM cambia lecturas por escrituras. <b>Un índice cambia escrituras más caras por lecturas mucho más baratas; se crea para las consultas que de verdad se hacen.</b></p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué el motor lee páginas y no filas?</summary><p>Porque la unidad de entrada y salida es la página (8 KiB en PostgreSQL): traer una fila implica traer su página entera, así que el costo de una consulta se mide en páginas leídas, no en filas.</p></details><details><summary>¿Cuántas lecturas cuesta buscar un pedido por su id en un índice B+ de tres niveles, y cuántas serían con mil millones de filas?</summary><p>Cuatro: tres páginas del índice (raíz, nivel intermedio y hoja) y una de la tabla. El árbol crece con el logaritmo del número de filas en base el abanico (cientos): con mil millones de filas pasa a cuatro niveles, así que son cinco lecturas, no millones.</p></details><details><summary>Tienes un índice <code>(sucursal_id, fecha)</code>. ¿Sirve para <code>WHERE fecha &gt;= '2026-03-31'</code>? ¿Y para <code>WHERE sucursal_id = 3</code>?</summary><p>Para la primera, no como posicionamiento: las fechas están repartidas entre todas las sucursales, no hay un tramo contiguo; solo un recorrido de saltos (PostgreSQL 18 o más, SQLite con estadísticas) podría aprovecharlo, buscando dentro de cada sucursal. Para la segunda, sí, porque <code>sucursal_id</code> es el prefijo izquierdo y fija un tramo.</p></details><details><summary>¿Cuándo un índice no ayuda aunque exista?</summary><p>Cuando la consulta devuelve una fracción grande de la tabla (visitar la tabla fila por fila cuesta más que leerla entera), cuando aplica una función a la columna indexada, o cuando la tabla es tan pequeña que cabe en pocas páginas.</p></details><details><summary>Una tabla de pedidos con diez índices, ¿es más rápida o más lenta de escribir que una con uno solo?</summary><p>Más lenta: cada <code>INSERT</code> agrega una entrada en cada índice, y cada <code>UPDATE</code> de una columna indexada la cambia de lugar. Es el precio de las lecturas rápidas.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es un índice BRIN en PostgreSQL y por qué ocupa tan poco en tablas enormes y ordenadas por fecha?<small>Pista: busca «PostgreSQL BRIN block range index».</small></li><li>¿Qué hacen los índices GIN y GiST, y para qué tipos de búsqueda sirven (texto completo, arreglos, JSON (<i>JavaScript Object Notation</i>), geometría)?<small>Pista: busca «PostgreSQL GIN GiST index types».</small></li><li>¿Cómo hace un árbol B+ para borrar una llave cuando el nodo queda a menos de la mitad (fusión y redistribución)?<small>Pista: busca «B+ tree deletion merge redistribute».</small></li><li>¿Qué es el factor de relleno (<i>fillfactor</i>) de un índice y de una tabla, y por qué conviene dejar páginas a medio llenar?<small>Pista: busca «PostgreSQL fillfactor index».</small></li><li>¿Qué es la amplificación de lectura, de escritura y de espacio, y cómo compara el B+ con el LSM en las tres?<small>Pista: busca «RUM conjecture read update memory overhead» (RUM son las iniciales en inglés de lectura, actualización y memoria).</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://use-the-index-luke.com/" target="_blank" rel="noopener">Use The Index, Luke <small>una guía completa y gratuita de cómo piensan los índices, con SQL real, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/indexes-types.html" target="_blank" rel="noopener">PostgreSQL: tipos de índices <small>el manual oficial: B-tree, hash, GiST, GIN y BRIN, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/storage-page-layout.html" target="_blank" rel="noopener">PostgreSQL: disposición de la página <small>el formato exacto de una página con sus ranuras, en inglés</small></a><a class="vid" href="https://doi.org/10.1007/BF00288683" target="_blank" rel="noopener">Bayer y McCreight, «Organization and maintenance of large ordered indexes» (1972) <small>el artículo que presentó el árbol B, en inglés</small></a><a class="vid" href="https://www.cs.umb.edu/~poneil/lsmtree.pdf" target="_blank" rel="noopener">O'Neil y colegas, «The Log-Structured Merge-Tree (LSM-Tree)» (1996) <small>el artículo original del LSM, en inglés</small></a><a class="vid" href="https://www.sqlite.org/fileformat.html" target="_blank" rel="noopener">El formato de archivo de SQLite <small>cómo guarda SQLite sus tablas y sus índices como árboles B dentro de un archivo, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="09-lab-1"]');
+  const $=s=>raiz.querySelector(s);
+  const out=$('#c9l1-out'),caja=$('#c9l1-caja'),inp=$('#c9l1-llave'),selM=$('#c9l1-m');
+  const NS='http://www.w3.org/2000/svg';
+  const INICIAL=[1010,1020,1030,1040,1050,1060,1070];
+  let M=3,tree,divisiones=0,nuevos=new Set(),ruta=new Set();
+  function nodo(hoja){return {hoja:hoja,keys:[],kids:[],next:null};}
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  function fmt(n){return n.toLocaleString('es');}
+  /* inserta k en el subárbol n; devuelve null o {llave, der} si el nodo se dividió */
+  function ins(n,k,ev){
+    if(n.hoja){
+      let i=0;while(i<n.keys.length&&n.keys[i]<k)i++;
+      n.keys.splice(i,0,k);
+      if(n.keys.length<=M)return null;
+      const mitad=Math.ceil(n.keys.length/2),der=nodo(true);
+      der.keys=n.keys.splice(mitad);der.next=n.next;n.next=der;
+      divisiones++;nuevos.add(n);nuevos.add(der);
+      ev.push('la hoja ['+n.keys.concat(der.keys).join(' ')+'] se pasó de '+M+' llaves y se dividió en ['+n.keys.join(' ')+'] y ['+der.keys.join(' ')+']; la llave '+der.keys[0]+' sube al padre (y también se queda en la hoja)');
+      return {llave:der.keys[0],der:der};
+    }
+    let i=0;while(i<n.keys.length&&k>=n.keys[i])i++;
+    const r=ins(n.kids[i],k,ev);
+    if(!r)return null;
+    n.keys.splice(i,0,r.llave);n.kids.splice(i+1,0,r.der);
+    if(n.keys.length<=M)return null;
+    const m=Math.floor(n.keys.length/2),der=nodo(false),sube=n.keys[m];
+    der.keys=n.keys.slice(m+1);der.kids=n.kids.slice(m+1);
+    n.keys=n.keys.slice(0,m);n.kids=n.kids.slice(0,m+1);
+    divisiones++;nuevos.add(n);nuevos.add(der);
+    ev.push('el nodo interno se pasó de '+M+' llaves y se dividió; la llave '+sube+' sube al nivel de arriba y deja de estar abajo');
+    return {llave:sube,der:der};
+  }
+  function existe(k){let n=tree;while(!n.hoja){let i=0;while(i<n.keys.length&&k>=n.keys[i])i++;n=n.kids[i];}return n.keys.includes(k);}
+  function insertar(k,ev){
+    if(existe(k))return false;
+    const r=ins(tree,k,ev);
+    if(r){const nr=nodo(false);nr.keys=[r.llave];nr.kids=[tree,r.der];tree=nr;ev.push('la raíz se dividió: nace una raíz nueva y el árbol crece un nivel');}
+    return true;
+  }
+  function altura(){let n=tree,h=1;while(!n.hoja){n=n.kids[0];h++;}return h;}
+  function cuenta(){let n=tree;while(!n.hoja)n=n.kids[0];let c=0;for(;n;n=n.next)c+=n.keys.length;return c;}
+  function reiniciar(){
+    M=+selM.value;tree=nodo(true);divisiones=0;nuevos=new Set();ruta=new Set();
+    INICIAL.forEach(k=>insertar(k,[]));divisiones=0;nuevos=new Set();
+    dibujar();
+  }
+  /* ---- dibujo ---- */
+  const CW=38,CH=28,GAP=14,VY=62;
+  function ancho(n){return Math.max(n.keys.length,1)*CW+10;}
+  function dibujar(){
+    const niveles=[];
+    (function rec(n,d){(niveles[d]=niveles[d]||[]).push(n);if(!n.hoja)n.kids.forEach(c=>rec(c,d+1));})(tree,0);
+    const pos=new Map();
+    let x=10;
+    const hojas=niveles[niveles.length-1];
+    hojas.forEach(h=>{pos.set(h,{x:x,w:ancho(h)});x+=ancho(h)+GAP;});
+    for(let d=niveles.length-2;d>=0;d--){
+      niveles[d].forEach(n=>{
+        const a=pos.get(n.kids[0]),b=pos.get(n.kids[n.kids.length-1]);
+        const w=ancho(n),cx=(a.x+a.w/2+b.x+b.w/2)/2;
+        pos.set(n,{x:cx-w/2,w:w});
+      });
+    }
+    const W=Math.max(x+10,320),H=niveles.length*VY+8;
+    const svg=document.createElementNS(NS,'svg');
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('width',W);svg.setAttribute('height',H);
+    svg.style.maxWidth='none';
+    function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;svg.appendChild(e);return e;}
+    const y=d=>12+d*VY;
+    niveles.forEach((nv,d)=>nv.forEach(n=>{
+      if(!n.hoja)n.kids.forEach(c=>{
+        const p=pos.get(n),q=pos.get(c);
+        el('line',{x1:p.x+p.w/2,y1:y(d)+CH,x2:q.x+q.w/2,y2:y(d+1),class:'c9l1-lin'+((ruta.has(n)&&ruta.has(c))?' c9l1-ruta':'')});
+      });
+    }));
+    hojas.forEach((h,i)=>{
+      if(h.next){const p=pos.get(h),q=pos.get(h.next),yy=y(niveles.length-1)+CH/2;
+        el('line',{x1:p.x+p.w,y1:yy,x2:q.x,y2:yy,class:'c9l1-sig'});}
+    });
+    niveles.forEach((nv,d)=>nv.forEach(n=>{
+      const p=pos.get(n);
+      let cl='c9l1-nodo'+(n.hoja?' c9l1-hoja':'');
+      if(nuevos.has(n))cl+=' c9l1-nuevo';else if(ruta.has(n))cl+=' c9l1-ruta';
+      el('rect',{x:p.x,y:y(d),width:p.w,height:CH,rx:5,class:cl});
+      n.keys.forEach((k,i)=>{
+        const cx=p.x+5+i*CW+CW/2;
+        el('text',{x:cx,y:y(d)+CH/2+4,'text-anchor':'middle',class:'c9l1-llave'},k);
+        if(i>0)el('line',{x1:p.x+5+i*CW,y1:y(d)+4,x2:p.x+5+i*CW,y2:y(d)+CH-4,class:'c9l1-sep'});
+      });
+    }));
+    caja.textContent='';caja.appendChild(svg);
+    caja.setAttribute('aria-label','Árbol B+ de '+niveles.length+' niveles con '+cuenta()+' llaves: '+hojas.map(h=>'['+h.keys.join(' ')+']').join(' '));
+    $('#c9l1-alt').textContent=niveles.length;$('#c9l1-n').textContent=cuenta();$('#c9l1-div').textContent=divisiones;
+  }
+  function leerLlave(){const k=parseInt(inp.value,10);if(!(k>0)){decir('Escribe un número entero positivo como llave.');return null;}return k;}
+  $('#c9l1-ins').addEventListener('click',()=>{
+    const k=leerLlave();if(k===null)return;
+    nuevos=new Set();ruta=new Set();
+    const ev=[];
+    if(!insertar(k,ev)){dibujar();decir('La llave '+k+' ya está: el índice de una clave primaria no admite repetidas.');return;}
+    dibujar();
+    decir(ev.length?('Insertaste '+k+': '+ev.join('. ')+'. Altura: '+altura()+'.'):('Insertaste '+k+': cabía en su hoja y no se dividió nada. Altura: '+altura()+'.'));
+    inp.value=k+1;
+  });
+  $('#c9l1-bus').addEventListener('click',()=>{
+    const k=leerLlave();if(k===null)return;
+    nuevos=new Set();ruta=new Set();
+    let n=tree;const pasos=[];
+    while(true){
+      ruta.add(n);
+      if(n.hoja){pasos.push('hoja ['+n.keys.join(' ')+']');break;}
+      let i=0;while(i<n.keys.length&&k>=n.keys[i])i++;
+      pasos.push('nodo ['+n.keys.join(' ')+'] → hijo '+(i+1));
+      n=n.kids[i];
+    }
+    dibujar();
+    const h=altura(),hay=n.keys.includes(k);
+    decir('Búsqueda de '+k+': '+pasos.join(' → ')+'. Lee '+h+' página'+(h>1?'s':'')+' del índice'+(hay?' y 1 de la tabla (el TID de la hoja dice cuál): '+(h+1)+' en total.':'; la llave no está, y el índice lo supo sin tocar la tabla.'));
+  });
+  $('#c9l1-azar').addEventListener('click',()=>{
+    nuevos=new Set();ruta=new Set();
+    const puestas=[];let t=0;
+    while(puestas.length<5&&t++<200){const k=1001+Math.floor(Math.random()*200);if(insertar(k,[]))puestas.push(k);}
+    dibujar();
+    decir('Insertaste '+puestas.join(', ')+'. Divisiones acumuladas: '+divisiones+'. Altura: '+altura()+'. Mira qué hojas quedaron a medias.');
+  });
+  $('#c9l1-reset').addEventListener('click',()=>{reiniciar();inp.value=1045;decir('Árbol reiniciado con las llaves '+INICIAL.join(', ')+'.');});
+  selM.addEventListener('change',()=>{reiniciar();decir('Ahora cada nodo guarda hasta '+M+' llaves. Un nodo de PostgreSQL guarda cientos: por eso el árbol real es tan bajo.');});
+  reiniciar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="09-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const FPP=80; /* filas por página de la tabla hipotética */
+  const sn=$('#c9l2-n'),sk=$('#c9l2-k'),sf=$('#c9l2-f'),out=$('#c9l2-out');
+  const f=x=>Math.round(x).toLocaleString('es');
+  function decir(t){out.innerHTML='';const s=document.createElement('span');s.textContent=t;out.appendChild(s);}
+  function calc(){
+    let N=Math.round(Math.pow(10,+sn.value)),K=Math.round(Math.pow(10,+sk.value));
+    const F=+sf.value;
+    if(K>N){K=N;}
+    const heap=Math.ceil(N/FPP);
+    /* niveles del índice: hojas con F llaves, y hacia arriba hasta una sola página */
+    const niv=[];let p=Math.ceil(N/F);niv.unshift(p);
+    while(p>1){p=Math.ceil(p/F);niv.unshift(p);}
+    const h=niv.length;
+    const hojasK=Math.max(1,Math.ceil(K/F));
+    const filasPag=Math.min(K,heap); /* peor caso: cada fila en una página distinta */
+    const idx=h+(hojasK-1)+filasPag;
+    return {N,K,F,heap,niv,h,idx};
+  }
+  function pintar(){
+    const c=calc();
+    $('#c9l2-nv').textContent=f(c.N)+' filas';
+    $('#c9l2-kv').textContent=f(c.K)+(c.K===1?' fila':' filas');
+    $('#c9l2-fv').textContent=c.F;
+    const maxLog=Math.log10(Math.max(c.heap,c.idx,10));
+    const escala=v=>Math.max(1,Math.log10(Math.max(v,1))/Math.log10(Math.max(1e9,c.heap*10))*100);
+    const b1=$('#c9l2-b1'),b2=$('#c9l2-b2');
+    b1.style.width=escala(c.heap)+'%';b2.style.width=escala(c.idx)+'%';
+    $('#c9l2-v1').textContent=f(c.heap)+' páginas';$('#c9l2-v2').textContent=f(c.idx)+' páginas';
+    const gana=c.idx<c.heap;
+    b2.classList.toggle('c9l2-gana',gana);b1.classList.toggle('c9l2-gana',!gana);
+    const nv=$('#c9l2-niv');nv.textContent='';
+    c.niv.forEach((p,i)=>{const s=document.createElement('span');s.textContent=(i===0?'raíz':(i===c.niv.length-1?'hojas':'nivel '+(i+1)))+': '+f(p)+(p===1?' página':' páginas');nv.appendChild(s);});
+    const t=document.createElement('span');t.textContent='tabla: '+f(c.heap)+' páginas';nv.appendChild(t);
+    let msg;
+    if(c.K===1)msg='Buscar 1 fila entre '+f(c.N)+': el índice tiene '+c.h+' nivel'+(c.h>1?'es':'')+', así que lee '+c.h+' páginas de índice + 1 de la tabla = '+c.idx+'. Recorrer la tabla lee '+f(c.heap)+'. ';
+    else msg='Para '+f(c.K)+' filas, el índice baja '+c.h+' niveles, recorre '+f(Math.max(1,Math.ceil(c.K/c.F)))+' hoja'+(c.K>c.F?'s':'')+' y salta a '+f(Math.min(c.K,c.heap))+' páginas de la tabla (una por fila, en el peor caso): '+f(c.idx)+' páginas. Recorrer la tabla lee '+f(c.heap)+'. ';
+    msg+=gana?'Gana el índice, '+(c.heap/c.idx>=10?'por '+f(c.heap/c.idx)+' veces.':'por poco.'):'Aquí gana recorrer la tabla: devolver tantas filas por el índice cuesta más que leerlo todo en orden. Por eso el optimizador no siempre lo usa.';
+    decir(msg);
+  }
+  [sn,sk,sf].forEach(e=>e.addEventListener('input',pintar));
+  raiz.querySelectorAll('.c9l2-ej button').forEach(b=>b.addEventListener('click',()=>{sn.value=b.dataset.n;sk.value=b.dataset.k;pintar();}));
+  pintar();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="09-lab-3"]');
+  const $=s=>raiz.querySelector(s);
+  /* 44 pedidos reales de cafeteria.sql: los del 30 y 31 de marzo de 2026 [id, sucursal_id, 'MM-DD hh:mm'] */
+  const F=[[2757,1,'03-30 14:48'],[2758,1,'03-30 19:59'],[2759,1,'03-30 10:33'],[2760,1,'03-30 15:18'],[2761,1,'03-30 16:56'],[2762,1,'03-30 16:50'],[2763,1,'03-30 11:06'],[2764,2,'03-30 12:07'],[2765,2,'03-30 11:02'],[2766,3,'03-30 15:25'],[2767,3,'03-30 12:55'],[2768,3,'03-30 09:34'],[2769,3,'03-30 17:10'],[2770,3,'03-30 07:35'],[2771,3,'03-30 12:09'],[2772,3,'03-30 15:40'],[2773,3,'03-30 18:35'],[2774,4,'03-30 14:23'],[2775,4,'03-30 07:31'],[2776,4,'03-30 16:37'],[2777,4,'03-30 07:42'],[2778,4,'03-30 07:45'],[2779,4,'03-30 14:13'],[2780,4,'03-30 07:38'],[2781,5,'03-30 10:24'],[2782,5,'03-30 16:15'],[2783,5,'03-30 12:52'],[2784,5,'03-30 14:20'],[2785,5,'03-30 10:19'],[2786,1,'03-31 17:39'],[2787,1,'03-31 11:48'],[2788,1,'03-31 07:30'],[2789,1,'03-31 08:05'],[2790,1,'03-31 15:31'],[2791,1,'03-31 19:01'],[2792,1,'03-31 12:17'],[2793,1,'03-31 13:34'],[2794,2,'03-31 16:18'],[2795,2,'03-31 09:37'],[2796,2,'03-31 15:38'],[2797,2,'03-31 17:22'],[2798,3,'03-31 12:31'],[2799,3,'03-31 16:25'],[2800,4,'03-31 15:10']];
+  const COL={s:{n:'sucursal_id',v:r=>r[1]},f:{n:'fecha',v:r=>r[2]}};
+  const CONS={
+    '1':{eq:['s'],rango:null,orden:[],txt:'sucursal_id = 3'},
+    '2':{eq:[],rango:'f',orden:[],txt:'fecha >= 2026-03-31'},
+    '3':{eq:['s'],rango:'f',orden:[],txt:'sucursal_id = 3 y fecha >= 2026-03-31'},
+    '4':{eq:['s'],rango:null,orden:['f'],txt:'sucursal_id = 3, ordenado por fecha'},
+    '5':{eq:[],rango:null,orden:['s','f'],txt:'todo, ordenado por sucursal_id y fecha'}
+  };
+  const cumpleCol=(c,r)=>c==='s'?r[1]===3:r[2]>='03-31';
+  function cmp(cols){return (a,b)=>{for(const c of cols){const x=COL[c].v(a),y=COL[c].v(b);if(x<y)return -1;if(x>y)return 1;}return a[0]-b[0];};}
+  function decir(t){const o=$('#c9l3-out');o.innerHTML='';const s=document.createElement('span');s.textContent=t;o.appendChild(s);}
+  function pintar(){
+    const cols=$('input[name="c9l3-i"]:checked').value.split(',');
+    const q=CONS[$('input[name="c9l3-q"]:checked').value];
+    /* prefijo que sirve para posicionarse: igualdades seguidas y, a lo sumo, un rango al final */
+    const usadas=[];
+    for(const c of cols){
+      if(q.eq.includes(c))usadas.push(c);
+      else if(q.rango===c){usadas.push(c);break;}
+      else break;
+    }
+    const sirve=usadas.length>0;
+    /* ¿evita el ordenamiento? las columnas fijadas por igualdad no cuentan */
+    let pos=0,sigue=true;
+    for(const c of cols){if(q.eq.includes(c)&&!q.orden.includes(c))continue;if(pos<q.orden.length&&q.orden[pos]===c)pos++;else{sigue=false;break;}if(pos===q.orden.length)break;}
+    const evitaOrden=q.orden.length>0&&pos===q.orden.length;
+    const filas=F.slice().sort(cmp(cols));
+    const tramo=filas.map(r=>sirve?usadas.every(c=>(c==='s'?(r[1]===3):(r[2]>='03-31'))):true);
+    const todos=filas.map(r=>q.eq.every(c=>cumpleCol(c,r))&&(!q.rango||cumpleCol(q.rango,r)));
+    const caja=$('#c9l3-caja');caja.textContent='';
+    const t=document.createElement('table');t.className='c9l3-t';
+    const h=t.createTHead().insertRow();
+    cols.map(c=>COL[c].n).concat(['TID → pedido']).forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th);});
+    const tb=t.createTBody();
+    filas.forEach((r,i)=>{
+      const tr=tb.insertRow();
+      if(todos[i])tr.className='c9l3-ok';else if(sirve&&tramo[i])tr.className='c9l3-r';
+      cols.forEach(c=>{tr.insertCell().textContent=COL[c].v(r);});
+      tr.insertCell().textContent=r[0];
+    });
+    caja.appendChild(t);
+    const n=todos.filter(Boolean).length,leidas=sirve?tramo.filter(Boolean).length:filas.length;
+    let m;
+    if(!q.eq.length&&!q.rango){
+      m='Consulta sin filtro ('+q.txt+'): no hay nada que buscar, el índice no ayuda a filtrar. ';
+    }else if(!sirve){
+      m='El índice empieza por '+COL[cols[0]].n+' y la consulta no la fija ni la acota: no hay un tramo contiguo. Sin saltos, el motor tendría que recorrer las '+filas.length+' entradas (o la tabla entera) y descartar las que no cumplen para devolver '+n+'. Un recorrido de saltos (PostgreSQL 18 o más, SQLite con estadísticas) puede ir de un valor de la primera columna al siguiente y buscar dentro de cada uno, pero solo compensa si esa columna tiene pocos valores distintos. ';
+    }else{
+      const usa=usadas.map(c=>COL[c].n).join(' y ');
+      m='El índice se posiciona con '+usa+': recorre un tramo contiguo de '+leidas+' entradas de '+filas.length+' para devolver '+n+(leidas===n?' (ninguna sobra). ':' ('+(leidas-n)+' se leen y se descartan: la otra columna no estaba en el lugar adecuado). ');
+    }
+    if(q.orden.length)m+=evitaOrden?'Además las entradas ya salen en el orden pedido: no hace falta ordenar.':'Las entradas no salen en el orden pedido: el motor tiene que ordenar el resultado.';
+    decir(m);
+  }
+  raiz.querySelectorAll('input[type=radio]').forEach(e=>e.addEventListener('change',pintar));
+  pintar();
+})();
+</script>
+</body>
+</html>

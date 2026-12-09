@@ -1,0 +1,1013 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entidad-relación · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="modelo-entidad-relacion">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 07 DE 14</span><h1>Modelar con entidades y relaciones</h1><p class="lede">Antes de escribir un solo `CREATE TABLE` hay que saber qué hay en el negocio y cómo se conecta. El diagrama entidad-relación es la herramienta para esa conversación: se dibuja con el gerente y con la contadora, no con el motor, y después se traduce a tablas con unas pocas reglas mecánicas. Este capítulo recorre una entrevista en la cafetería, los ingredientes del diagrama, las cardinalidades, las dos notaciones que usa la industria y las reglas que convierten cada figura en tablas, claves foráneas y la tabla intermedia.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Escuchar al negocio: los sustantivos y los verbos de la cafetería</h2><div class="prose"><p>Hasta ahora el curso consultó con SQL (<i>Structured Query Language</i>, lenguaje de consulta estructurado) una base que ya estaba hecha. Aquí se hace al revés: se parte de una conversación y se llega a las tablas. El error más caro de un proyecto de datos no es una consulta lenta, es un esquema (<i>schema</i>, la estructura de tablas y columnas) que no refleja cómo funciona el negocio, porque corregirlo después obliga a mover datos que ya están en uso.</p></div><div class="analogia"><b>Imagínalo así</b><p>Un arquitecto no empieza por los ladrillos: empieza por un plano que le pueda enseñar al dueño. En el plano, el dueño ve que la cocina da al comedor y que el baño no queda junto a la puerta, y puede decir «eso está mal» sin saber construir. El diagrama entidad-relación es ese plano: lo entiende quien conoce el negocio y lo traduce a tablas quien conoce el motor.</p></div><div class="prose"><p>Imagina a la analista entrevistando al gerente de la cadena. Esto es lo que cuenta, tal cual lo diría cualquiera:</p><blockquote><p>«Tenemos varias <b>sucursales</b>, cada una en un <b>barrio</b>. En cada sucursal trabajan <b>empleados</b>: baristas, cajeros y un gerente. Cada empleado responde a un <b>jefe</b>. Los <b>clientes</b> se registran con su correo y acumulan <b>puntos</b>. Un <b>pedido</b> lo <b>atiende</b> un empleado en una sucursal, y lo <b>hace</b> un cliente registrado o nadie (venta de mostrador). Un pedido <b>incluye</b> varios <b>productos</b>, cada uno con su cantidad y el precio de ese día. Cada producto <b>pertenece</b> a una <b>categoría</b>, y las categorías se agrupan dentro de otras: Café dentro de Bebidas calientes, y esta dentro de Bebidas. Cada sucursal <b>cuenta</b> sus existencias de pasteles y salados.»</p></blockquote><p>El método más simple es leer el texto con dos lápices. Los <b>sustantivos</b> son candidatos a <b>entidades</b> (las cosas de las que se guardan datos) o a <b>atributos</b> (los datos de esas cosas). Los <b>verbos</b> son candidatos a <b>relaciones</b> (cómo se conectan las entidades). Los adjetivos y los números suelen ser atributos o restricciones: «cada empleado responde a <i>un</i> jefe» ya dice cuántos.</p></div><figure class="fig fig-esquema" id="07-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 410" style="min-width:860px" role="img" aria-label="De la entrevista al esquema. A la izquierda, tres frases del gerente con los sustantivos y los verbos resaltados. A la derecha, lo que cada una produce. «Un pedido lo atiende un empleado en una sucursal» da las entidades pedido, empleado y sucursal y las relaciones atiende y se toma en. «Un pedido incluye varios productos, cada uno con su cantidad» da la relación incluye entre pedido y producto, con el atributo cantidad. «Las categorías se agrupan dentro de otras» da una relación de la entidad categoría consigo misma. La leyenda dice que los sustantivos se vuelven entidades o atributos y los verbos, relaciones." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s071-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s071-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s071-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s071-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s071-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s071-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s071-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LO QUE CUENTA EL GERENTE</text>
+<text x="470" y="22" class="t t-xs t-b t-m" text-anchor="start">LO QUE DIBUJA LA ANALISTA</text>
+<rect x="20" y="40" width="400" height="96" rx="8" class="caja"/>
+<text x="36" y="76" class="t" text-anchor="start"><tspan>Un </tspan><tspan class="t t-b k-red">pedido</tspan><tspan> lo </tspan><tspan class="t t-b k-tra">atiende</tspan><tspan> un </tspan><tspan class="t t-b k-red">empleado</tspan></text>
+<text x="36" y="102" class="t" text-anchor="start"><tspan>en una </tspan><tspan class="t t-b k-red">sucursal</tspan><tspan>.</tspan></text>
+<line x1="424" y1="88" x2="462" y2="88" class="ln" marker-end="url(#s071-m)"/>
+<rect x="20" y="160" width="400" height="96" rx="8" class="caja"/>
+<text x="36" y="196" class="t" text-anchor="start"><tspan>Un pedido </tspan><tspan class="t t-b k-tra">incluye</tspan><tspan> varios </tspan><tspan class="t t-b k-red">productos</tspan><tspan>,</tspan></text>
+<text x="36" y="222" class="t" text-anchor="start"><tspan>cada uno con su </tspan><tspan class="t t-b k-red">cantidad</tspan><tspan>.</tspan></text>
+<line x1="424" y1="208" x2="462" y2="208" class="ln" marker-end="url(#s071-m)"/>
+<rect x="20" y="280" width="400" height="96" rx="8" class="caja"/>
+<text x="36" y="316" class="t" text-anchor="start"><tspan>Las </tspan><tspan class="t t-b k-red">categorías</tspan><tspan> se </tspan><tspan class="t t-b k-tra">agrupan</tspan><tspan> dentro de</tspan></text>
+<text x="36" y="342" class="t" text-anchor="start"><tspan>otras </tspan><tspan class="t t-b k-red">categorías</tspan><tspan>.</tspan></text>
+<line x1="424" y1="328" x2="462" y2="328" class="ln" marker-end="url(#s071-m)"/>
+<rect x="470" y="76" width="80" height="34" rx="6" class="c-red"/>
+<text x="510.0" y="97.0" class="t t-b" text-anchor="middle">Pedido</text>
+<rect x="680" y="48" width="90" height="34" rx="6" class="c-red"/>
+<text x="725.0" y="69.0" class="t t-b" text-anchor="middle">Empleado</text>
+<rect x="680" y="96" width="90" height="34" rx="6" class="c-red"/>
+<text x="725.0" y="117.0" class="t t-b" text-anchor="middle">Sucursal</text>
+<line x1="550" y1="86" x2="594" y2="65" class="ln"/>
+<line x1="550" y1="100" x2="588" y2="113" class="ln"/>
+<rect x="594.0" y="53" width="72" height="24" rx="12" class="c-tra"/>
+<text x="630" y="69" class="t t-s t-b" text-anchor="middle">atiende</text>
+<rect x="588.0" y="101" width="84" height="24" rx="12" class="c-tra"/>
+<text x="630" y="117" class="t t-s t-b" text-anchor="middle">se toma en</text>
+<line x1="666" y1="65" x2="680" y2="65" class="ln"/>
+<line x1="672" y1="113" x2="680" y2="113" class="ln"/>
+<rect x="470" y="190" width="80" height="34" rx="6" class="c-red"/>
+<text x="510.0" y="211.0" class="t t-b" text-anchor="middle">Pedido</text>
+<rect x="740" y="190" width="90" height="34" rx="6" class="c-red"/>
+<text x="785.0" y="211.0" class="t t-b" text-anchor="middle">Producto</text>
+<rect x="609.0" y="195" width="72" height="24" rx="12" class="c-tra"/>
+<text x="645" y="211" class="t t-s t-b" text-anchor="middle">incluye</text>
+<line x1="550" y1="207" x2="609" y2="207" class="ln"/>
+<line x1="681" y1="207" x2="740" y2="207" class="ln"/>
+<rect x="618" y="230" width="54" height="20" rx="10" class="caja"/>
+<text x="645" y="244" class="t t-xs" text-anchor="middle">cantidad</text>
+<line x1="645" y1="219" x2="645" y2="230" class="ln"/>
+<text x="645" y="176" class="t t-xs t-m" text-anchor="middle">muchos a muchos</text>
+<rect x="560" y="308" width="110" height="34" rx="6" class="c-red"/>
+<text x="615.0" y="329.0" class="t t-b" text-anchor="middle">Categoría</text>
+<rect x="734.5" y="313" width="91" height="24" rx="12" class="c-tra"/>
+<text x="780" y="329" class="t t-s t-b" text-anchor="middle">es parte de</text>
+<path d="M670 325 H734" class="ln" style="fill:none;"/>
+<path d="M826 325 H838 V294 H615 V308" class="ln" style="fill:none;"/>
+<text x="470" y="330" class="t t-s t-m" text-anchor="start">una entidad</text>
+<text x="470" y="344" class="t t-s t-m" text-anchor="start">con ella misma</text>
+<rect x="20" y="388" width="12" height="12" rx="3" class="c-red"/>
+<text x="38" y="399" class="t t-s" text-anchor="start">sustantivo: entidad o atributo</text>
+<rect x="260" y="388" width="12" height="12" rx="3" class="c-tra"/>
+<text x="278" y="399" class="t t-s" text-anchor="start">verbo: relación</text>
+<text x="470" y="399" class="t t-s t-m" text-anchor="start">Los números («varios», «cada uno») fijan la cardinalidad.</text>
+</svg></div><figcaption><b>De la entrevista al esquema.</b> A la izquierda, tres frases del gerente con los sustantivos subrayados en un color y los verbos en otro. A la derecha, lo que cada una produce: «Un pedido lo atiende un empleado en una sucursal» da las entidades pedido, empleado y sucursal y las relaciones «atiende» y «se toma en»; «incluye varios productos, cada uno con su cantidad» da la relación pedido–producto con el atributo cantidad; «las categorías se agrupan dentro de otras» da una relación de la entidad categoría consigo misma.</figcaption></figure><div class="prose"><p>Hay tres trampas en esta lectura. La primera: no todo sustantivo es una entidad. «Barrio» podría ser una entidad (con su población, su zona) o un simple dato de la sucursal. La prueba: si solo hace falta guardar su nombre, es un atributo; si tiene datos propios o se conecta con varias cosas, es una entidad. En la base de Café Ejemplo, <code>barrio</code> es un atributo de <code>sucursales</code> y de <code>clientes</code>, y eso es una decisión de diseño, no una verdad. La segunda: «precio» aparece dos veces, como dato del producto y como dato de cada línea del pedido. Son hechos distintos (el precio de lista de hoy y el precio que se cobró aquel día), y el capítulo 8 usará esa diferencia. La tercera: el negocio habla con sinónimos («orden», «venta», «comanda» para lo mismo): hay que acordar un nombre por concepto, igual que en el glosario del cliente.</p><p>Esta conversación no es un trámite. Un diagrama que el gerente pueda leer es la mejor defensa contra el «eso no era lo que pedí» seis meses después.</p></div></section>
+<section><h2>Entidades, atributos y relaciones</h2><div class="prose"><p>El <b>modelo entidad-relación</b> (<i>entity-relationship model</i>, ER) lo propuso Peter Chen en 1976, en el artículo «The Entity-Relationship Model: Toward a Unified View of Data». Su idea fue que el mundo se puede describir con solo tres ingredientes.</p><ul><li>Una <b>entidad</b> (<i>entity</i>) es algo identificable de lo que el negocio guarda datos: un cliente, un producto, una sucursal. Lo que se dibuja es el <b>conjunto de entidades</b> (<i>entity set</i>): «cliente» como tipo, no un cliente concreto. En la base, cada conjunto acaba siendo una tabla y cada entidad concreta, una fila.</li><li>Un <b>atributo</b> (<i>attribute</i>) es una propiedad de la entidad: el correo del cliente, el precio del producto. Cada atributo toma valores de un dominio (texto, fecha, número), como se vio en el capítulo 2.</li><li>Una <b>relación</b> (<i>relationship</i>) conecta entidades: «el cliente <i>hace</i> un pedido». También puede tener atributos propios: en «el pedido <i>incluye</i> el producto», la cantidad no es del pedido ni del producto, es de la pareja.</li></ul><p>Los atributos vienen en varias clases, y conviene reconocerlas porque cada una se traduce distinto:</p><ul><li><b>Atributo clave</b> (<i>key attribute</i>): identifica a la entidad. Se subraya en el diagrama. En <code>clientes</code> es <code>id</code>, que será su clave primaria (<i>primary key</i>, la columna que identifica cada fila).</li><li><b>Atributo compuesto</b> (<i>composite attribute</i>): se divide en partes con sentido. Una dirección son calle, número y barrio. Se traduce a varias columnas.</li><li><b>Atributo derivado</b> (<i>derived attribute</i>): se puede calcular a partir de otros. La edad de un cliente se deriva de su fecha de nacimiento; los <code>puntos</code> de fidelidad de la base se derivan de lo que gastó el cliente. Se dibuja con línea punteada, y el capítulo 8 vuelve sobre el riesgo de guardarlos.</li><li><b>Atributo multivaluado</b> (<i>multivalued attribute</i>): una entidad puede tener varios valores a la vez, como los teléfonos de un cliente. Se dibuja con doble óvalo y se resuelve con una tabla aparte (sección 5).</li></ul></div><figure class="fig fig-esquema" id="07-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:860px" role="img" aria-label="Los ingredientes de un diagrama de Chen. Un rectángulo Cliente rodeado de óvalos: id subrayado, que es la clave; nombre y correo, atributos simples; puntos con línea punteada, que es un atributo derivado; teléfono con doble contorno, que es multivaluado; y dirección, un atributo compuesto formado por calle, número y barrio. A la derecha, un rombo hace une Cliente con Pedido. Una leyenda explica los símbolos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s072-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s072-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s072-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s072-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s072-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s072-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s072-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<rect x="330" y="190" width="130" height="48" rx="4" class="c-red"/>
+<text x="395" y="219" class="t t-b" text-anchor="middle">Cliente</text>
+<ellipse cx="170" cy="70" rx="50" ry="17" class="caja"/>
+<text x="170" y="74" class="t t-s" text-anchor="middle" style="text-decoration:underline">id</text>
+<ellipse cx="150" cy="145" rx="50" ry="17" class="caja"/>
+<text x="150" y="149" class="t t-s" text-anchor="middle">nombre</text>
+<ellipse cx="150" cy="220" rx="50" ry="17" class="caja"/>
+<text x="150" y="224" class="t t-s" text-anchor="middle">correo</text>
+<ellipse cx="180" cy="295" rx="50" ry="17" class="caja" style="stroke-dasharray:4 3"/>
+<text x="180" y="299" class="t t-s" text-anchor="middle">puntos</text>
+<ellipse cx="330" cy="350" rx="54" ry="21" class="caja"/>
+<ellipse cx="330" cy="350" rx="50" ry="17" class="caja"/>
+<text x="330" y="354" class="t t-s" text-anchor="middle">teléfono</text>
+<line x1="215" y1="80" x2="350" y2="190" class="ln"/>
+<line x1="195" y1="150" x2="330" y2="202" class="ln"/>
+<line x1="198" y1="220" x2="330" y2="214" class="ln"/>
+<line x1="222" y1="285" x2="350" y2="238" class="ln"/>
+<line x1="340" y1="331" x2="385" y2="238" class="ln"/>
+<ellipse cx="480" cy="350" rx="55" ry="17" class="caja"/>
+<text x="480" y="354" class="t t-s" text-anchor="middle">dirección</text>
+<line x1="480" y1="333" x2="430" y2="238" class="ln"/>
+<ellipse cx="410" cy="425" rx="33" ry="14" class="caja"/>
+<text x="410" y="429" class="t t-s" text-anchor="middle">calle</text>
+<line x1="410" y1="411" x2="480" y2="367" class="ln"/>
+<ellipse cx="480" cy="425" rx="33" ry="14" class="caja"/>
+<text x="480" y="429" class="t t-s" text-anchor="middle">número</text>
+<line x1="480" y1="411" x2="480" y2="367" class="ln"/>
+<ellipse cx="550" cy="425" rx="33" ry="14" class="caja"/>
+<text x="550" y="429" class="t t-s" text-anchor="middle">barrio</text>
+<line x1="550" y1="411" x2="480" y2="367" class="ln"/>
+<polygon points="580,188.0 630.0,214 580,240.0 530.0,214" class="c-tra"/>
+<text x="580" y="218" class="t t-b t-s" text-anchor="middle">hace</text>
+<line x1="460" y1="214" x2="530" y2="214" class="ln"/>
+<text x="498" y="205" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="630" y1="214" x2="700" y2="214" class="ln"/>
+<text x="668" y="205" class="t t-s t-b" text-anchor="middle">N</text>
+<rect x="700" y="190" width="120" height="48" rx="4" class="c-red"/>
+<text x="760" y="219" class="t t-b" text-anchor="middle">Pedido</text>
+<ellipse cx="780" cy="130" rx="40" ry="15" class="caja"/>
+<text x="780" y="134" class="t t-s" text-anchor="middle">fecha</text>
+<line x1="766" y1="144" x2="750" y2="190" class="ln"/>
+<text x="590" y="28" class="t t-xs t-b t-m" text-anchor="start">LEYENDA</text>
+<rect x="590" y="38" width="26" height="14" rx="3" class="c-red"/>
+<text x="626" y="50" class="t t-s" text-anchor="start">entidad</text>
+<rect x="710" y="38" width="26" height="14" rx="7" class="c-tra"/>
+<text x="746" y="50" class="t t-s" text-anchor="start">relación</text>
+<ellipse cx="603" cy="72" rx="13" ry="8" class="caja"/>
+<text x="626" y="76" class="t t-s" text-anchor="start">atributo</text>
+<ellipse cx="723" cy="72" rx="13" ry="8" class="caja"/>
+<line x1="712" y1="74" x2="734" y2="74" class="ln"/>
+<text x="746" y="76" class="t t-s" text-anchor="start">clave (subrayado)</text>
+<ellipse cx="603" cy="96" rx="13" ry="8" class="caja" style="stroke-dasharray:3 2"/>
+<text x="626" y="100" class="t t-s" text-anchor="start">derivado</text>
+<ellipse cx="723" cy="96" rx="13" ry="8" class="caja"/>
+<ellipse cx="723" cy="96" rx="10" ry="5" class="caja"/>
+<text x="746" y="100" class="t t-s" text-anchor="start">multivaluado</text>
+</svg></div><figcaption><b>Los ingredientes de un diagrama de Chen.</b> Un rectángulo «Cliente» con óvalos alrededor: <code>id</code> subrayado (clave), <code>nombre</code>, <code>correo</code>, <code>puntos</code> con línea punteada (derivado) y <code>teléfono</code> con doble contorno (multivaluado). Un óvalo compuesto «dirección» con sus tres partes. A la derecha, un rombo «hace» que une Cliente con Pedido, con su fecha como atributo de Pedido. Una leyenda explica cada símbolo.</figcaption></figure><div class="prose"><p>Un detalle de método: las entidades se nombran en singular y los atributos no se repiten. Si dos entidades parecen tener los mismos atributos (<code>direccion</code> en <code>clientes</code> y en <code>sucursales</code>), no es un error, pero si además el negocio las trata igual, quizá son la misma entidad con dos papeles.</p></div></section>
+<section><h2>Cardinalidad y participación: uno a uno, uno a muchos y muchos a muchos</h2><div class="prose"><p>La <b>cardinalidad</b> (<i>cardinality ratio</i>) de una relación dice con cuántas entidades de un lado se puede conectar una del otro. Hay tres casos, y con un ejemplo de la cafetería se entienden todos:</p><ul><li><b>Uno a uno</b> (1:1): cada sucursal tiene un solo gerente y cada gerente dirige una sola sucursal. Es raro, y suele indicar que dos entidades podrían ser una.</li><li><b>Uno a muchos</b> (1:N): una sucursal tiene muchos empleados, pero cada empleado trabaja en una sola. Un cliente hace muchos pedidos, y cada pedido es de un solo cliente. Es el caso más común.</li><li><b>Muchos a muchos</b> (N:M): un pedido incluye muchos productos, y un producto aparece en muchos pedidos. Una sucursal tiene existencias de muchos productos, y cada producto está en muchas sucursales.</li></ul><p>La <b>participación</b> (<i>participation constraint</i>) dice si cada entidad <i>tiene que</i> estar en la relación. Es <b>total</b> (<i>total</i>) si sí y <b>parcial</b> (<i>partial</i>) si no. Cada pedido tiene que ser de una sucursal (total), pero no tiene que ser de un cliente: 982 de los 1.800 pedidos de la base no tienen cliente (parcial). Y un cliente puede no haber comprado nunca: los clientes 51 y 60 están registrados y no tienen ningún pedido. La cardinalidad dice «a lo más cuántos» y la participación dice «al menos uno o ninguno»; juntas se escriben como una pareja <b>(mínimo, máximo)</b>: un pedido está con su cliente en <code>(0,1)</code> y un cliente con sus pedidos en <code>(0,N)</code>.</p><div class="tbl"><table><thead><tr><th>Relación de la cafetería</th><th>Cardinalidad</th><th>Quién participa de forma total</th></tr></thead><tbody><tr><td>sucursal <i>dirige</i> gerente</td><td>1:1</td><td>la sucursal (cada una tiene gerente)</td></tr><tr><td>sucursal <i>emplea</i> empleado</td><td>1:N</td><td>casi todos: 3 empleados de oficina no tienen sucursal</td></tr><tr><td>empleado <i>responde a</i> jefe</td><td>N:1 sobre la misma entidad</td><td>todos menos la directora general</td></tr><tr><td>cliente <i>hace</i> pedido</td><td>1:N</td><td>el pedido no (982 sin cliente)</td></tr><tr><td>sucursal <i>toma</i> pedido</td><td>1:N</td><td>el pedido (siempre tiene sucursal)</td></tr><tr><td>pedido <i>incluye</i> producto</td><td>N:M, con cantidad y precio</td><td>el pedido (nunca vacío: 1 a 4 líneas)</td></tr><tr><td>producto <i>pertenece a</i> categoría</td><td>N:1</td><td>el producto (siempre tiene categoría)</td></tr><tr><td>categoría <i>es parte de</i> categoría</td><td>N:1 sobre la misma entidad</td><td>las raíces no tienen padre</td></tr><tr><td>sucursal <i>cuenta</i> producto</td><td>N:M, con existencias</td><td>ninguna</td></tr></tbody></table></div><p>La relación «sucursal dirige gerente» merece una advertencia: la base no la guarda como una columna aparte. El gerente se reconoce porque su <code>cargo</code> es «Gerente» y hay uno por sucursal. Es una regla del negocio que el esquema no hace cumplir; si importara, se agregaría una columna <code>gerente_id</code> con <code>UNIQUE</code>.</p><p>Para decidir la cardinalidad, no mires los datos de hoy: pregunta al negocio la regla. En la base, cada cliente que compró tiene entre 1 y 73 pedidos, cada pedido tiene entre 1 y 4 líneas y cada producto aparece en entre 26 y 344 pedidos. Esos números describen lo que <i>ocurrió</i>; lo que el esquema debe expresar es lo que <i>puede</i> ocurrir. «Un pedido tiene como máximo cuatro líneas» no es una regla del negocio, es una casualidad del trimestre.</p></div><div class="lab" id="07-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Cambia una cardinalidad de uno a muchos a muchos a muchos y mira aparecer la tabla intermedia</h3></div><p class="hint">Elige la cardinalidad de «un pedido incluye productos». Con 1:N (un producto solo en un pedido) o N:1 (un pedido con un solo producto) las tablas no necesitan nada más que una clave foránea (<i>foreign key</i>, una columna que apunta a la clave primaria de otra tabla), pero algunas filas reales de la base ya no caben: el laboratorio las marca. Con N:M, aparece la tabla intermedia y todas las filas caben. Prueba también la relación «una sucursal cuenta con un producto».</p><style>
+[id="07-lab-2"] .c7l2-sv{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;overflow-x:auto}
+[id="07-lab-2"] .c7l2-sv svg{display:block;width:100%;min-width:430px;height:auto;max-height:170px}
+[id="07-lab-2"] .c7l2-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+[id="07-lab-2"] .c7l2-cols>div{min-width:0}
+[id="07-lab-2"] .c7l2-cols h4{margin:0 0 6px;font:700 .72rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+[id="07-lab-2"] .c7l2-pre{margin:0;font:500 .78rem/1.5 var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;overflow-x:auto;white-space:pre;font-variant-ligatures:none}
+[id="07-lab-2"] .c7l2-pre b{color:var(--accent)}
+[id="07-lab-2"] .c7l2-pre i{font-style:normal;color:var(--warm)}
+[id="07-lab-2"] .c7l2-filas{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+[id="07-lab-2"] .c7l2-filas li{display:flex;justify-content:space-between;gap:8px;font:500 .82rem var(--f-mono);background:var(--paper);border-radius:6px;padding:4px 8px;border-left:4px solid var(--good)}
+[id="07-lab-2"] .c7l2-filas li.no{border-left-color:var(--warm);background:var(--warm-soft)}
+[id="07-lab-2"] .c7l2-filas li span:last-child{font-weight:700;color:var(--good)}
+[id="07-lab-2"] .c7l2-filas li.no span:last-child{color:var(--warm)}
+</style>
+<div class="opciones">
+  <label>Relación
+    <select id="c7l2-rel">
+      <option value="ped">Un pedido incluye productos</option>
+      <option value="suc">Una sucursal cuenta con productos</option>
+    </select>
+  </label>
+  <label>Cardinalidad que le das
+    <select id="c7l2-card">
+      <option value="11">Uno a uno (1:1)</option>
+      <option value="1N">Uno a muchos (1:N)</option>
+      <option value="N1">Muchos a uno (N:1)</option>
+      <option value="NM" selected>Muchos a muchos (N:M)</option>
+    </select>
+  </label>
+</div>
+<div class="c7l2-sv" id="c7l2-sv" aria-hidden="true"></div>
+<div class="c7l2-cols">
+  <div><h4>Las tablas que resultan</h4><pre class="c7l2-pre" id="c7l2-ddl"></pre></div>
+  <div><h4>Nueve hechos reales de la base: ¿caben?</h4><ul class="c7l2-filas" id="c7l2-filas"></ul></div>
+</div>
+<div class="readout" id="c7l2-out" aria-live="polite"><span></span></div></div></section>
+<section><h2>Notaciones: Chen y pata de gallo</h2><div class="prose"><p>El mismo diagrama se puede dibujar de varias maneras, y es útil leerlas todas porque cada herramienta y cada libro usa la suya.</p><p>La <b>notación de Chen</b> (<i>Chen notation</i>) es la original: rectángulos para entidades, <b>rombos</b> para relaciones, óvalos para atributos, y una letra (1, N, M) sobre cada línea para la cardinalidad. Es la de los libros de texto: muestra las relaciones como objetos con nombre y atributos, y por eso es buena para pensar y para enseñar. Pero ocupa mucho espacio, y con cuarenta entidades el papel se llena de óvalos.</p><p>La <b>notación de pata de gallo</b> (<i>crow's foot notation</i>) es la que usan casi todas las herramientas de la industria. Cada entidad es un rectángulo dividido en dos partes (el nombre y la lista de atributos con sus claves), las relaciones son simples líneas con un verbo, y la cardinalidad se dibuja en <b>cada extremo de la línea</b> con un símbolo:</p><ul><li>una <b>raya</b> (|) significa «uno», y una <b>rayita doble</b> (||) significa «uno y solo uno»;</li><li>un <b>círculo</b> (○) significa «cero» (la participación es parcial);</li><li>los <b>tres dedos</b> (la pata de gallo, ⪪) significan «muchos».</li></ul><p>Se combinan: «cero o muchos» es círculo y pata; «uno o muchos» es raya y pata; «cero o uno» es círculo y raya. La relación muchos a muchos se puede dibujar directamente (línea con patas en los dos extremos) o, como en los diagramas de las herramientas que ya piensan en tablas, con la entidad intermedia explícita.</p></div><figure class="fig fig-comparacion" id="07-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 490" style="min-width:860px" role="img" aria-label="La misma relación en las dos notaciones. Arriba, «cliente hace pedido» en notación de Chen: dos rectángulos unidos por un rombo hace, con 1 del lado del cliente y N del lado del pedido, y línea simple en el pedido porque su participación es parcial (982 pedidos no tienen cliente). Abajo, la misma frase en pata de gallo: dos tablas unidas por una línea con los símbolos cero o uno del lado del cliente y cero o muchos del lado del pedido. A la derecha, la leyenda de los cuatro símbolos de pata de gallo: uno y solo uno, cero o uno, uno o muchos y cero o muchos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s073-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s073-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s073-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s073-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s073-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s073-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s073-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">NOTACIÓN DE CHEN</text>
+<rect x="30" y="50" width="120" height="50" rx="4" class="c-red"/>
+<text x="90" y="80" class="t t-b" text-anchor="middle">Cliente</text>
+<polygon points="300,47.0 355.0,75 300,103.0 245.0,75" class="c-tra"/>
+<text x="300" y="79" class="t t-b t-s" text-anchor="middle">hace</text>
+<rect x="450" y="50" width="120" height="50" rx="4" class="c-red"/>
+<text x="510" y="80" class="t t-b" text-anchor="middle">Pedido</text>
+<line x1="150" y1="75" x2="245" y2="75" class="ln"/>
+<text x="205" y="66" class="t t-b" text-anchor="middle">1</text>
+<line x1="355" y1="75" x2="450" y2="75" class="ln"/>
+<text x="405" y="62" class="t t-b" text-anchor="middle">N</text>
+<text x="300" y="130" class="t t-s t-m" text-anchor="middle">línea simple: el pedido participa de forma parcial (0 o 1 cliente)</text>
+<text x="20" y="190" class="t t-xs t-b t-m" text-anchor="start">NOTACIÓN DE PATA DE GALLO</text>
+<rect x="30" y="215" width="160" height="94" rx="6" class="caja"/>
+<path d="M30 241V221a6 6 0 0 1 6 -6H184a6 6 0 0 1 6 6V241z" class="c-red"/>
+<text x="110.0" y="232" class="t t-b t-s" text-anchor="middle">clientes</text>
+<text x="38" y="256" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="184" y="256" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="38" y="271" class="t t-s t-mono" text-anchor="start">nombre</text>
+<text x="38" y="286" class="t t-s t-mono" text-anchor="start">correo</text>
+<text x="38" y="301" class="t t-s t-mono" text-anchor="start">puntos</text>
+<rect x="430" y="215" width="160" height="94" rx="6" class="caja"/>
+<path d="M430 241V221a6 6 0 0 1 6 -6H584a6 6 0 0 1 6 6V241z" class="c-red"/>
+<text x="510.0" y="232" class="t t-b t-s" text-anchor="middle">pedidos</text>
+<text x="438" y="256" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="584" y="256" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="438" y="271" class="t t-s t-mono" text-anchor="start">cliente_id</text>
+<text x="584" y="271" class="t t-xs t-m" text-anchor="end">FK</text>
+<text x="438" y="286" class="t t-s t-mono" text-anchor="start">sucursal_id</text>
+<text x="584" y="286" class="t t-xs t-m" text-anchor="end">FK</text>
+<text x="438" y="301" class="t t-s t-mono" text-anchor="start">fecha</text>
+<line x1="190" y1="255" x2="430" y2="255" class="ln"/>
+<line x1="198.0" y1="248.0" x2="198.0" y2="262.0" class="ln" style="stroke-width:1.8"/>
+<circle cx="209.0" cy="255.0" r="5" class="caja" style="stroke-width:1.6"/>
+<line x1="415.0" y1="255.0" x2="430.0" y2="263.0" class="ln" style="stroke-width:1.6"/>
+<line x1="415.0" y1="255.0" x2="430.0" y2="255.0" class="ln" style="stroke-width:1.6"/>
+<line x1="415.0" y1="255.0" x2="430.0" y2="247.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="405.0" cy="255.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="310" y="245" class="t t-s t-m" text-anchor="middle">hace</text>
+<text x="310" y="275" class="t t-s t-m" text-anchor="middle">un pedido: 0 o 1 cliente</text>
+<text x="310" y="290" class="t t-s t-m" text-anchor="middle">un cliente: 0 a muchos pedidos</text>
+<text x="20" y="372" class="t t-xs t-b t-m" text-anchor="start">Con tablas intermedias a la vista (muchos a muchos resuelto)</text>
+<rect x="30" y="392" width="150" height="64" rx="6" class="caja"/>
+<path d="M30 418V398a6 6 0 0 1 6 -6H174a6 6 0 0 1 6 6V418z" class="c-red"/>
+<text x="105.0" y="409" class="t t-b t-s" text-anchor="middle">pedidos</text>
+<text x="38" y="433" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="174" y="433" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="38" y="448" class="t t-s t-mono" text-anchor="start">fecha</text>
+<rect x="330" y="392" width="190" height="79" rx="6" class="caja"/>
+<path d="M330 418V398a6 6 0 0 1 6 -6H514a6 6 0 0 1 6 6V418z" class="c-fis"/>
+<text x="425.0" y="409" class="t t-b t-s" text-anchor="middle">detalle_pedido</text>
+<text x="338" y="433" class="t t-s t-mono t-b" text-anchor="start">pedido_id</text>
+<text x="514" y="433" class="t t-xs t-m" text-anchor="end">PK FK</text>
+<text x="338" y="448" class="t t-s t-mono t-b" text-anchor="start">producto_id</text>
+<text x="514" y="448" class="t t-xs t-m" text-anchor="end">PK FK</text>
+<text x="338" y="463" class="t t-s t-mono" text-anchor="start">cantidad</text>
+<rect x="680" y="392" width="150" height="64" rx="6" class="caja"/>
+<path d="M680 418V398a6 6 0 0 1 6 -6H824a6 6 0 0 1 6 6V418z" class="c-red"/>
+<text x="755.0" y="409" class="t t-b t-s" text-anchor="middle">productos</text>
+<text x="688" y="433" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="824" y="433" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="688" y="448" class="t t-s t-mono" text-anchor="start">nombre</text>
+<line x1="180" y1="430" x2="330" y2="430" class="ln"/>
+<line x1="188.0" y1="423.0" x2="188.0" y2="437.0" class="ln" style="stroke-width:1.8"/>
+<line x1="194.0" y1="423.0" x2="194.0" y2="437.0" class="ln" style="stroke-width:1.8"/>
+<line x1="315.0" y1="430.0" x2="330.0" y2="438.0" class="ln" style="stroke-width:1.6"/>
+<line x1="315.0" y1="430.0" x2="330.0" y2="430.0" class="ln" style="stroke-width:1.6"/>
+<line x1="315.0" y1="430.0" x2="330.0" y2="422.0" class="ln" style="stroke-width:1.6"/>
+<line x1="310.0" y1="437.0" x2="310.0" y2="423.0" class="ln" style="stroke-width:1.8"/>
+<line x1="520" y1="430" x2="680" y2="430" class="ln"/>
+<line x1="672.0" y1="437.0" x2="672.0" y2="423.0" class="ln" style="stroke-width:1.8"/>
+<line x1="666.0" y1="437.0" x2="666.0" y2="423.0" class="ln" style="stroke-width:1.8"/>
+<line x1="535.0" y1="430.0" x2="520.0" y2="422.0" class="ln" style="stroke-width:1.6"/>
+<line x1="535.0" y1="430.0" x2="520.0" y2="430.0" class="ln" style="stroke-width:1.6"/>
+<line x1="535.0" y1="430.0" x2="520.0" y2="438.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="545.0" cy="430.0" r="5" class="caja" style="stroke-width:1.6"/>
+<rect x="626" y="26" width="232" height="196" rx="8" class="caja"/>
+<text x="640" y="44" class="t t-xs t-b t-m" text-anchor="start">LEYENDA</text>
+<line x1="640" y1="72" x2="710" y2="72" class="ln"/>
+<line x1="710" y1="58" x2="710" y2="86" class="ln" style="stroke-width:1.2"/>
+<line x1="702.0" y1="79.0" x2="702.0" y2="65.0" class="ln" style="stroke-width:1.8"/>
+<line x1="696.0" y1="79.0" x2="696.0" y2="65.0" class="ln" style="stroke-width:1.8"/>
+<text x="722" y="76" class="t t-s" text-anchor="start">uno y solo uno</text>
+<line x1="640" y1="112" x2="710" y2="112" class="ln"/>
+<line x1="710" y1="98" x2="710" y2="126" class="ln" style="stroke-width:1.2"/>
+<line x1="702.0" y1="119.0" x2="702.0" y2="105.0" class="ln" style="stroke-width:1.8"/>
+<circle cx="691.0" cy="112.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="722" y="116" class="t t-s" text-anchor="start">cero o uno</text>
+<line x1="640" y1="152" x2="710" y2="152" class="ln"/>
+<line x1="710" y1="138" x2="710" y2="166" class="ln" style="stroke-width:1.2"/>
+<line x1="695.0" y1="152.0" x2="710.0" y2="160.0" class="ln" style="stroke-width:1.6"/>
+<line x1="695.0" y1="152.0" x2="710.0" y2="152.0" class="ln" style="stroke-width:1.6"/>
+<line x1="695.0" y1="152.0" x2="710.0" y2="144.0" class="ln" style="stroke-width:1.6"/>
+<line x1="690.0" y1="159.0" x2="690.0" y2="145.0" class="ln" style="stroke-width:1.8"/>
+<text x="722" y="156" class="t t-s" text-anchor="start">uno o muchos</text>
+<line x1="640" y1="192" x2="710" y2="192" class="ln"/>
+<line x1="710" y1="178" x2="710" y2="206" class="ln" style="stroke-width:1.2"/>
+<line x1="695.0" y1="192.0" x2="710.0" y2="200.0" class="ln" style="stroke-width:1.6"/>
+<line x1="695.0" y1="192.0" x2="710.0" y2="192.0" class="ln" style="stroke-width:1.6"/>
+<line x1="695.0" y1="192.0" x2="710.0" y2="184.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="685.0" cy="192.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="722" y="196" class="t t-s" text-anchor="start">cero o muchos</text>
+</svg></div><figcaption><b>La misma relación en las dos notaciones.</b> Arriba, «cliente hace pedido» en notación de Chen: rectángulos, un rombo «hace» y las etiquetas 1 y N sobre las líneas, con la participación parcial del pedido (sin doble línea: 982 pedidos no tienen cliente). Abajo, la misma frase en pata de gallo: dos tablas unidas por una línea, con «raya y círculo» del lado del cliente (cero o uno) y «círculo y pata» del lado del pedido (cero o muchos). A la derecha, la leyenda de los símbolos de pata de gallo.</figcaption></figure><div class="prose"><p>También existen otras: la de UML (<i>Unified Modeling Language</i>) escribe la cardinalidad como <code>0..1</code>, <code>1</code>, <code>0..*</code> o <code>1..*</code> sobre la línea y es la que se ve en los diagramas de clases; la de Barker, que usó Oracle, escribe la obligatoriedad con línea continua o punteada. Todas dicen lo mismo, y el criterio para elegir es práctico: la que entienda tu equipo y tu herramienta. Este curso usa pata de gallo en los diagramas de tablas y Chen cuando importa distinguir la relación como objeto.</p></div><div class="ml"><b>En la práctica</b><p><b>Diagramas que se leen de una base que ya existe.</b> Casi todas las herramientas de administración dibujan el diagrama a partir de las claves foráneas de una base real: pgAdmin (con su «ERD Tool»: <i>Entity-Relationship Diagram</i>, ERD, diagrama entidad-relación), DBeaver, MySQL Workbench («reverse engineer») y SchemaSpy. Es lo más rápido para entender una base heredada, con una advertencia: solo ven lo que el esquema declara. Una relación que la aplicación respeta pero que nadie declaró como clave foránea no aparece, y el diagrama parecerá tener tablas sueltas.</p></div></section>
+<section><h2>Entidades débiles, jerarquías y atributos multivaluados</h2><div class="prose"><p>Tres situaciones que el modelo básico no cubre sin ayuda.</p><p><b>Entidad débil.</b> Una <b>entidad débil</b> (<i>weak entity</i>) no se puede identificar sola: depende de otra, su <b>entidad propietaria</b> (<i>owner entity</i>). La línea de un pedido es el ejemplo clásico: «la línea 2 del pedido 1002» solo significa algo dentro de ese pedido, y si se borra el pedido, desaparece con él. Su clave se forma con la del propietario más un <b>discriminador</b> (<i>partial key</i>): <code>(pedido_id, número de línea)</code>. En Chen se dibuja con doble rectángulo y doble rombo. La base de la cafetería la resolvió de otra forma, igual de válida: la línea es la relación «pedido incluye producto», con clave <code>(pedido_id, producto_id)</code>, sin número de línea, y por eso un mismo producto aparece una sola vez por pedido y la cantidad dice cuántos. Si el negocio necesitara dos líneas del mismo producto (una con descuento y otra sin), habría que pasar a la entidad débil con su número de línea.</p><p><b>Jerarquías.</b> Una <b>especialización</b> (<i>specialization</i>, o <b>generalización</b> en sentido contrario) separa una entidad general en subtipos: un empleado puede ser barista, cajero o gerente. Se dibuja con un triángulo «es un» (<i>ISA</i>, de <i>is a</i>). Dos preguntas la describen: ¿es <b>disjunta</b> (<i>disjoint</i>) o se <b>traslapa</b> (<i>overlapping</i>)? (un empleado, ¿puede ser barista y cajero a la vez?) y ¿es <b>total</b> o <b>parcial</b>? (¿todo empleado es de alguno de los tres subtipos, o hay oficinistas sin subtipo?). En la base de la cafetería, los subtipos no tienen atributos propios, así que se resolvió con una columna <code>cargo</code>. Si los baristas tuvieran una certificación y los gerentes una comisión, harían falta decisiones de traducción (sección 6).</p><p><b>Atributos multivaluados.</b> La base guarda un solo teléfono por cliente (y 14 de los 60 clientes no tienen). Si el negocio necesita varios, no cabe en una columna: un campo con «555-9385, 555-9042» rompe la primera forma normal que se verá en el capítulo 8, y buscar por número ya no funciona. El teléfono pasa a ser un <b>atributo multivaluado</b> y se convierte en una entidad débil de <code>clientes</code>.</p></div><figure class="fig fig-esquema" id="07-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 540" style="min-width:860px" role="img" aria-label="Tres extensiones del modelo. Arriba a la izquierda, una entidad débil: Línea de pedido, con doble contorno, unida a Pedido por un doble rombo tiene; su discriminador, el número de línea, va subrayado con línea punteada. Arriba a la derecha, una jerarquía: Empleado con un triángulo es un hacia Barista, Cajero y Gerente, marcada como disjunta y parcial (hay empleados de oficina sin subtipo). Abajo, un atributo multivaluado: Cliente con un doble óvalo teléfono y su resolución en una tabla aparte, telefonos_cliente, con clave formada por cliente_id y teléfono." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s074-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s074-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s074-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s074-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s074-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s074-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s074-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">ENTIDAD DÉBIL</text>
+<text x="450" y="24" class="t t-xs t-b t-m" text-anchor="start">JERARQUÍA (ES UN)</text>
+<rect x="20" y="40" width="410" height="240" rx="10" class="caja"/>
+<rect x="440" y="40" width="400" height="240" rx="10" class="caja"/>
+<rect x="40" y="110" width="100" height="46" rx="4" class="c-red"/>
+<text x="90" y="138" class="t t-b" text-anchor="middle">Pedido</text>
+<polygon points="225,107.0 270.0,133 225,159.0 180.0,133" class="c-tra"/>
+<polygon points="225,112.0 262.0,133 225,154.0 188.0,133" class="c-tra"/>
+<text x="225" y="137" class="t t-s t-b" text-anchor="middle">tiene</text>
+<line x1="140" y1="133" x2="180" y2="133" class="ln"/>
+<line x1="270" y1="133" x2="300" y2="133" class="ln"/>
+<rect x="300" y="110" width="120" height="46" rx="4" class="c-red"/>
+<rect x="304" y="114" width="112" height="38" rx="3" class="c-red"/>
+<text x="360" y="138" class="t t-b t-s" text-anchor="middle">Línea de pedido</text>
+<ellipse cx="385" cy="215" rx="40" ry="17" class="caja"/>
+<text x="385" y="219" class="t t-s" text-anchor="middle" style="text-decoration:underline;text-decoration-style:dashed">n.º línea</text>
+<ellipse cx="290" cy="215" rx="42" ry="17" class="caja"/>
+<text x="290" y="219" class="t t-s" text-anchor="middle">cantidad</text>
+<line x1="385" y1="198" x2="380" y2="156" class="ln"/>
+<line x1="300" y1="199" x2="335" y2="156" class="ln"/>
+<text x="40" y="200" class="t t-s t-m" text-anchor="start">clave de la débil:</text>
+<text x="40" y="214" class="t t-s t-m t-mono" text-anchor="start">(pedido_id, n.º de línea)</text>
+<text x="230" y="262" class="t t-s t-m" text-anchor="middle">sin pedido, no hay línea: depende de su propietario</text>
+<rect x="570" y="60" width="140" height="44" rx="4" class="c-red"/>
+<text x="640" y="87" class="t t-b" text-anchor="middle">Empleado</text>
+<polygon points="640,128 612,168 668,168" class="c-tra"/>
+<text x="640" y="162" class="t t-xs t-b" text-anchor="middle">es un</text>
+<line x1="640" y1="104" x2="640" y2="128" class="ln"/>
+<rect x="455" y="200" width="90" height="40" rx="4" class="c-red"/>
+<text x="500" y="225" class="t t-b" text-anchor="middle">Barista</text>
+<rect x="595" y="200" width="90" height="40" rx="4" class="c-red"/>
+<text x="640" y="225" class="t t-b" text-anchor="middle">Cajero</text>
+<rect x="735" y="200" width="90" height="40" rx="4" class="c-red"/>
+<text x="780" y="225" class="t t-b" text-anchor="middle">Gerente</text>
+<path d="M640 168 V184 H500 V200" class="ln" style="fill:none;"/>
+<path d="M640 184 V200" class="ln" style="fill:none;"/>
+<path d="M640 184 H780 V200" class="ln" style="fill:none;"/>
+<circle cx="700" cy="186" r="11" class="caja"/>
+<text x="700" y="190" class="t t-s t-b" text-anchor="middle">d</text>
+<text x="640" y="262" class="t t-s t-m" text-anchor="middle">disjunta (d) y parcial: de un solo subtipo o de ninguno</text>
+<text x="20" y="306" class="t t-xs t-b t-m" text-anchor="start">ATRIBUTO MULTIVALUADO</text>
+<rect x="20" y="320" width="820" height="200" rx="10" class="caja"/>
+<rect x="60" y="380" width="110" height="46" rx="4" class="c-red"/>
+<text x="115" y="408" class="t t-b" text-anchor="middle">Cliente</text>
+<ellipse cx="115" cy="470" rx="44" ry="15" class="caja"/>
+<ellipse cx="115" cy="470" rx="39" ry="11" class="caja"/>
+<text x="115" y="474" class="t t-s" text-anchor="middle">teléfono</text>
+<line x1="115" y1="455" x2="115" y2="426" class="ln"/>
+<text x="115" y="350" class="t t-s t-m" text-anchor="middle">varios por cliente</text>
+<line x1="200" y1="403" x2="290" y2="403" class="ln" marker-end="url(#s074-m)"/>
+<text x="245" y="394" class="t t-s t-m" text-anchor="middle">se traduce</text>
+<rect x="320" y="350" width="180" height="79" rx="6" class="caja"/>
+<path d="M320 376V356a6 6 0 0 1 6 -6H494a6 6 0 0 1 6 6V376z" class="c-red"/>
+<text x="410.0" y="367" class="t t-b t-s" text-anchor="middle">clientes</text>
+<text x="328" y="391" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="494" y="391" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="328" y="406" class="t t-s t-mono" text-anchor="start">nombre</text>
+<text x="328" y="421" class="t t-s t-mono" text-anchor="start">correo</text>
+<rect x="600" y="350" width="210" height="64" rx="6" class="caja"/>
+<path d="M600 376V356a6 6 0 0 1 6 -6H804a6 6 0 0 1 6 6V376z" class="c-fis"/>
+<text x="705.0" y="367" class="t t-b t-s" text-anchor="middle">telefonos_cliente</text>
+<text x="608" y="391" class="t t-s t-mono t-b" text-anchor="start">cliente_id</text>
+<text x="804" y="391" class="t t-xs t-m" text-anchor="end">PK FK</text>
+<text x="608" y="406" class="t t-s t-mono t-b" text-anchor="start">telefono</text>
+<text x="804" y="406" class="t t-xs t-m" text-anchor="end">PK</text>
+<line x1="500" y1="385" x2="600" y2="385" class="ln"/>
+<line x1="508.0" y1="378.0" x2="508.0" y2="392.0" class="ln" style="stroke-width:1.8"/>
+<line x1="514.0" y1="378.0" x2="514.0" y2="392.0" class="ln" style="stroke-width:1.8"/>
+<line x1="585.0" y1="385.0" x2="600.0" y2="393.0" class="ln" style="stroke-width:1.6"/>
+<line x1="585.0" y1="385.0" x2="600.0" y2="385.0" class="ln" style="stroke-width:1.6"/>
+<line x1="585.0" y1="385.0" x2="600.0" y2="377.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="575.0" cy="385.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="550" y="375" class="t t-s t-m" text-anchor="middle">tiene</text>
+<text x="600" y="460" class="t t-s t-m" text-anchor="start">clave compuesta: un cliente no repite un número</text>
+<text x="600" y="478" class="t t-s t-m" text-anchor="start">y no hay límite de teléfonos</text>
+</svg></div><figcaption><b>Tres extensiones del modelo.</b> Arriba a la izquierda, una entidad débil: «Línea de pedido» con doble contorno, unida a «Pedido» por un doble rombo «tiene», con su número de línea como discriminador subrayado con línea punteada. Arriba a la derecha, una jerarquía: «Empleado» con un triángulo «es un» hacia Barista, Cajero y Gerente, con la leyenda «disjunta, parcial» (hay empleados de oficina que no son barista, cajero ni gerente). Abajo, un atributo multivaluado: «Cliente» con doble óvalo «teléfono» y, al lado, su resolución como una entidad débil «Teléfono de cliente» con clave <code>(cliente_id, teléfono)</code>.</figcaption></figure></section>
+<section><h2>Del diagrama a las tablas: reglas de traducción y la tabla intermedia</h2><div class="prose"><p>El paso mecánico: de un diagrama bien hecho a un esquema relacional hay siete reglas. La figura siguiente muestra el modelo completo de Café Ejemplo en pata de gallo. Es el diagrama de la base del curso, y las reglas lo convierten en las ocho tablas que ya conoces.</p></div><figure class="fig fig-arquitectura" id="07-diagrama-5"><div class="lienzo"><svg viewBox="0 0 1060 590" style="min-width:940px" role="img" aria-label="El modelo de Café Ejemplo en pata de gallo. Ocho entidades con sus claves y atributos principales: categorias, productos, detalle_pedido, pedidos, clientes, sucursales, inventario y empleados. Líneas con cardinalidad en cada extremo: categorias a productos, productos a detalle_pedido, pedidos a detalle_pedido uno a muchos, clientes a pedidos con cero o uno del lado del cliente, sucursales a pedidos, empleados a pedidos, sucursales a empleados, sucursales e inventario, productos e inventario. Dos relaciones recursivas: empleados responde a empleados y categorias es parte de categorias. Las tablas intermedias detalle_pedido e inventario se dibujan con cabecera naranja: son las dos relaciones muchos a muchos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s075-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s075-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s075-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s075-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s075-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s075-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s075-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<rect x="40" y="20" width="190" height="79" rx="6" class="caja"/>
+<path d="M40 46V26a6 6 0 0 1 6 -6H224a6 6 0 0 1 6 6V46z" class="c-red"/>
+<text x="135.0" y="37" class="t t-b t-s" text-anchor="middle">categorias</text>
+<text x="48" y="61" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="224" y="61" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="48" y="76" class="t t-s t-mono" text-anchor="start">nombre</text>
+<text x="48" y="91" class="t t-s t-mono" text-anchor="start">padre_id</text>
+<text x="224" y="91" class="t t-xs t-m" text-anchor="end">FK</text>
+<rect x="300" y="20" width="190" height="109" rx="6" class="caja"/>
+<path d="M300 46V26a6 6 0 0 1 6 -6H484a6 6 0 0 1 6 6V46z" class="c-red"/>
+<text x="395.0" y="37" class="t t-b t-s" text-anchor="middle">productos</text>
+<text x="308" y="61" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="484" y="61" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="308" y="76" class="t t-s t-mono" text-anchor="start">nombre</text>
+<text x="308" y="91" class="t t-s t-mono" text-anchor="start">categoria_id</text>
+<text x="484" y="91" class="t t-xs t-m" text-anchor="end">FK</text>
+<text x="308" y="106" class="t t-s t-mono" text-anchor="start">precio</text>
+<text x="308" y="121" class="t t-s t-mono" text-anchor="start">activo</text>
+<rect x="560" y="20" width="190" height="94" rx="6" class="caja"/>
+<path d="M560 46V26a6 6 0 0 1 6 -6H744a6 6 0 0 1 6 6V46z" class="c-fis"/>
+<text x="655.0" y="37" class="t t-b t-s" text-anchor="middle">detalle_pedido</text>
+<text x="568" y="61" class="t t-s t-mono t-b" text-anchor="start">pedido_id</text>
+<text x="744" y="61" class="t t-xs t-m" text-anchor="end">PK FK</text>
+<text x="568" y="76" class="t t-s t-mono t-b" text-anchor="start">producto_id</text>
+<text x="744" y="76" class="t t-xs t-m" text-anchor="end">PK FK</text>
+<text x="568" y="91" class="t t-s t-mono" text-anchor="start">cantidad</text>
+<text x="568" y="106" class="t t-s t-mono" text-anchor="start">precio_unitario</text>
+<rect x="40" y="215" width="190" height="79" rx="6" class="caja"/>
+<path d="M40 241V221a6 6 0 0 1 6 -6H224a6 6 0 0 1 6 6V241z" class="c-fis"/>
+<text x="135.0" y="232" class="t t-b t-s" text-anchor="middle">inventario</text>
+<text x="48" y="256" class="t t-s t-mono t-b" text-anchor="start">sucursal_id</text>
+<text x="224" y="256" class="t t-xs t-m" text-anchor="end">PK FK</text>
+<text x="48" y="271" class="t t-s t-mono t-b" text-anchor="start">producto_id</text>
+<text x="224" y="271" class="t t-xs t-m" text-anchor="end">PK FK</text>
+<text x="48" y="286" class="t t-s t-mono" text-anchor="start">existencias</text>
+<rect x="300" y="215" width="190" height="94" rx="6" class="caja"/>
+<path d="M300 241V221a6 6 0 0 1 6 -6H484a6 6 0 0 1 6 6V241z" class="c-red"/>
+<text x="395.0" y="232" class="t t-b t-s" text-anchor="middle">sucursales</text>
+<text x="308" y="256" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="484" y="256" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="308" y="271" class="t t-s t-mono" text-anchor="start">nombre</text>
+<text x="308" y="286" class="t t-s t-mono" text-anchor="start">barrio</text>
+<text x="308" y="301" class="t t-s t-mono" text-anchor="start">apertura</text>
+<rect x="560" y="215" width="190" height="124" rx="6" class="caja"/>
+<path d="M560 241V221a6 6 0 0 1 6 -6H744a6 6 0 0 1 6 6V241z" class="c-red"/>
+<text x="655.0" y="232" class="t t-b t-s" text-anchor="middle">pedidos</text>
+<text x="568" y="256" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="744" y="256" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="568" y="271" class="t t-s t-mono" text-anchor="start">sucursal_id</text>
+<text x="744" y="271" class="t t-xs t-m" text-anchor="end">FK</text>
+<text x="568" y="286" class="t t-s t-mono" text-anchor="start">cliente_id</text>
+<text x="744" y="286" class="t t-xs t-m" text-anchor="end">FK</text>
+<text x="568" y="301" class="t t-s t-mono" text-anchor="start">empleado_id</text>
+<text x="744" y="301" class="t t-xs t-m" text-anchor="end">FK</text>
+<text x="568" y="316" class="t t-s t-mono" text-anchor="start">fecha</text>
+<text x="568" y="331" class="t t-s t-mono" text-anchor="start">estado</text>
+<rect x="820" y="215" width="190" height="139" rx="6" class="caja"/>
+<path d="M820 241V221a6 6 0 0 1 6 -6H1004a6 6 0 0 1 6 6V241z" class="c-red"/>
+<text x="915.0" y="232" class="t t-b t-s" text-anchor="middle">clientes</text>
+<text x="828" y="256" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="1004" y="256" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="828" y="271" class="t t-s t-mono" text-anchor="start">nombre</text>
+<text x="828" y="286" class="t t-s t-mono" text-anchor="start">correo</text>
+<text x="828" y="301" class="t t-s t-mono" text-anchor="start">telefono</text>
+<text x="828" y="316" class="t t-s t-mono" text-anchor="start">barrio</text>
+<text x="828" y="331" class="t t-s t-mono" text-anchor="start">alta</text>
+<text x="828" y="346" class="t t-s t-mono" text-anchor="start">puntos</text>
+<rect x="560" y="415" width="190" height="139" rx="6" class="caja"/>
+<path d="M560 441V421a6 6 0 0 1 6 -6H744a6 6 0 0 1 6 6V441z" class="c-red"/>
+<text x="655.0" y="432" class="t t-b t-s" text-anchor="middle">empleados</text>
+<text x="568" y="456" class="t t-s t-mono t-b" text-anchor="start">id</text>
+<text x="744" y="456" class="t t-xs t-m" text-anchor="end">PK</text>
+<text x="568" y="471" class="t t-s t-mono" text-anchor="start">nombre</text>
+<text x="568" y="486" class="t t-s t-mono" text-anchor="start">cargo</text>
+<text x="568" y="501" class="t t-s t-mono" text-anchor="start">sucursal_id</text>
+<text x="744" y="501" class="t t-xs t-m" text-anchor="end">FK</text>
+<text x="568" y="516" class="t t-s t-mono" text-anchor="start">jefe_id</text>
+<text x="744" y="516" class="t t-xs t-m" text-anchor="end">FK</text>
+<text x="568" y="531" class="t t-s t-mono" text-anchor="start">ingreso</text>
+<text x="568" y="546" class="t t-s t-mono" text-anchor="start">salario</text>
+<line x1="230" y1="60" x2="300" y2="60" class="ln"/>
+<line x1="238.0" y1="53.0" x2="238.0" y2="67.0" class="ln" style="stroke-width:1.8"/>
+<line x1="244.0" y1="53.0" x2="244.0" y2="67.0" class="ln" style="stroke-width:1.8"/>
+<line x1="285.0" y1="60.0" x2="300.0" y2="68.0" class="ln" style="stroke-width:1.6"/>
+<line x1="285.0" y1="60.0" x2="300.0" y2="60.0" class="ln" style="stroke-width:1.6"/>
+<line x1="285.0" y1="60.0" x2="300.0" y2="52.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="275.0" cy="60.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="270" y="52" class="t t-s t-m" text-anchor="middle">agrupa</text>
+<line x1="490" y1="60" x2="560" y2="60" class="ln"/>
+<line x1="498.0" y1="53.0" x2="498.0" y2="67.0" class="ln" style="stroke-width:1.8"/>
+<line x1="504.0" y1="53.0" x2="504.0" y2="67.0" class="ln" style="stroke-width:1.8"/>
+<line x1="545.0" y1="60.0" x2="560.0" y2="68.0" class="ln" style="stroke-width:1.6"/>
+<line x1="545.0" y1="60.0" x2="560.0" y2="60.0" class="ln" style="stroke-width:1.6"/>
+<line x1="545.0" y1="60.0" x2="560.0" y2="52.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="535.0" cy="60.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="530" y="52" class="t t-s t-m" text-anchor="middle">aparece en</text>
+<line x1="655" y1="114" x2="655" y2="215" class="ln"/>
+<line x1="648.0" y1="207.0" x2="662.0" y2="207.0" class="ln" style="stroke-width:1.8"/>
+<line x1="648.0" y1="201.0" x2="662.0" y2="201.0" class="ln" style="stroke-width:1.8"/>
+<line x1="655.0" y1="129.0" x2="663.0" y2="114.0" class="ln" style="stroke-width:1.6"/>
+<line x1="655.0" y1="129.0" x2="655.0" y2="114.0" class="ln" style="stroke-width:1.6"/>
+<line x1="655.0" y1="129.0" x2="647.0" y2="114.0" class="ln" style="stroke-width:1.6"/>
+<line x1="662.0" y1="134.0" x2="648.0" y2="134.0" class="ln" style="stroke-width:1.8"/>
+<text x="663" y="168" class="t t-s t-m" text-anchor="start">incluye</text>
+<line x1="820" y1="270" x2="750" y2="270" class="ln"/>
+<line x1="812.0" y1="277.0" x2="812.0" y2="263.0" class="ln" style="stroke-width:1.8"/>
+<circle cx="801.0" cy="270.0" r="5" class="caja" style="stroke-width:1.6"/>
+<line x1="765.0" y1="270.0" x2="750.0" y2="262.0" class="ln" style="stroke-width:1.6"/>
+<line x1="765.0" y1="270.0" x2="750.0" y2="270.0" class="ln" style="stroke-width:1.6"/>
+<line x1="765.0" y1="270.0" x2="750.0" y2="278.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="775.0" cy="270.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="805" y="262" class="t t-s t-m" text-anchor="middle">hace</text>
+<line x1="490" y1="290" x2="560" y2="290" class="ln"/>
+<line x1="498.0" y1="283.0" x2="498.0" y2="297.0" class="ln" style="stroke-width:1.8"/>
+<line x1="504.0" y1="283.0" x2="504.0" y2="297.0" class="ln" style="stroke-width:1.8"/>
+<line x1="545.0" y1="290.0" x2="560.0" y2="298.0" class="ln" style="stroke-width:1.6"/>
+<line x1="545.0" y1="290.0" x2="560.0" y2="290.0" class="ln" style="stroke-width:1.6"/>
+<line x1="545.0" y1="290.0" x2="560.0" y2="282.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="535.0" cy="290.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="530" y="282" class="t t-s t-m" text-anchor="middle">se toma en</text>
+<line x1="230" y1="270" x2="300" y2="270" class="ln"/>
+<line x1="292.0" y1="277.0" x2="292.0" y2="263.0" class="ln" style="stroke-width:1.8"/>
+<line x1="286.0" y1="277.0" x2="286.0" y2="263.0" class="ln" style="stroke-width:1.8"/>
+<line x1="245.0" y1="270.0" x2="230.0" y2="262.0" class="ln" style="stroke-width:1.6"/>
+<line x1="245.0" y1="270.0" x2="230.0" y2="270.0" class="ln" style="stroke-width:1.6"/>
+<line x1="245.0" y1="270.0" x2="230.0" y2="278.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="255.0" cy="270.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="270" y="262" class="t t-s t-m" text-anchor="middle">cuenta</text>
+<path d="M190 215 V190 H360 V129" class="ln" style="fill:none;"/>
+<line x1="190.0" y1="200.0" x2="182.0" y2="215.0" class="ln" style="stroke-width:1.6"/>
+<line x1="190.0" y1="200.0" x2="190.0" y2="215.0" class="ln" style="stroke-width:1.6"/>
+<line x1="190.0" y1="200.0" x2="198.0" y2="215.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="190.0" cy="190.0" r="5" class="caja" style="stroke-width:1.6"/>
+<line x1="367.0" y1="137.0" x2="353.0" y2="137.0" class="ln" style="stroke-width:1.8"/>
+<line x1="367.0" y1="143.0" x2="353.0" y2="143.0" class="ln" style="stroke-width:1.8"/>
+<text x="230" y="184" class="t t-s t-m" text-anchor="start">cuenta</text>
+<line x1="680" y1="415" x2="680" y2="339" class="ln"/>
+<line x1="673.0" y1="407.0" x2="687.0" y2="407.0" class="ln" style="stroke-width:1.8"/>
+<line x1="673.0" y1="401.0" x2="687.0" y2="401.0" class="ln" style="stroke-width:1.8"/>
+<line x1="680.0" y1="354.0" x2="688.0" y2="339.0" class="ln" style="stroke-width:1.6"/>
+<line x1="680.0" y1="354.0" x2="680.0" y2="339.0" class="ln" style="stroke-width:1.6"/>
+<line x1="680.0" y1="354.0" x2="672.0" y2="339.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="680.0" cy="364.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="688" y="400" class="t t-s t-m" text-anchor="start">atiende</text>
+<path d="M560 490 H400 V309" class="ln" style="fill:none;"/>
+<line x1="407.0" y1="317.0" x2="393.0" y2="317.0" class="ln" style="stroke-width:1.8"/>
+<circle cx="400.0" cy="328.0" r="5" class="caja" style="stroke-width:1.6"/>
+<line x1="545.0" y1="490.0" x2="560.0" y2="498.0" class="ln" style="stroke-width:1.6"/>
+<line x1="545.0" y1="490.0" x2="560.0" y2="490.0" class="ln" style="stroke-width:1.6"/>
+<line x1="545.0" y1="490.0" x2="560.0" y2="482.0" class="ln" style="stroke-width:1.6"/>
+<line x1="540.0" y1="497.0" x2="540.0" y2="483.0" class="ln" style="stroke-width:1.8"/>
+<text x="408" y="484" class="t t-s t-m" text-anchor="start">emplea</text>
+<path d="M750 475 H790 V515 H750" class="ln" style="fill:none;"/>
+<line x1="758.0" y1="468.0" x2="758.0" y2="482.0" class="ln" style="stroke-width:1.8"/>
+<circle cx="769.0" cy="475.0" r="5" class="caja" style="stroke-width:1.6"/>
+<line x1="765.0" y1="515.0" x2="750.0" y2="507.0" class="ln" style="stroke-width:1.6"/>
+<line x1="765.0" y1="515.0" x2="750.0" y2="515.0" class="ln" style="stroke-width:1.6"/>
+<line x1="765.0" y1="515.0" x2="750.0" y2="523.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="775.0" cy="515.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="796" y="499" class="t t-s t-m" text-anchor="start">responde a</text>
+<path d="M40 60 H12 V90 H40" class="ln" style="fill:none;"/>
+<line x1="32.0" y1="67.0" x2="32.0" y2="53.0" class="ln" style="stroke-width:1.8"/>
+<circle cx="21.0" cy="60.0" r="5" class="caja" style="stroke-width:1.6"/>
+<line x1="25.0" y1="90.0" x2="40.0" y2="98.0" class="ln" style="stroke-width:1.6"/>
+<line x1="25.0" y1="90.0" x2="40.0" y2="90.0" class="ln" style="stroke-width:1.6"/>
+<line x1="25.0" y1="90.0" x2="40.0" y2="82.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="15.0" cy="90.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="10" y="112" class="t t-s t-m" text-anchor="start">es parte de</text>
+<rect x="40" y="555" width="12" height="12" rx="3" class="c-fis"/>
+<text x="58" y="566" class="t t-s" text-anchor="start">tabla intermedia (una relación muchos a muchos)</text>
+<rect x="380" y="555" width="12" height="12" rx="3" class="c-red"/>
+<text x="398" y="566" class="t t-s" text-anchor="start">entidad</text>
+<text x="480" y="566" class="t t-s t-m" text-anchor="start">PK clave primaria · FK clave foránea · en cada extremo: símbolo de pata de gallo</text>
+</svg></div><figcaption><b>El modelo de Café Ejemplo en pata de gallo.</b> Ocho entidades con sus claves y atributos principales: sucursales, empleados, categorías, productos, clientes, pedidos, detalle de pedido e inventario. Las líneas llevan la cardinalidad en cada extremo: sucursales a empleados (uno a muchos), empleados a empleados (recursiva, «responde a»), categorías a categorías (recursiva), categorías a productos, clientes a pedidos (cero o muchos), sucursales a pedidos, empleados a pedidos, pedidos a detalle de pedido (uno a muchos), productos a detalle de pedido (uno a muchos) y, en forma análoga, sucursales y productos a inventario. Las dos entidades en el centro, detalle e inventario, son las intermedias de dos relaciones muchos a muchos.</figcaption></figure><div class="prose"><ol class="steps"><li><span><b>Entidad fuerte → una tabla.</b> Cada atributo simple se vuelve una columna y el atributo clave, la clave primaria. Los atributos compuestos se aplanan en columnas; los derivados normalmente no se guardan (o se guardan sabiendo el riesgo).</span></li><li><span><b>Relación uno a muchos → una clave foránea en el lado «muchos».</b> Un pedido es de una sola sucursal: <code>pedidos.sucursal_id REFERENCES sucursales (id)</code>. Si la participación del lado «muchos» es total, la columna lleva <code>NOT NULL</code>: <code>pedidos.sucursal_id</code> la tiene; <code>pedidos.cliente_id</code>, que es parcial, admite <code>NULL</code>.</span></li><li><span><b>Relación uno a uno → una clave foránea con <code>UNIQUE</code>,</b> en el lado que participa de forma total (o en cualquiera si ambos lo son), o una sola tabla si siempre van juntos.</span></li><li><span><b>Relación muchos a muchos → una tabla intermedia.</b> Una <b>tabla intermedia</b> (<i>junction table</i>, también <i>associative table</i> o tabla de enlace) tiene una clave foránea hacia cada entidad, y su clave primaria es la <b>pareja</b> de las dos. Los atributos de la relación son sus columnas. Es la regla más importante del capítulo y se explica abajo.</span></li><li><span><b>Relación recursiva → una clave foránea a la misma tabla.</b> <code>empleados.jefe_id REFERENCES empleados (id)</code> y <code>categorias.padre_id REFERENCES categorias (id)</code>. Quien no tiene jefe (la directora general) o padre (las categorías raíz) tiene <code>NULL</code>.</span></li><li><span><b>Entidad débil → una tabla cuya clave incluye la del propietario,</b> con <code>ON DELETE CASCADE</code> si la dependencia es de existencia.</span></li><li><span><b>Atributo multivaluado → una tabla aparte,</b> con la clave del propietario y el valor: <code>telefonos_cliente (cliente_id, telefono)</code>, con clave primaria sobre las dos columnas.</span></li></ol><p>Para una <b>jerarquía</b> hay tres traducciones, con costos distintos. <b>Una sola tabla</b> con una columna <code>cargo</code> y los atributos de todos los subtipos (los que no aplican quedan en <code>NULL</code>): simple y rápida de consultar, pero con muchas columnas vacías si los subtipos difieren. <b>Una tabla por subtipo,</b> cada una con todos los atributos: sin <code>NULL</code>, pero consultar «todos los empleados» exige una unión (<code>UNION</code>) y la identidad se reparte. <b>Una tabla para el supertipo y una por subtipo,</b> unidas por clave primaria que es a la vez clave foránea: refleja el diagrama, pero toda consulta necesita una reunión (<i>join</i>). La base eligió la primera porque los subtipos no tienen atributos propios; PostgreSQL ofrece incluso herencia de tablas, que casi nadie usa por sus límites con las claves foráneas (<a href="https://www.postgresql.org/docs/current/ddl-inherit.html" target="_blank" rel="noopener">documentación</a>).</p><p>La tabla intermedia es el truco central del modelo relacional. Una celda de una tabla solo puede guardar <i>un</i> valor, así que «el pedido 1002 incluye cuatro productos» no cabe en una columna del pedido ni en una del producto. La solución es una tabla donde cada fila es <b>un hecho de la relación</b>: «el pedido 1002 incluye el producto 3, una vez, a 2,50».</p></div><figure class="fig fig-flujo" id="07-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 590" style="min-width:860px" role="img" aria-label="De una relación muchos a muchos a una tabla intermedia. Arriba, las entidades Pedido y Producto unidas por incluye con patas de gallo en los dos extremos. Abajo, las tablas con filas reales de la base: pedidos con las filas 1002 y 1004; productos con los productos 3, 13, 14 y 19; y detalle_pedido con cuatro filas del pedido 1002 y una del pedido 1004, cada una con pedido, producto, cantidad y precio unitario del día. Flechas desde pedido_id y producto_id de detalle_pedido hacia pedidos y productos. La clave primaria de detalle_pedido es la pareja pedido_id y producto_id." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s076-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s076-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s076-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s076-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="s076-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s076-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s076-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL DIAGRAMA: UNA RELACIÓN MUCHOS A MUCHOS</text>
+<rect x="200" y="40" width="130" height="44" rx="4" class="c-red"/>
+<text x="265" y="67" class="t t-b" text-anchor="middle">Pedido</text>
+<rect x="530" y="40" width="130" height="44" rx="4" class="c-red"/>
+<text x="595" y="67" class="t t-b" text-anchor="middle">Producto</text>
+<line x1="330" y1="62" x2="530" y2="62" class="ln"/>
+<line x1="345.0" y1="62.0" x2="330.0" y2="54.0" class="ln" style="stroke-width:1.6"/>
+<line x1="345.0" y1="62.0" x2="330.0" y2="62.0" class="ln" style="stroke-width:1.6"/>
+<line x1="345.0" y1="62.0" x2="330.0" y2="70.0" class="ln" style="stroke-width:1.6"/>
+<line x1="350.0" y1="55.0" x2="350.0" y2="69.0" class="ln" style="stroke-width:1.8"/>
+<line x1="515.0" y1="62.0" x2="530.0" y2="70.0" class="ln" style="stroke-width:1.6"/>
+<line x1="515.0" y1="62.0" x2="530.0" y2="62.0" class="ln" style="stroke-width:1.6"/>
+<line x1="515.0" y1="62.0" x2="530.0" y2="54.0" class="ln" style="stroke-width:1.6"/>
+<circle cx="505.0" cy="62.0" r="5" class="caja" style="stroke-width:1.6"/>
+<text x="430" y="54" class="t t-s t-b" text-anchor="middle">incluye</text>
+<text x="430" y="106" class="t t-s t-m" text-anchor="middle">cantidad y precio del día pertenecen a la pareja</text>
+<line x1="430" y1="114" x2="430" y2="132" class="ln" marker-end="url(#s076-m)"/>
+<text x="440" y="128" class="t t-s t-m" text-anchor="start">se vuelve una tabla</text>
+<rect x="40" y="150" width="310" height="86" rx="6" class="caja"/>
+<path d="M40 176V156a6 6 0 0 1 6 -6H344a6 6 0 0 1 6 6V176z" class="c-red"/>
+<text x="195.0" y="167" class="t t-b t-s t-mono" text-anchor="middle">pedidos</text>
+<text x="46" y="191" class="t t-xs t-b" text-anchor="start">id</text>
+<text x="102" y="191" class="t t-xs t-b t-m" text-anchor="start">cliente_id</text>
+<text x="186" y="191" class="t t-xs t-b t-m" text-anchor="start">fecha</text>
+<line x1="40" y1="196" x2="350" y2="196" class="ln" style="stroke-width:.8"/>
+<text x="46" y="211" class="t t-s t-mono" text-anchor="start">1002</text>
+<text x="102" y="211" class="t t-s t-mono" text-anchor="start">42</text>
+<text x="186" y="211" class="t t-s t-mono" text-anchor="start">2026-01-01 16:29:44</text>
+<text x="46" y="231" class="t t-s t-mono" text-anchor="start">1004</text>
+<text x="102" y="231" class="t t-s t-mono" text-anchor="start">NULL</text>
+<text x="186" y="231" class="t t-s t-mono" text-anchor="start">2026-01-01 12:55:20</text>
+<rect x="430" y="150" width="320" height="126" rx="6" class="caja"/>
+<path d="M430 176V156a6 6 0 0 1 6 -6H744a6 6 0 0 1 6 6V176z" class="c-red"/>
+<text x="590.0" y="167" class="t t-b t-s t-mono" text-anchor="middle">productos</text>
+<text x="436" y="191" class="t t-xs t-b" text-anchor="start">id</text>
+<text x="480" y="191" class="t t-xs t-b t-m" text-anchor="start">nombre</text>
+<text x="686" y="191" class="t t-xs t-b t-m" text-anchor="start">precio</text>
+<line x1="430" y1="196" x2="750" y2="196" class="ln" style="stroke-width:.8"/>
+<text x="436" y="211" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="480" y="211" class="t t-s t-mono" text-anchor="start">Capuchino</text>
+<text x="686" y="211" class="t t-s t-mono" text-anchor="start">2,75</text>
+<text x="436" y="231" class="t t-s t-mono" text-anchor="start">13</text>
+<text x="480" y="231" class="t t-s t-mono" text-anchor="start">Croissant</text>
+<text x="686" y="231" class="t t-s t-mono" text-anchor="start">1,75</text>
+<text x="436" y="251" class="t t-s t-mono" text-anchor="start">14</text>
+<text x="480" y="251" class="t t-s t-mono" text-anchor="start">Pastel de zanahoria</text>
+<text x="686" y="251" class="t t-s t-mono" text-anchor="start">3,50</text>
+<text x="436" y="271" class="t t-s t-mono" text-anchor="start">19</text>
+<text x="480" y="271" class="t t-s t-mono" text-anchor="start">Sándwich de pavo</text>
+<text x="686" y="271" class="t t-s t-mono" text-anchor="start">4,50</text>
+<rect x="150" y="360" width="450" height="146" rx="6" class="caja"/>
+<path d="M150 386V366a6 6 0 0 1 6 -6H594a6 6 0 0 1 6 6V386z" class="c-fis"/>
+<text x="375.0" y="377" class="t t-b t-s t-mono" text-anchor="middle">detalle_pedido</text>
+<text x="156" y="401" class="t t-xs t-b" text-anchor="start">pedido_id</text>
+<text x="256" y="401" class="t t-xs t-b" text-anchor="start">producto_id</text>
+<text x="366" y="401" class="t t-xs t-b t-m" text-anchor="start">cantidad</text>
+<text x="456" y="401" class="t t-xs t-b t-m" text-anchor="start">precio_unitario</text>
+<line x1="150" y1="406" x2="600" y2="406" class="ln" style="stroke-width:.8"/>
+<text x="156" y="421" class="t t-s t-mono" text-anchor="start">1002</text>
+<text x="256" y="421" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="366" y="421" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="456" y="421" class="t t-s t-mono" text-anchor="start">2,50</text>
+<text x="156" y="441" class="t t-s t-mono" text-anchor="start">1002</text>
+<text x="256" y="441" class="t t-s t-mono" text-anchor="start">13</text>
+<text x="366" y="441" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="456" y="441" class="t t-s t-mono" text-anchor="start">1,75</text>
+<text x="156" y="461" class="t t-s t-mono" text-anchor="start">1002</text>
+<text x="256" y="461" class="t t-s t-mono" text-anchor="start">14</text>
+<text x="366" y="461" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="456" y="461" class="t t-s t-mono" text-anchor="start">3,50</text>
+<text x="156" y="481" class="t t-s t-mono" text-anchor="start">1002</text>
+<text x="256" y="481" class="t t-s t-mono" text-anchor="start">19</text>
+<text x="366" y="481" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="456" y="481" class="t t-s t-mono" text-anchor="start">4,50</text>
+<text x="156" y="501" class="t t-s t-mono" text-anchor="start">1004</text>
+<text x="256" y="501" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="366" y="501" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="456" y="501" class="t t-s t-mono" text-anchor="start">2,50</text>
+<path d="M200 360 V300 H110 V238" class="ln s-red" marker-end="url(#s076-red)" style="fill:none;"/>
+<path d="M310 360 V320 H600 V278" class="ln s-red" marker-end="url(#s076-red)" style="fill:none;"/>
+<text x="190" y="344" class="t t-s t-m" text-anchor="end">pedido_id → pedidos.id</text>
+<text x="322" y="344" class="t t-s t-m" text-anchor="start">producto_id → productos.id</text>
+<text x="150" y="528" class="t t-s t-b" text-anchor="start">Clave primaria: (pedido_id, producto_id). Cada fila es un hecho:</text>
+<text x="150" y="544" class="t t-s" text-anchor="start">«el pedido 1002 incluye el producto 3, una vez, a 2,50».</text>
+<text x="150" y="568" class="t t-s t-m" text-anchor="start">El Capuchino de hoy cuesta 2,75, pero esta línea conserva el precio de ese día.</text>
+</svg></div><figcaption><b>De una relación muchos a muchos a una tabla intermedia.</b> A la izquierda, las entidades Pedido y Producto unidas por «incluye» con patas en ambos extremos. A la derecha, el resultado con filas reales de la base: la tabla <code>pedidos</code> con las filas 1002 y 1004, la tabla <code>productos</code> con los productos 3, 13, 14 y 19, y la tabla <code>detalle_pedido</code> con cuatro filas del pedido 1002 y una del 1004, cada una con su pedido, su producto, la cantidad y el precio de ese día. Flechas desde <code>detalle_pedido.pedido_id</code> hacia <code>pedidos</code> y desde <code>producto_id</code> hacia <code>productos</code>.</figcaption></figure><div class="prose"><p>Así quedó en la base de Café Ejemplo (el código es el de <code>cafeteria.sql</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE detalle_pedido (</span>
+<span class="ln">  pedido_id        INTEGER NOT NULL REFERENCES pedidos (id),</span>
+<span class="ln">  producto_id      INTEGER NOT NULL REFERENCES productos (id),</span>
+<span class="ln">  cantidad         INTEGER NOT NULL CHECK (cantidad &gt; 0),</span>
+<span class="ln">  precio_unitario  NUMERIC(8,2) NOT NULL CHECK (precio_unitario &gt; 0),</span>
+<span class="ln">  PRIMARY KEY (pedido_id, producto_id)</span>
+<span class="ln">);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Tres propiedades salen solas del diseño: la clave primaria compuesta impide repetir un producto en el mismo pedido (hay que sumar la cantidad); las dos claves foráneas impiden una línea de un pedido o un producto que no existe; y el <code>precio_unitario</code> guarda el precio <i>de ese momento</i>, de modo que el Capuchino, que costaba 2,50 hasta el 28 de febrero de 2026 y 2,75 desde el 1 de marzo, aparece a ambos precios en las 344 líneas donde se vendió (205 a 2,50 y 139 a 2,75) y los pedidos viejos no cambian de total cuando el precio sube.</p><p>Si el producto fuera una sola columna dentro del pedido, la analista tendría que decidir cuántas columnas poner: <code>producto1</code>, <code>producto2</code>, <code>producto3</code>, <code>producto4</code>. Es el error del «esquema en horizontal», y falla justo cuando llega el pedido de cinco productos.</p><p>Para completar el modelo conviene escribir las restricciones que el diagrama no dibuja: los <code>NOT NULL</code>, los <code>UNIQUE</code> y los <code>CHECK</code> (ya se vieron en el capítulo 6), y la acción de borrado de cada clave foránea (<code>ON DELETE</code>). Un diagrama dice qué se conecta con qué; las restricciones dicen qué <i>no puede</i> pasar.</p></div><div class="lab" id="07-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Editor de diagramas: dibuja entidades y relaciones y mira el <code>CREATE TABLE</code> que se genera</h3></div><p class="hint">Parte de un modelo con tres entidades. Agrega una entidad (nombre y atributos, uno por línea; el primero es la clave) y une dos con una relación: elige la cardinalidad y, si quieres, un nombre y atributos de la relación. A la derecha se genera el <code>CREATE TABLE</code> de cada tabla, con las claves foráneas y las tablas intermedias que correspondan. Pulsa «Probar en SQLite» para que el motor del navegador ejecute el SQL generado y diga si es válido.</p><style>
+[id="07-lab-1"] .c7l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 6px}
+[id="07-lab-1"] .c7l1-forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+[id="07-lab-1"] .c7l1-forms>div{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);display:grid;gap:8px;min-width:0;align-content:start}
+[id="07-lab-1"] .c7l1-forms input[type=text],[id="07-lab-1"] .c7l1-forms textarea{width:100%;box-sizing:border-box;font:500 .85rem var(--f-mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+[id="07-lab-1"] .c7l1-forms textarea{min-height:5.2rem;resize:vertical}
+[id="07-lab-1"] .c7l1-fila{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
+[id="07-lab-1"] .c7l1-chk{display:flex;gap:6px;align-items:center;font:500 .82rem var(--f-display);color:var(--muted)}
+[id="07-lab-1"] .c7l1-lista{display:flex;flex-wrap:wrap;gap:6px}
+[id="07-lab-1"] .c7l1-lista span{display:inline-flex;gap:6px;align-items:center;font:500 .78rem var(--f-mono);background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px}
+[id="07-lab-1"] .c7l1-lista button{padding:0 7px;font-size:.8rem;line-height:1.4;border-radius:999px}
+[id="07-lab-1"] .c7l1-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+[id="07-lab-1"] .c7l1-cols>div{min-width:0}
+[id="07-lab-1"] .c7l1-sv{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;overflow:auto;max-height:30rem}
+[id="07-lab-1"] .c7l1-sv svg{display:block;min-width:640px;width:100%;height:auto}
+[id="07-lab-1"] .c7l1-pre{margin:0;font:500 .78rem/1.5 var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;overflow:auto;max-height:20rem;white-space:pre;font-variant-ligatures:none;border:1px solid var(--line)}
+[id="07-lab-1"] .c7l1-pre b{color:var(--accent);font-weight:600}
+[id="07-lab-1"] .c7l1-pre i{font-style:normal;color:var(--muted)}
+</style>
+<div class="c7l1-forms">
+  <div>
+    <span class="c7l1-rot">Agregar una entidad (será una tabla)</span>
+    <input type="text" id="c7l1-en" placeholder="nombre de la tabla, p. ej. empleados" aria-label="Nombre de la entidad" autocomplete="off">
+    <textarea id="c7l1-ea" spellcheck="false" aria-label="Atributos, uno por línea">id
+nombre
+cargo
+salario:NUMERIC(8,2)</textarea>
+    <div class="btns"><button type="button" class="primary" id="c7l1-add-e">Agregar entidad</button></div>
+    <span class="c7l1-rot">Entidades</span><div class="c7l1-lista" id="c7l1-le"></div>
+  </div>
+  <div>
+    <span class="c7l1-rot">Agregar una relación</span>
+    <div class="c7l1-fila">
+      <select id="c7l1-ra" aria-label="Primera entidad"></select>
+      <select id="c7l1-rc" aria-label="Cardinalidad">
+        <option value="1N">1 : N</option><option value="N1">N : 1</option><option value="11">1 : 1</option><option value="NM">N : M</option>
+      </select>
+      <select id="c7l1-rb" aria-label="Segunda entidad"></select>
+    </div>
+    <input type="text" id="c7l1-rn" placeholder="nombre (en N:M, el de la tabla intermedia)" aria-label="Nombre de la relación" autocomplete="off">
+    <input type="text" id="c7l1-rt" placeholder="atributos de la relación, separados por comas" aria-label="Atributos de la relación" autocomplete="off">
+    <label class="c7l1-chk"><input type="checkbox" id="c7l1-ro"> el lado «muchos» siempre tiene su «uno» (columna NOT NULL)</label>
+    <div class="btns"><button type="button" class="primary" id="c7l1-add-r">Agregar relación</button></div>
+    <span class="c7l1-rot">Relaciones</span><div class="c7l1-lista" id="c7l1-lr"></div>
+  </div>
+</div>
+<div class="c7l1-cols">
+  <div><span class="c7l1-rot">El diagrama (pata de gallo)</span><div class="c7l1-sv" id="c7l1-sv"></div></div>
+  <div><span class="c7l1-rot">El SQL que sale del diagrama</span><pre class="c7l1-pre" id="c7l1-sql"></pre></div>
+</div>
+<div class="btns"><button type="button" class="primary" id="c7l1-probar">Probar en SQLite</button><button type="button" id="c7l1-reset">Volver al ejemplo</button></div>
+<div id="c7l1-res"></div>
+<div class="readout" id="c7l1-out" aria-live="polite"><span></span></div>
+<p class="hint">Primera línea de los atributos = clave primaria. Tipos por defecto: <code>fecha…</code> es fecha, <code>precio…</code>, <code>salario…</code> y <code>total…</code> son decimales, <code>cantidad</code>, <code>puntos</code> y <code>existencias</code> son enteros, el resto es texto; escribe <code>nombre:TIPO</code> para fijarlo. Las claves foráneas se nombran con el singular de la tabla (<code>cliente_id</code>).</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Lee el modelo de una base real a partir de sus claves foráneas</h3></div><p>Vas a usar la base de Café Ejemplo y a pedirle a SQLite que liste sus relaciones y señale las tablas intermedias, es decir, la ingeniería inversa (<i>reverse engineering</i>) de un diagrama. Necesitas Python (3.8 o más). La carpeta de práctica <code>bd</code> ya existe desde el capítulo 1; si no la tienes, créala con <code>mkdir bd</code> y entra con <code>cd bd</code>. Guarda esta pequeña secuencia como <code>relaciones.py</code> dentro de ella.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect("cafeteria.db")</span>
+<span class="ln">tablas = [f[0] for f in db.execute(</span>
+<span class="ln">    "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]</span>
+<span class="ln">for t in tablas:</span>
+<span class="ln">    clave = {c[1] for c in db.execute(f"PRAGMA table_info({t})") if c[5] &gt; 0}</span>
+<span class="ln">    foraneas = list(db.execute(f"PRAGMA foreign_key_list({t})"))</span>
+<span class="ln">    for f in foraneas:</span>
+<span class="ln">        print(f"{t}.{f[3]} -&gt; {f[2]}.{f[4]}")</span>
+<span class="ln">    en_clave = [f[3] for f in foraneas if f[3] in clave]</span>
+<span class="ln">    if len(clave) == 2 and len(en_clave) == 2:</span>
+<span class="ln">        print(f"   {t} es una tabla intermedia: su clave es {sorted(clave)}")</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Solo si todavía no tienes <code>cafeteria.db</code> (cargarla dos veces falla), descarga y carga la base desde <code>bd</code>:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -c "import sqlite3; sqlite3.connect('cafeteria.db').executescript(open('cafeteria.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -O https://aaramirez.github.io/bases-de-datos/datos/cafeteria.sql</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "import sqlite3; sqlite3.connect('cafeteria.db').executescript(open('cafeteria.sql', encoding='utf-8').read())"</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Luego ejecuta el programa:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python relaciones.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 relaciones.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Si ya tienes la línea de órdenes de SQLite, <code>sqlite3 cafeteria.db ".read cafeteria.sql"</code> carga la base (solo si aún no la cargaste) en lugar del comando de Python, y <code>sqlite3 cafeteria.db ".schema detalle_pedido"</code> muestra el <code>CREATE TABLE</code> de la tabla intermedia.</p><p><b>Qué observar:</b> once relaciones en total; las dos autorrelaciones (<code>empleados.jefe_id -&gt; empleados.id</code> y <code>categorias.padre_id -&gt; categorias.id</code>) apuntan a su propia tabla; y el programa marca <code>detalle_pedido</code> e <code>inventario</code> como tablas intermedias, las dos relaciones muchos a muchos del diagrama. Una relación que el negocio respeta pero que no está declarada como clave foránea no saldría en la lista: eso también es información sobre el diseño.</p></div></section>
+<section><h2>Claves naturales frente a claves sustitutas</h2><div class="prose"><p>Una <b>clave natural</b> (<i>natural key</i>) es un dato del mundo real que identifica a la entidad sin ambigüedad: el correo de un cliente, el nombre de una sucursal, el código de un país. Una <b>clave sustituta</b> (<i>surrogate key</i>) es un identificador que inventa la base y que no significa nada: el <code>id</code> entero de cada tabla del curso. La pregunta es cuál usar como clave primaria.</p><p>La clave natural parece atractiva: ya está ahí y se entiende al leer la tabla. En la base, el <code>correo</code> de los clientes es único (60 clientes, 60 correos distintos), igual que el nombre de cada producto y de cada sucursal. Pero tiene cuatro problemas:</p><ul><li><b>Cambia.</b> Si un cliente cambia de correo y el correo es la clave, hay que cambiarlo también en cada fila de <code>pedidos</code> que lo mencione (con <code>ON UPDATE CASCADE</code> la base lo hace, pero esa operación toca muchas filas y muchos índices). Con un <code>id</code>, se cambia una celda.</li><li><b>Pesa.</b> Cada clave foránea copia la clave. Un correo promedio ocupa unos 30 caracteres (en la base, 29,6 en promedio y 34 como máximo); un <code>id</code> entero ocupa de 1 a 8 bytes. Y cada tabla que apunta a la clave la copia en cada fila: con el correo como clave, <code>pedidos</code> repetiría un texto de 30 caracteres en sus 1.800 filas.</li><li><b>A veces no existe.</b> El teléfono no sirve: 14 clientes no tienen. Dos clientes pueden compartir un nombre. Una clave primaria no admite <code>NULL</code>.</li><li><b>Se filtra.</b> Un correo en una dirección web o en un registro de errores es un dato personal expuesto; un <code>id</code> no dice nada.</li></ul><p>La clave sustituta resuelve todo eso, y a cambio se paga una cosa: la base ya no impide por sí misma que se registre dos veces al mismo cliente con otro <code>id</code>. Por eso la regla que usa la base de la cafetería, y la que usa casi todo diseño profesional, tiene dos partes: <b>clave primaria sustituta y, sobre la clave natural, una restricción <code>UNIQUE</code>.</b> Así, <code>clientes.id</code> identifica y <code>clientes.correo UNIQUE</code> evita duplicados.</p><p>La clave sustituta se genera de varias formas, cada una con sus compromisos. Un <b>entero autoincremental</b> es compacto y ordenado: en SQLite, una columna <code>INTEGER PRIMARY KEY</code> ya es el número de fila interno; en PostgreSQL se declara <code>GENERATED ALWAYS AS IDENTITY</code> (<a href="https://www.postgresql.org/docs/current/ddl-identity-columns.html" target="_blank" rel="noopener">documentación</a>). Un <b>UUID</b> (<i>Universally Unique Identifier</i>, identificador universalmente único) se puede generar en cualquier lugar sin consultar a la base, lo que sirve cuando varias bases o aplicaciones crean filas por separado, a costa de 16 bytes y de un orden aleatorio que castiga a los índices (el <a href="09-almacenamiento-e-indices.html">capítulo 9</a> explica por qué las llaves aleatorias reparten las inserciones por todo el árbol).</p><p>Hay excepciones razonables. En una tabla intermedia, la clave natural compuesta <code>(pedido_id, producto_id)</code> es mejor que un <code>id</code> extra: ya identifica la fila y además impide duplicados. Y los catálogos estables y estandarizados (códigos de país, monedas) sirven como clave natural. La regla de partida es sustituta más <code>UNIQUE</code>, y desviarse cuando hay un motivo que se pueda explicar.</p></div><div class="caso"><b>Un caso real</b><p><b>El correo que se volvió clave.</b> Un equipo de producto de una tienda en línea usó el correo como clave primaria de los usuarios, porque «es único y ya lo tenemos». Meses después, la tienda permitió cambiar el correo: cada cambio actualizaba el usuario y, en cascada, todas sus compras, direcciones y reseñas; y un usuario que se dio de baja y cuyo correo se reasignó a otra persona heredó, sin querer, el historial de la anterior. Migrar a una clave sustituta con <code>UNIQUE</code> sobre el correo exigió una ventana de mantenimiento y reescribir todas las tablas relacionadas. Es un patrón que se ve una y otra vez; por eso la clave sustituta se decide el primer día.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>El <b>diagrama entidad-relación</b> es la conversación con el negocio: los <b>sustantivos</b> de lo que cuenta el gerente son entidades y atributos, y los <b>verbos</b>, relaciones. La <b>cardinalidad</b> (1:1, 1:N o N:M) y la <b>participación</b> (total o parcial) dicen cuántos y cuántos como mínimo, y se leen en cada extremo de una línea de <b>pata de gallo</b> o en las etiquetas de <b>Chen</b>. De ahí salen las tablas con siete reglas: una tabla por entidad, una <b>clave foránea</b> en el lado «muchos», una <b>tabla intermedia</b> para cada N:M (con los atributos de la relación), una clave foránea a la misma tabla para las relaciones recursivas, la clave del propietario dentro de la clave de una entidad débil y una tabla aparte por cada atributo multivaluado. Como clave primaria se usa una clave <b>sustituta</b>, con <code>UNIQUE</code> sobre la natural. El diagrama es la conversación con el negocio; las tablas son su traducción.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Cómo se identifican las entidades y las relaciones en lo que cuenta el negocio?</summary><p>Los sustantivos suelen ser entidades (o atributos, si solo hace falta guardar su valor) y los verbos, relaciones. Los números y adjetivos («varios», «cada uno») dicen la cardinalidad.</p></details><details><summary>¿Por qué «un pedido incluye productos» necesita una tabla intermedia?</summary><p>Porque es una relación muchos a muchos: un pedido lleva varios productos y un producto está en varios pedidos. Una celda guarda un solo valor, así que no cabe como columna de ninguna de las dos tablas; cada fila de <code>detalle_pedido</code> es un hecho (pedido, producto, cantidad, precio).</p></details><details><summary>En la base, 982 pedidos no tienen cliente. ¿Qué dice eso de la participación y de la columna <code>cliente_id</code>?</summary><p>Que la participación del pedido en «el cliente hace pedido» es parcial, y por eso <code>pedidos.cliente_id</code> admite <code>NULL</code>. En cambio <code>sucursal_id</code> tiene <code>NOT NULL</code> porque todo pedido es de una sucursal.</p></details><details><summary>¿Cuándo conviene una entidad débil en lugar de una relación con atributos?</summary><p>Cuando el elemento depende de otro para existir y puede haber varios iguales dentro de él, como dos líneas del mismo producto en un pedido (una con descuento y otra sin). Con la clave del propietario más un número de línea se identifican; con la clave compuesta <code>(pedido_id, producto_id)</code> no se podría.</p></details><details><summary>¿Por qué usar una clave sustituta y dejar el correo con <code>UNIQUE</code>?</summary><p>La sustituta no cambia, es compacta y no expone datos; el <code>UNIQUE</code> sobre el correo mantiene la regla del negocio (un cliente, un correo) que la sustituta, por sí sola, no impone.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la notación IDEF1X (<i>Integration Definition for Information Modeling</i>) y en qué se diferencia de la pata de gallo?<small>Pista: busca «IDEF1X identifying relationship non-identifying».</small></li><li>¿Qué son las relaciones ternarias (de grado tres) y cuándo no se pueden reemplazar por tres relaciones binarias?<small>Pista: busca «ternary relationship vs three binary relationships entity relationship».</small></li><li>¿Qué son la agregación y la composición en UML, y en qué se parecen a la entidad débil de Chen?<small>Pista: busca «UML aggregation composition weak entity».</small></li><li>¿Qué es un UUID versión 7 y por qué se propuso frente al versión 4 como clave primaria?<small>Pista: busca «UUIDv7 time-ordered primary key index locality».</small></li><li>¿Cuándo conviene <code>ON DELETE SET NULL</code> o <code>RESTRICT</code> en lugar de <code>CASCADE</code>, y qué pasa si la columna es <code>NOT NULL</code>?<small>Pista: busca «foreign key referential actions set null restrict».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model" target="_blank" rel="noopener">Entity–relationship model, Wikipedia <small>el modelo de Chen, sus notaciones y las reglas de traducción, en inglés</small></a><a class="vid" href="https://db-book.com/" target="_blank" rel="noopener">Silberschatz, Korth y Sudarshan, <i>Database System Concepts</i> <small>el capítulo de diseño con el modelo entidad-relación, en inglés</small></a><a class="vid" href="https://www.sqlite.org/foreignkeys.html" target="_blank" rel="noopener">SQLite: claves foráneas <small>cómo SQLite entiende y hace cumplir las claves foráneas que salen del diagrama, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/ddl-constraints.html" target="_blank" rel="noopener">PostgreSQL: restricciones <small>claves primarias, foráneas y únicas, con las acciones de borrado, en inglés</small></a><a class="vid" href="https://pages.cs.wisc.edu/~dbbook/" target="_blank" rel="noopener">Ramakrishnan y Gehrke, <i>Database Management Systems</i> <small>sitio del libro, con un capítulo dedicado al diseño con entidades y relaciones, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="07-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  const REL={
+    ped:{A:'Pedido',B:'Producto',ta:'pedidos',tb:'productos',fa:'pedido',fb:'producto',verbo:'incluye',inter:'detalle_pedido',
+      atrs:['cantidad INTEGER NOT NULL','precio_unitario NUMERIC(8,2) NOT NULL'],ca:'id, fecha, ...',cb:'id, nombre, precio, ...',
+      filas:[[1001,9],[1001,16],[1002,3],[1002,13],[1002,14],[1002,19],[1003,19],[1003,21],[1004,3]],
+      fr:(a,b)=>'pedido '+a+' · producto '+b,
+      texto:{'11':'cada pedido lleva un solo producto y cada producto está en un solo pedido','1N':'un pedido lleva muchos productos, pero cada producto está en un solo pedido','N1':'cada pedido lleva un solo producto, pero un producto está en muchos pedidos','NM':'un pedido lleva muchos productos y un producto está en muchos pedidos'}},
+    suc:{A:'Sucursal',B:'Producto',ta:'sucursales',tb:'productos',fa:'sucursal',fb:'producto',verbo:'cuenta',inter:'inventario',
+      atrs:['existencias INTEGER NOT NULL'],ca:'id, nombre, barrio, ...',cb:'id, nombre, precio, ...',
+      filas:[[1,13],[1,14],[1,15],[3,13],[3,14],[3,15]],
+      fr:(a,b)=>'sucursal '+a+' · producto '+b,
+      texto:{'11':'cada sucursal cuenta un solo producto y cada producto se cuenta en una sola sucursal','1N':'una sucursal cuenta muchos productos, pero cada producto solo en una sucursal','N1':'cada sucursal cuenta un solo producto, pero un producto se cuenta en muchas sucursales','NM':'una sucursal cuenta muchos productos y un producto se cuenta en muchas sucursales'}}
+  };
+  /* Datos reales de cafeteria.sql: detalle_pedido de los pedidos 1001 a 1004 e inventario de las sucursales 1 y 3 */
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+  function simbolo(px,py,ux,tipo){ /* ux = +1 o -1: hacia dónde sale la línea; tipo '1' o '0N' */
+    let s='';
+    const L=(x1,y1,x2,y2,w)=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="var(--muted)" stroke-width="'+(w||1.8)+'"/>';
+    if(tipo==='1'){s+=L(px+ux*8,py-8,px+ux*8,py+8)+L(px+ux*14,py-8,px+ux*14,py+8);}
+    else{const ap=px+ux*15;s+=L(ap,py,px,py-9,1.6)+L(ap,py,px,py,1.6)+L(ap,py,px,py+9,1.6);
+      s+='<circle cx="'+(px+ux*25)+'" cy="'+py+'" r="5" fill="var(--card)" stroke="var(--muted)" stroke-width="1.6"/>';}
+    return s;
+  }
+  function diagrama(r,card){
+    /* En el extremo del producto va cuántos productos puede tener un pedido; en el del pedido, cuántos pedidos tiene un producto.
+       card = 'AB': A es el máximo de pedidos por producto; B el de productos por pedido. */
+    const nearA=card[0]==='1'?'1':'0N',nearB=card[1]==='1'?'1':'0N';
+    let s='<svg viewBox="0 0 440 140" role="img" aria-label="Diagrama en pata de gallo de la relación '+esc(r.A)+' '+esc(r.verbo)+' '+esc(r.B)+'">';
+    const box=(x,t)=>'<rect x="'+x+'" y="40" width="120" height="50" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.4"/><text x="'+(x+60)+'" y="70" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)" font-family="var(--f-display)">'+esc(t)+'</text>';
+    s+=box(20,r.A)+box(300,r.B);
+    s+='<line x1="140" y1="65" x2="300" y2="65" stroke="var(--muted)" stroke-width="1.4"/>';
+    s+=simbolo(140,65,1,nearA)+simbolo(300,65,-1,nearB);
+    s+='<text x="220" y="55" text-anchor="middle" font-size="12" fill="var(--muted)" font-family="var(--f-display)">'+esc(r.verbo)+'</text>';
+    s+='<text x="220" y="112" text-anchor="middle" font-size="12" fill="var(--muted)" font-family="var(--f-display)">'+(card==='NM'?'muchos a muchos: aparece una tabla intermedia':card==='11'?'uno a uno':card==='1N'?'uno a muchos':'muchos a uno')+'</text>';
+    return s+'</svg>';
+  }
+  function ddl(r,card){
+    const A=r.ta,B=r.tb;
+    let o='';
+    if(card==='NM'){
+      o+='<b>CREATE TABLE</b> '+A+' ('+r.ca+');\n<b>CREATE TABLE</b> '+B+' ('+r.cb+');\n\n';
+      o+='<b>CREATE TABLE</b> '+r.inter+' (\n  '+r.fa+'_id INTEGER NOT NULL REFERENCES '+A+' (id),\n  '+r.fb+'_id INTEGER NOT NULL REFERENCES '+B+' (id),\n';
+      r.atrs.forEach(a=>{o+='  '+a+',\n';});
+      o+='  <b>PRIMARY KEY</b> ('+r.fa+'_id, '+r.fb+'_id)\n);';
+    }else if(card==='1N'){
+      o+='<b>CREATE TABLE</b> '+A+' ('+r.ca+');\n\n<b>CREATE TABLE</b> '+B+' (\n  '+r.cb+',\n  '+r.fa+'_id INTEGER <b>REFERENCES</b> '+A+' (id),\n';
+      r.atrs.forEach((a,i)=>{o+='  '+a.replace(' NOT NULL','')+(i<r.atrs.length-1?',':'')+'  <i>-- ¡dato de la pareja!</i>\n';});
+      o+=');';
+    }else if(card==='N1'){
+      o+='<b>CREATE TABLE</b> '+B+' ('+r.cb+');\n\n<b>CREATE TABLE</b> '+A+' (\n  '+r.ca+',\n  '+r.fb+'_id INTEGER <b>REFERENCES</b> '+B+' (id),\n';
+      r.atrs.forEach((a,i)=>{o+='  '+a.replace(' NOT NULL','')+(i<r.atrs.length-1?',':'')+'  <i>-- ¡dato de la pareja!</i>\n';});
+      o+=');';
+    }else{
+      o+='<b>CREATE TABLE</b> '+A+' (\n  '+r.ca+',\n  '+r.fb+'_id INTEGER <b>UNIQUE REFERENCES</b> '+B+' (id)\n);\n\n<b>CREATE TABLE</b> '+B+' ('+r.cb+');';
+    }
+    return o;
+  }
+  function pinta(){
+    const r=REL[$('#c7l2-rel').value],card=$('#c7l2-card').value;
+    $('#c7l2-sv').innerHTML=diagrama(r,card);
+    $('#c7l2-ddl').innerHTML=ddl(r,card);
+    /* Qué filas caben: card[0]==='1' => cada producto aparece con a lo sumo un A; card[1]==='1' => cada A con a lo sumo un B */
+    const vistoA={},vistoB={};
+    let ok=0,mal=[];
+    const li=r.filas.map(f=>{
+      const a=f[0],b=f[1];
+      let razon='';
+      if(card[0]==='1'&&vistoB[b]!==undefined&&vistoB[b]!==a)razon='el producto '+b+' ya está en '+r.fa+' '+vistoB[b];
+      else if(card[1]==='1'&&vistoA[a]!==undefined&&vistoA[a]!==b)razon=r.fa+' '+a+' ya tiene el producto '+vistoA[a];
+      if(!razon){ok++;if(vistoA[a]===undefined)vistoA[a]=b;if(vistoB[b]===undefined)vistoB[b]=a;}
+      else mal.push(r.fr(a,b)+' ('+razon+')');
+      return '<li class="'+(razon?'no':'')+'"><span>'+esc(r.fr(a,b))+'</span><span>'+(razon?'no cabe':'cabe')+'</span></li>';
+    });
+    $('#c7l2-filas').innerHTML=li.join('');
+    let m='«'+r.texto[card].charAt(0).toUpperCase()+r.texto[card].slice(1)+'.» ';
+    if(card==='NM')m+='Caben las '+r.filas.length+' filas: cada una es una fila de la tabla intermedia '+r.inter+', con su clave formada por la pareja y '+(r.atrs.length>1?'los datos de la relación ('+r.atrs.map(a=>a.split(' ')[0]).join(' y ')+')':'el dato de la relación ('+r.atrs[0].split(' ')[0]+')')+'.';
+    else if(ok===r.filas.length)m+='Con estos datos caben todas, pero la regla es más estricta que la del negocio: el próximo hecho que la rompa no podrá guardarse.';
+    else m+='Solo caben '+ok+' de '+r.filas.length+' hechos reales. El primero que se pierde: '+mal[0]+'. Con esta cardinalidad el esquema no puede representar lo que ya ocurre en la cafetería: la salida es una tabla intermedia (muchos a muchos).';
+    $('#c7l2-out').innerHTML='<span></span>';
+    $('#c7l2-out').firstChild.textContent=m;
+  }
+  $('#c7l2-rel').addEventListener('input',pinta);
+  $('#c7l2-card').addEventListener('input',pinta);
+  pinta();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="07-lab-1"]');
+  const $=s=>raiz.querySelector(s);
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  function ini(){return{
+    ents:[{n:'clientes',a:['id','nombre','correo','puntos']},{n:'pedidos',a:['id','fecha']},{n:'productos',a:['id','nombre','precio']}],
+    rels:[{a:'clientes',b:'pedidos',c:'1N',nom:'hace',at:[],ob:false},{a:'pedidos',b:'productos',c:'NM',nom:'detalle_pedido',at:['cantidad','precio_unitario'],ob:true}]};}
+  let M=ini();
+  const res=$('#c7l1-res');
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  function slug(s){let t=String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');if(/^[0-9]/.test(t))t='x'+t;return t;}
+  function sing(n){return n.length>3&&/s$/.test(n)?n.replace(/s$/,''):n;}
+  function decir(t){const o=$('#c7l1-out');o.innerHTML='<span></span>';o.firstChild.textContent=t;}
+  function tipoDe(nom,esPk){
+    if(esPk)return'INTEGER';
+    if(/fecha/.test(nom))return'DATE';
+    if(/(precio|salario|total|monto)/.test(nom))return'NUMERIC(8,2)';
+    if(/^(cantidad|puntos|existencias|edad|numero|personas)$/.test(nom))return'INTEGER';
+    return'TEXT';
+  }
+  function parseAttr(txt,i){
+    const p=String(txt).split(':');const nom=slug(p[0]);const t=(p[1]||'').trim().toUpperCase();
+    return{nom:nom,tipo:t||tipoDe(nom,i===0)};
+  }
+  /* ---------- del modelo a las tablas ---------- */
+  function tablas(){
+    const T={};const orden=[];
+    M.ents.forEach(e=>{
+      const cols=[];e.a.forEach((x,i)=>{const a=parseAttr(x,i);if(a.nom&&!cols.some(c=>c.nom===a.nom))cols.push({nom:a.nom,tipo:a.tipo,pk:i===0,nn:i!==0});});
+      T[e.n]={n:e.n,cols:cols,fks:[],uq:[],pk:cols.length?[cols[0].nom]:[],ent:true};orden.push(e.n);
+    });
+    function colUnica(t,base){let n=base,k=2;while(t.cols.some(c=>c.nom===n))n=base+'_'+(k++);return n;}
+    M.rels.forEach(r=>{
+      if(!T[r.a]||!T[r.b])return;
+      const atrs=r.at.map((x,i)=>parseAttr(x,1));
+      if(r.c==='NM'){
+        let nom=slug(r.nom)||(r.a+'_'+r.b);if(T[nom])nom=nom+'_2';
+        const t={n:nom,cols:[],fks:[],uq:[],pk:[],ent:false,rel:true};
+        const ca=r.a===r.b?'origen_id':sing(r.a)+'_id',cb=r.a===r.b?'destino_id':sing(r.b)+'_id';
+        t.cols.push({nom:ca,tipo:'INTEGER',nn:true});t.cols.push({nom:cb,tipo:'INTEGER',nn:true});
+        t.fks.push({c:ca,ref:r.a});t.fks.push({c:cb,ref:r.b});
+        atrs.forEach(a=>{if(!t.cols.some(c=>c.nom===a.nom))t.cols.push({nom:a.nom,tipo:a.tipo,nn:true});});
+        t.pk=[ca,cb];T[nom]=t;orden.push(nom);
+      }else{
+        /* 1N: la clave foránea va en B; N1: en A; 1:1: en B con UNIQUE */
+        const lugar=(r.c==='N1')?r.a:r.b,ref=(r.c==='N1')?r.b:r.a;
+        const t=T[lugar];
+        let base=(r.a===r.b)?(slug(r.nom)||'padre')+'_id':sing(ref)+'_id';
+        const c=colUnica(t,base);
+        t.cols.push({nom:c,tipo:'INTEGER',nn:r.ob&&r.a!==r.b});t.fks.push({c:c,ref:ref});
+        if(r.c==='11')t.uq.push(c);
+        atrs.forEach(a=>{if(!t.cols.some(x=>x.nom===a.nom))t.cols.push({nom:a.nom,tipo:a.tipo,nn:false,deRel:true});});
+      }
+    });
+    /* orden topológico simple: las referenciadas primero */
+    const salida=[],listos={};let guard=0;
+    while(salida.length<orden.length&&guard++<50){
+      orden.forEach(n=>{
+        if(listos[n])return;
+        const t=T[n];
+        if(t.fks.every(f=>f.ref===n||listos[f.ref]||!T[f.ref])){listos[n]=true;salida.push(n);}
+      });
+    }
+    orden.forEach(n=>{if(!listos[n])salida.push(n);});
+    return{T:T,orden:salida};
+  }
+  function sql(){
+    const g=tablas();let o='';
+    g.orden.forEach((n,k)=>{
+      const t=g.T[n];
+      o+='CREATE TABLE '+n+' (\n';
+      const lineas=[];
+      t.cols.forEach(c=>{
+        let l='  '+c.nom+' '+c.tipo;
+        if(t.pk.length===1&&t.pk[0]===c.nom)l+=' PRIMARY KEY';
+        else if(c.nn)l+=' NOT NULL';
+        if(t.uq.indexOf(c.nom)>=0)l+=' UNIQUE';
+        const f=t.fks.find(x=>x.c===c.nom);
+        if(f)l+=' REFERENCES '+f.ref+' ('+(g.T[f.ref]&&g.T[f.ref].pk[0]||'id')+')';
+        lineas.push(l);
+      });
+      if(t.pk.length>1)lineas.push('  PRIMARY KEY ('+t.pk.join(', ')+')');
+      o+=lineas.join(',\n')+'\n);\n';
+      if(t.rel)o+='-- tabla intermedia de una relación muchos a muchos\n';
+      o+='\n';
+    });
+    return{texto:o.trim(),g:g};
+  }
+  function resalta(t){
+    return esc(t).replace(/\b(CREATE TABLE|PRIMARY KEY|NOT NULL|UNIQUE|REFERENCES)\b/g,'<b>$1</b>').replace(/(--[^\n]*)/g,'<i>$1</i>');
+  }
+  /* ---------- el diagrama ---------- */
+  function simbolo(px,py,ux,uy,tipo){
+    const nx=-uy,ny=ux;let s='';
+    const P=(d,o)=>[px+ux*d+nx*(o||0),py+uy*d+ny*(o||0)];
+    const L=(a,b,w)=>'<line x1="'+a[0].toFixed(1)+'" y1="'+a[1].toFixed(1)+'" x2="'+b[0].toFixed(1)+'" y2="'+b[1].toFixed(1)+'" stroke="var(--muted)" stroke-width="'+(w||1.8)+'"/>';
+    const bar=d=>L(P(d,-7),P(d,7));
+    const cero=d=>{const c=P(d);return'<circle cx="'+c[0].toFixed(1)+'" cy="'+c[1].toFixed(1)+'" r="5" fill="var(--card)" stroke="var(--muted)" stroke-width="1.6"/>';};
+    const pata=()=>{const ap=P(15);return L(ap,P(0,-8),1.6)+L(ap,P(0,0),1.6)+L(ap,P(0,8),1.6);};
+    if(tipo==='1')s=bar(8)+bar(14);
+    else if(tipo==='01')s=bar(8)+cero(19);
+    else s=pata()+cero(25);
+    return s;
+  }
+  function diagrama(){
+    const E=M.ents,W=160,G=130,filas=[];
+    const pos={};let y=20,maxX=0;
+    for(let i=0;i<E.length;i+=3){
+      const fila=E.slice(i,i+3);const h=Math.max.apply(null,fila.map(e=>26+14*e.a.length+8));
+      fila.forEach((e,k)=>{pos[e.n]={x:20+k*(W+G),y:y,w:W,h:26+14*e.a.length+8,e:e};});
+      y+=h+70;
+    }
+    const alto=Math.max(160,y);const ancho=20+3*(W+G);
+    let s='<svg viewBox="0 0 '+ancho+' '+alto+'" role="img" aria-label="Diagrama entidad-relación del modelo, en notación de pata de gallo">';
+    let lineas='',cajas='',notas='';
+    M.rels.forEach(r=>{
+      const A=pos[r.a],B=pos[r.b];if(!A||!B)return;
+      const nearA=r.c==='NM'?'0N':(r.c==='1N'||r.c==='11')?(r.ob?'1':'01'):'0N';
+      const nearB=r.c==='NM'?'0N':(r.c==='N1')?(r.ob?'1':'01'):(r.c==='11'?'01':'0N');
+      if(A===B){
+        const x=A.x+A.w,y1=A.y+22,y2=A.y+54;
+        lineas+='<path d="M'+x+' '+y1+' H'+(x+34)+' V'+y2+' H'+x+'" fill="none" stroke="var(--muted)" stroke-width="1.4"/>';
+        lineas+=simbolo(x,y1,1,0,nearA)+simbolo(x,y2,1,0,nearB);
+        notas+='<text x="'+(x+40)+'" y="'+(y1+20)+'" font-size="11" fill="var(--muted)" font-family="var(--f-display)">'+esc(r.nom||'')+'</text>';
+        return;
+      }
+      const ca=[A.x+A.w/2,A.y+A.h/2],cb=[B.x+B.w/2,B.y+B.h/2];
+      let dx=cb[0]-ca[0],dy=cb[1]-ca[1];const L=Math.hypot(dx,dy)||1;const ux=dx/L,uy=dy/L;
+      const sal=(c,w,h,sx,sy)=>{const t=Math.min((w/2)/(Math.abs(sx)||1e-6),(h/2)/(Math.abs(sy)||1e-6));return[c[0]+sx*t,c[1]+sy*t];};
+      const pa=sal(ca,A.w,A.h,ux,uy),pb=sal(cb,B.w,B.h,-ux,-uy);
+      lineas+='<line x1="'+pa[0].toFixed(1)+'" y1="'+pa[1].toFixed(1)+'" x2="'+pb[0].toFixed(1)+'" y2="'+pb[1].toFixed(1)+'" stroke="var(--muted)" stroke-width="1.4"/>';
+      lineas+=simbolo(pa[0],pa[1],ux,uy,nearA)+simbolo(pb[0],pb[1],-ux,-uy,nearB);
+      const mx=(pa[0]+pb[0])/2,my=(pa[1]+pb[1])/2;
+      if(r.c==='NM'){
+        const t=slug(r.nom)||(r.a+'_'+r.b);const w=t.length*7+18;
+        notas+='<rect x="'+(mx-w/2)+'" y="'+(my-11)+'" width="'+w+'" height="22" rx="11" fill="var(--c-fis-s,var(--warm-soft))" stroke="var(--c-fis,var(--warm))" stroke-width="1.4"/><text x="'+mx+'" y="'+(my+4)+'" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)" font-family="var(--f-mono)">'+esc(t)+'</text>';
+      }else if(r.nom){
+        notas+='<text x="'+mx+'" y="'+(my-6)+'" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--f-display)" paint-order="stroke" stroke="var(--card)" stroke-width="4">'+esc(r.nom)+'</text>';
+      }
+    });
+    E.forEach(e=>{
+      const p=pos[e.n];
+      cajas+='<rect x="'+p.x+'" y="'+p.y+'" width="'+p.w+'" height="'+p.h+'" rx="6" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/>';
+      cajas+='<path d="M'+p.x+' '+(p.y+24)+'V'+(p.y+6)+'a6 6 0 0 1 6 -6H'+(p.x+p.w-6)+'a6 6 0 0 1 6 6V'+(p.y+24)+'z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2"/>';
+      cajas+='<text x="'+(p.x+p.w/2)+'" y="'+(p.y+16)+'" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)" font-family="var(--f-mono)">'+esc(e.n)+'</text>';
+      e.a.forEach((a,i)=>{const n=parseAttr(a,i).nom;cajas+='<text x="'+(p.x+8)+'" y="'+(p.y+24+14*(i+1)-1)+'" font-size="11" fill="var(--ink)" font-weight="'+(i===0?700:400)+'" font-family="var(--f-mono)">'+esc(n)+(i===0?'  PK':'')+'</text>';});
+    });
+    return s+lineas+cajas+notas+'</svg>';
+  }
+  /* ---------- la interfaz ---------- */
+  function chip(txt,fn,tit){const s=document.createElement('span');s.appendChild(document.createTextNode(txt));const b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label',tit);b.addEventListener('click',fn);s.appendChild(b);return s;}
+  function pinta(){
+    const le=$('#c7l1-le'),lr=$('#c7l1-lr');le.textContent='';lr.textContent='';
+    M.ents.forEach((e,i)=>le.appendChild(chip(e.n+' ('+e.a.length+')',()=>{M.rels=M.rels.filter(r=>r.a!==e.n&&r.b!==e.n);M.ents.splice(i,1);pinta();},'Quitar la entidad '+e.n)));
+    M.rels.forEach((r,i)=>lr.appendChild(chip(r.a+' '+({'1N':'1:N','N1':'N:1','11':'1:1','NM':'N:M'})[r.c]+' '+r.b+(r.nom?' · '+r.nom:''),()=>{M.rels.splice(i,1);pinta();},'Quitar la relación '+r.a+' con '+r.b)));
+    ['#c7l1-ra','#c7l1-rb'].forEach((id,k)=>{const s=$(id),v=s.value;s.textContent='';M.ents.forEach(e=>{const o=document.createElement('option');o.value=e.n;o.textContent=e.n;s.appendChild(o);});
+      if(M.ents.some(e=>e.n===v))s.value=v;else if(M.ents[k])s.value=M.ents[k].n;});
+    $('#c7l1-sv').innerHTML=diagrama();
+    const r=sql();$('#c7l1-sql').innerHTML=resalta(r.texto||'-- agrega una entidad');
+    const nt=r.g.orden.length,ni=r.g.orden.filter(n=>r.g.T[n].rel).length;
+    const nfk=r.g.orden.reduce((a,n)=>a+r.g.T[n].fks.length,0);
+    decir('Tu modelo: '+M.ents.length+' entidades y '+M.rels.length+' relaciones. Se generan '+nt+' tablas'+(ni?' (de ellas, '+ni+' intermedia'+(ni>1?'s':'')+', una por cada N:M)':'')+' y '+nfk+' claves foráneas. Pulsa «Probar en SQLite» para que el motor del navegador ejecute el SQL.');
+    res.textContent='';
+  }
+  $('#c7l1-add-e').addEventListener('click',()=>{
+    const n=slug($('#c7l1-en').value);
+    if(!n){decir('Escribe un nombre para la entidad (letras y números).');return;}
+    if(M.ents.some(e=>e.n===n)){decir('Ya hay una entidad llamada '+n+'.');return;}
+    const a=$('#c7l1-ea').value.split('\n').map(x=>x.trim()).filter(Boolean);
+    if(!a.length){decir('Escribe al menos un atributo: el primero será la clave primaria.');return;}
+    M.ents.push({n:n,a:a});$('#c7l1-en').value='';pinta();
+  });
+  $('#c7l1-add-r').addEventListener('click',()=>{
+    const a=$('#c7l1-ra').value,b=$('#c7l1-rb').value,c=$('#c7l1-rc').value;
+    if(!a||!b){decir('Primero agrega al menos una entidad.');return;}
+    if(a===b&&c==='11'){decir('Una relación uno a uno de una entidad consigo misma no tiene sentido aquí: elige 1:N o N:M.');return;}
+    M.rels.push({a:a,b:b,c:c,nom:$('#c7l1-rn').value.trim(),at:$('#c7l1-rt').value.split(',').map(x=>x.trim()).filter(Boolean),ob:$('#c7l1-ro').checked});
+    $('#c7l1-rn').value='';$('#c7l1-rt').value='';pinta();
+  });
+  $('#c7l1-reset').addEventListener('click',()=>{M=ini();pinta();});
+  $('#c7l1-probar').addEventListener('click',async()=>{
+    try{
+      decir('Descargando SQLite…');
+      const bd=await bdListo();
+      const db=await bd.sqlite({vacia:true});
+      const r=bd.correr(db,sql().texto);
+      if(r.error){bd.tabla(res,{columnas:[],filas:[]});decir('SQLite rechazó el SQL: '+r.error);db.close();return;}
+      const q=bd.correr(db,"SELECT m.name AS tabla, (SELECT COUNT(*) FROM pragma_table_info(m.name)) AS columnas, (SELECT COUNT(*) FROM pragma_foreign_key_list(m.name)) AS claves_foraneas FROM sqlite_master m WHERE m.type='table' ORDER BY m.name");
+      bd.tabla(res,q);
+      const n=q.resultados.length?q.resultados[q.resultados.length-1].filas.length:0;
+      decir('SQLite ejecutó el SQL sin errores y creó '+n+' tablas. Cada una aparece abajo con su número de columnas y de claves foráneas.');
+      db.close();
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  });
+  pinta();
+})();
+</script>
+</body>
+</html>

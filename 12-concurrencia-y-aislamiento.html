@@ -1,0 +1,1321 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Concurrencia y aislamiento · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="concurrencia-y-aislamiento">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 12 DE 14</span><h1>Concurrencia y niveles de aislamiento</h1><p class="lede">En la cafetería de Mirador queda un solo Pastel de zanahoria y dos cajeros lo venden a la vez. Cada uno mira el inventario, ve uno y lo vende; la base queda con 0 y se entregaron dos. Este capítulo explica por qué ocurre, qué otras anomalías existen, qué significa que un horario sea serializable, cómo lo logran los bloqueos y las versiones múltiples, qué hace de verdad cada nivel de aislamiento en cada motor y cuál es la herramienta correcta para evitar el problema del último pastel.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Dos cajeros venden el último pastel: el problema de la concurrencia</h2><div class="prose"><p>En Café Ejemplo Mirador (sucursal 3) el inventario dice que quedan <code>existencias = 1</code> del Pastel de zanahoria. Ignacio Peña, el cajero, y Alicia Bravo, la barista, atienden a dos clientes distintos casi al mismo tiempo. Cada uno ejecuta la misma lógica, que se ve razonable:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT existencias FROM inventario WHERE sucursal_id = 3 AND producto_id = 14;   -- ve 1: hay pastel</span>
+<span class="ln">-- la aplicación calcula 1 - 1 = 0 y entrega el pastel</span>
+<span class="ln">UPDATE inventario SET existencias = 0 WHERE sucursal_id = 3 AND producto_id = 14;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Si las dos lecturas ocurren antes de que alguna de las dos escrituras se confirme, las dos ven un pastel, las dos lo venden y las dos escriben 0. El resultado: dos pasteles entregados, uno solo descontado y ningún error en ninguna parte. Ninguna de las dos transacciones, mirada por separado, tiene fallas; el problema está en cómo se <b>intercalan</b>.</p></div><div class="analogia"><b>Imagínalo así</b><p>Es el mismo problema de dos cajeros que depositan en una misma cuenta del <a href="https://aaramirez.github.io/sistemas-operativos/06-sincronizacion.html" target="_blank" rel="noopener">capítulo de sincronización de Sistemas operativos</a>, pero con un archivo de datos en lugar de una variable en memoria: <b>leer, decidir, escribir</b> son tres pasos, y si otro entra en medio, la decisión se tomó con un dato que ya no era cierto. La diferencia es que aquí quien arbitra no es un programador con cerrojos, sino el motor, y se le pide solo con elegir un nivel de aislamiento o con escribir la sentencia correcta.</p></div><div class="prose"><p>La <b>concurrencia</b> (<i>concurrency</i>) es que varias transacciones se ejecuten a la vez sobre los mismos datos. No se puede evitar: una cadena de cafeterías tiene docenas de cajas conectadas, y una base que atendiera de a una transacción por vez se volvería el cuello de botella de toda la empresa. El <b>aislamiento</b> (<i>isolation</i>), la «I» de ACID del <a href="11-transacciones-y-recuperacion.html">capítulo anterior</a>, es la promesa de que, aunque se ejecuten a la vez, cada transacción se comportará como si estuviera sola. Pero cumplir esa promesa del todo cuesta rendimiento, y por eso casi todos los motores ofrecen varios <b>niveles</b> (<i>isolation levels</i>) con garantías distintas y precios distintos. De ahí sale la pregunta central del capítulo: <i>¿qué le deja pasar cada nivel, y cómo lo logra?</i></p></div><figure class="fig fig-flujo" id="12-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 480" style="min-width:760px" role="img" aria-label="Dos cajeros venden el último pastel. Participantes: Ignacio, la fila de inventario del Pastel de zanahoria en Mirador con existencias igual a 1, y Alicia. Paso 1: Ignacio lee existencias y ve 1. Paso 2: Alicia lee existencias y ve 1. Paso 3: Ignacio escribe existencias igual a 0, y confirma. Paso 4: Alicia escribe existencias igual a 0, un valor calculado con su lectura vieja, y confirma. Resultado: se vendieron dos pasteles y la base solo descontó uno, porque el segundo UPDATE pisó el primero." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b121-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b121-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b121-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b121-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b121-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b121-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA ACTUALIZACIÓN PERDIDA: DOS CAJEROS Y UN SOLO PASTEL</text>
+<rect x="60" y="40" width="180" height="40" rx="6" class="c-red"/>
+<text x="150.0" y="64.0" class="t t-s t-b" text-anchor="middle">Ignacio · cajero</text>
+<line x1="150" y1="82" x2="150" y2="470" class="vida" />
+<rect x="360" y="40" width="180" height="40" rx="6" class="c-fis"/>
+<text x="450.0" y="64.0" class="t t-s t-b" text-anchor="middle">Inventario: existencias</text>
+<line x1="450" y1="82" x2="450" y2="470" class="vida" />
+<rect x="660" y="40" width="180" height="40" rx="6" class="c-enl"/>
+<text x="750.0" y="64.0" class="t t-s t-b" text-anchor="middle">Alicia · barista</text>
+<line x1="750" y1="82" x2="750" y2="470" class="vida" />
+<text x="450" y="112" class="t t-s t-b" text-anchor="middle">existencias = 1</text>
+<circle cx="164" cy="150" r="10" class="c-red"/>
+<text x="164" y="154" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="176" y1="150" x2="446" y2="150" class="ln s-red" marker-end="url(#b121-red)" />
+<text x="306.0" y="142" class="t t-s t-b" text-anchor="middle">SELECT existencias → 1</text>
+<text x="306.0" y="165" class="t t-xs t-m" text-anchor="middle">hay un pastel</text>
+<circle cx="736" cy="205" r="10" class="c-enl"/>
+<text x="736" y="209" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="724" y1="205" x2="454" y2="205" class="ln s-enl" marker-end="url(#b121-enl)" />
+<text x="594.0" y="197" class="t t-s t-b" text-anchor="middle">SELECT existencias → 1</text>
+<text x="594.0" y="220" class="t t-xs t-m" text-anchor="middle">también ve uno</text>
+<circle cx="164" cy="270" r="10" class="c-red"/>
+<text x="164" y="274" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="176" y1="270" x2="446" y2="270" class="ln s-red" marker-end="url(#b121-red)" />
+<text x="306.0" y="262" class="t t-s t-b" text-anchor="middle">UPDATE existencias = 0; COMMIT</text>
+<text x="306.0" y="285" class="t t-xs t-m" text-anchor="middle">calculó 1 − 1 en la aplicación</text>
+<circle cx="736" cy="335" r="10" class="c-enl"/>
+<text x="736" y="339" class="t t-s t-b" text-anchor="middle">4</text>
+<line x1="724" y1="335" x2="454" y2="335" class="ln s-enl" marker-end="url(#b121-enl)" />
+<text x="594.0" y="327" class="t t-s t-b" text-anchor="middle">UPDATE existencias = 0; COMMIT</text>
+<text x="594.0" y="350" class="t t-xs t-m" text-anchor="middle">calculó 1 − 1 con su lectura vieja</text>
+<rect x="80" y="395" width="740" height="56" rx="8" class="c-apl"/>
+<text x="450.0" y="419.5" class="t t-s t-b" text-anchor="middle">Dos pasteles vendidos, un solo descuento</text>
+<text x="450.0" y="434.5" class="t t-xs t-m" text-anchor="middle">El segundo UPDATE pisó al primero: la base dice 0, pero se entregaron 2 y solo había 1.</text>
+</svg></div><figcaption><b>La actualización perdida: dos cajeros y un solo pastel.</b> Tres participantes: Ignacio, la fila de inventario con <code>existencias = 1</code> y Alicia. ① Ignacio lee y ve 1. ② Alicia lee y también ve 1. ③ Ignacio escribe 0 y confirma. ④ Alicia escribe 0, un valor calculado con su lectura ya vieja, y confirma. Resultado: dos pasteles vendidos y un solo descuento, porque el segundo <code>UPDATE</code> pisó el primero.</figcaption></figure></section>
+<section><h2>Anomalías: lectura sucia, lectura no repetible, fantasmas, actualización perdida y sesgo de escritura</h2><div class="prose"><p>Una <b>anomalía</b> (<i>anomaly</i>) es un resultado que no podría ocurrir si las transacciones se ejecutaran de una en una. El estándar de SQL define las tres primeras, y la investigación posterior (sobre todo el artículo de Hal Berenson y colegas, de 1995) agregó las otras. Cada una tiene su ejemplo en Café Ejemplo.</p><p><b>Lectura sucia</b> (<i>dirty read</i>): una transacción lee un cambio que otra todavía no confirmó y que quizá nunca se confirme. La transferencia de Simón resta 100 puntos y, antes de confirmar, la analista lee los puntos de Simón y ve 254; luego la transferencia se cancela con <code>ROLLBACK</code> y los puntos vuelven a 354. La analista trabajó con un valor que nunca existió.</p><p><b>Lectura no repetible</b> (<i>non-repeatable read</i>): una transacción lee la misma fila dos veces y obtiene valores distintos porque otra confirmó un cambio entre las dos lecturas. La analista consulta el precio del Capuchino (2,75), y mientras prepara su informe alguien lo sube a 3,00 y confirma; la segunda lectura da 3,00 en la misma transacción.</p><p><b>Fantasma</b> (<i>phantom read</i>): una transacción repite una consulta con un criterio y obtiene <b>filas nuevas</b> que antes no estaban. Cuenta los clientes del barrio Mirador (7), alguien da de alta uno nuevo, y la segunda cuenta da 8. Las filas que ya estaban no cambiaron; apareció una que cumple el mismo criterio.</p><p><b>Actualización perdida</b> (<i>lost update</i>): dos transacciones leen el mismo valor, cada una calcula uno nuevo a partir de él y la segunda escritura pisa a la primera. Es el pastel.</p><p><b>Sesgo de escritura</b> (<i>write skew</i>): dos transacciones leen un mismo conjunto de filas, deciden con lo que leyeron y escriben <b>filas distintas</b>, de modo que ninguna pisa a la otra, pero entre las dos violan una regla. En Mirador debe haber siempre al menos una persona en turno. Ignacio y Alicia piden salir a la vez; cada uno cuenta cuántos hay en turno, ve 2 y se da de baja. Quedan 0. No hubo escritura sobre la misma fila, así que ningún mecanismo basado en choques de escritura lo detecta.</p></div><div class="lab" id="12-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Dos sesiones lado a lado: ejecuta paso a paso dos transacciones en cada nivel de aislamiento y mira qué anomalía aparece</h3></div><p class="hint">Elige un escenario y deja el nivel en READ COMMITTED; pulsa «Siguiente del orden sugerido» y mira cómo B lee un valor y luego otro. Cambia el nivel a REPEATABLE READ y repite: la lectura no repetible y el fantasma desaparecen, y la actualización perdida se convierte en un error. El sesgo de escritura solo desaparece en SERIALIZABLE. Para ver una lectura sucia, elige «Con lectura sucia real» y READ UNCOMMITTED. Vuelve aquí cuando llegues a las secciones 7 y 8: los escenarios «Arreglo» muestran cómo se evita el pastel perdido.</p><style>
+[id="12-lab-1"] .c12l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 4px}
+[id="12-lab-1"] .c12l1-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:10px}
+[id="12-lab-1"] .c12l1-col{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);min-width:0}
+[id="12-lab-1"] .c12l1-col h4{margin:0 0 6px;font:700 .8rem var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+[id="12-lab-1"] .c12l1-pasos{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+[id="12-lab-1"] .c12l1-pasos li{padding:4px 8px;border-radius:6px;border:1px solid transparent;background:var(--paper);color:var(--muted);display:grid;gap:2px}
+[id="12-lab-1"] .c12l1-pasos li code{font:500 .78rem var(--f-mono);white-space:pre-wrap;overflow-wrap:anywhere;background:none;padding:0;color:inherit}
+[id="12-lab-1"] .c12l1-pasos li.sig{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+[id="12-lab-1"] .c12l1-pasos li.ok,[id="12-lab-1"] .c12l1-pasos li.omit{color:var(--ink)}
+[id="12-lab-1"] .c12l1-pasos li.omit{opacity:.7}
+[id="12-lab-1"] .c12l1-pasos li.err{border-color:var(--warm);background:var(--warm-soft);color:var(--ink)}
+[id="12-lab-1"] .c12l1-pasos li.esp{border-color:var(--warm);border-style:dashed;color:var(--ink)}
+[id="12-lab-1"] .c12l1-pasos .res{font:600 .8rem var(--f-mono);color:var(--good);overflow-wrap:anywhere}
+[id="12-lab-1"] .c12l1-pasos .res.mal{color:var(--warm)}
+[id="12-lab-1"] .c12l1-pasos .res.esp{color:var(--warm)}
+[id="12-lab-1"] .c12l1-cajal{overflow-x:auto;max-width:100%}
+[id="12-lab-1"] .c12l1-t{border-collapse:collapse;font:500 .8rem var(--f-mono);width:max-content;min-width:100%}
+[id="12-lab-1"] .c12l1-t th,[id="12-lab-1"] .c12l1-t td{padding:2px 8px;border-bottom:1px solid var(--line);text-align:left}
+[id="12-lab-1"] .c12l1-t th{background:var(--card);font-weight:700}
+[id="12-lab-1"] .c12l1-desc{margin:0;font-size:.92rem}
+</style>
+<div class="opciones">
+  <label>Escenario
+    <select id="c12l1-sc"></select>
+  </label>
+  <label>Nivel de aislamiento (los dos lados)
+    <select id="c12l1-niv">
+      <option value="RU">READ UNCOMMITTED</option>
+      <option value="RC" selected>READ COMMITTED</option>
+      <option value="RR">REPEATABLE READ</option>
+      <option value="SER">SERIALIZABLE</option>
+    </select>
+  </label>
+  <label>Motor que se imita (en PostgreSQL, READ UNCOMMITTED es READ COMMITTED)
+    <select id="c12l1-mot">
+      <option value="pg" selected>PostgreSQL</option>
+      <option value="real">Con lectura sucia real (SQL Server, MySQL)</option>
+    </select>
+  </label>
+</div>
+<p class="c12l1-desc" id="c12l1-desc"></p>
+<div class="btns" role="group" aria-label="Control de las sesiones">
+  <button type="button" id="c12l1-pa">Paso de A</button>
+  <button type="button" id="c12l1-pb">Paso de B</button>
+  <button type="button" class="primary" id="c12l1-sig">Siguiente del orden sugerido</button>
+  <button type="button" id="c12l1-all">Ejecutar todo el orden sugerido</button>
+  <button type="button" id="c12l1-rs">Reiniciar</button>
+</div>
+<div class="c12l1-cols">
+  <div class="c12l1-col" id="c12l1-A"></div>
+  <div class="c12l1-col" id="c12l1-B"></div>
+</div>
+<div id="c12l1-tab"></div>
+<div class="readout texto" id="c12l1-out" aria-live="polite"></div>
+<p class="hint">Simulador en JavaScript con versiones múltiples (MVCC) que sigue el comportamiento de PostgreSQL: cada sesión tiene su instantánea (en READ COMMITTED, una por sentencia; en los otros dos niveles, una desde su primera sentencia), un UPDATE sobre una fila que otra transacción está cambiando espera, y SERIALIZABLE detecta dependencias de lectura y escritura como el SSI de PostgreSQL, de forma simplificada. Tras un error, la aplicación hace ROLLBACK y la sesión termina; reintentar sería una transacción nueva. Los nombres de las dos sesiones son los empleados de Mirador en <code>cafeteria.sql</code>.</p></div><div class="prose"><p>Conviene retener la forma común de las cinco: son siempre <b>una lectura que se usa después de que dejó de ser cierta</b>, o una escritura calculada con ella. Los niveles de aislamiento son, en el fondo, una lista de cuáles de estas lecturas viejas permite el motor.</p></div></section>
+<section><h2>Serializabilidad y el grafo de precedencia</h2><div class="prose"><p>Para decir con precisión qué es «portarse como si estuvieran solas», se usa la idea de <b>horario</b> (<i>schedule</i>): el orden en que se intercalan las operaciones de varias transacciones. Escribimos <span class="math">R_i(X)</span> para «la transacción <span class="math">T_i</span> lee el dato <span class="math">X</span>» y <span class="math">W_i(X)</span> para «escribe <span class="math">X</span>». El horario de los dos cajeros es <span class="math">R_1(X)\, R_2(X)\, W_1(X)\, W_2(X)</span>, con <span class="math">X</span> las existencias del pastel. Un horario es <b>serial</b> si ejecuta cada transacción entera antes de la siguiente, como <span class="math">R_1(X)\, W_1(X)\, R_2(X)\, W_2(X)</span>. Los horarios seriales son correctos por construcción, y en este caso el segundo cajero leería 0 y diría «no hay pastel». La meta es dejar que las operaciones se intercalen (por rendimiento) pero con un resultado <b>equivalente a algún orden serial</b>.</p></div><div class="enunciado enunciado-definicion" id="c12-conflicto"><p class="enunciado-t"><b>Definición 12.1</b> <span class="nombre">(operaciones en conflicto y serializabilidad por conflictos)</span></p><p>Un <b>horario</b> es un orden total de las operaciones de varias transacciones que respeta el orden interno de cada una. Dos operaciones están <b>en conflicto</b> (<i>conflict</i>) si pertenecen a transacciones distintas, tocan el mismo dato y al menos una es una escritura: lectura-escritura, escritura-lectura o escritura-escritura. Dos horarios son <b>equivalentes en conflictos</b> si ordenan igual todos los pares de operaciones en conflicto. Un horario es <b>serializable por conflictos</b> (<i>conflict serializable</i>) si es equivalente en conflictos a algún horario serial.</p></div><div class="prose"><p>La razón de fondo es que dos lecturas del mismo dato conmutan (da igual cuál va primero), y dos operaciones sobre datos distintos también; solo el orden de las que están en conflicto puede cambiar el resultado. Se pueden reordenar las demás sin cambiar nada. Hay una definición más amplia, la <b>serializabilidad de vista</b> (<i>view serializability</i>), pero decidirla es un problema NP-completo (<i>NP-complete</i>: sin algoritmo rápido conocido; Papadimitriou, 1979), y por eso los motores usan la de conflictos.</p><p>La herramienta para decidirlo es el <b>grafo de precedencia</b> (<i>precedence graph</i>, o <i>serialization graph</i>): un nodo por transacción y una flecha <span class="math">T_i \to T_j</span> cuando una operación de <span class="math">T_i</span> está en conflicto con una posterior de <span class="math">T_j</span>, es decir, cuando <span class="math">T_i</span> tiene que ir antes que <span class="math">T_j</span> para dar el mismo resultado.</p></div><div class="enunciado enunciado-teorema" id="c12-precedencia"><p class="enunciado-t"><b>Teorema 12.2</b> <span class="nombre">(criterio del grafo de precedencia)</span></p><p>Un horario es serializable por conflictos si y solo si su grafo de precedencia no tiene ciclos. En ese caso, cualquier orden topológico del grafo es un orden serial equivalente.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c12-precedencia">Teorema 12.2</a></summary><p>Si hay un orden serial equivalente, en él cada flecha <span class="math">T_i \to T_j</span> obliga a que <span class="math">T_i</span> vaya antes que <span class="math">T_j</span>, y un ciclo exigiría que alguna transacción fuera antes que ella misma: no hay ciclos. Recíprocamente, si no hay ciclos, existe un orden topológico <span class="math">T_{k_1}, T_{k_2}, \dots</span>; el horario serial que ejecuta las transacciones en ese orden pone cada par en conflicto en el mismo orden que el horario original, porque toda flecha va de una transacción anterior a una posterior. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><div class="prose"><p>Con el pastel: <span class="math">R_1(X)</span> antes de <span class="math">W_2(X)</span> da <span class="math">T_1 \to T_2</span>, y <span class="math">R_2(X)</span> antes de <span class="math">W_1(X)</span> da <span class="math">T_2 \to T_1</span>. Hay un ciclo, el horario no es serializable, y eso es exactamente lo que se siente como «la venta se perdió». En el horario serial de cada uno por su cuenta, solo hay <span class="math">T_1 \to T_2</span>.</p></div><figure class="fig fig-esquema" id="12-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 460" style="min-width:760px" role="img" aria-label="Grafo de precedencia. A la izquierda, el horario R1(X), R2(X), W1(X), W2(X) de los dos cajeros que venden el último pastel. Los conflictos dan las flechas: R1(X) antes de W2(X) da T1 hacia T2; R2(X) antes de W1(X) da T2 hacia T1; W1(X) antes de W2(X) da T1 hacia T2. Las flechas T1 hacia T2 y T2 hacia T1 forman un ciclo, así que el horario no es serializable. A la derecha, un horario con el mismo conjunto de operaciones pero ejecutado entero uno tras otro: solo hay una flecha de T1 a T2, no hay ciclo, y equivale al orden serial T1, T2." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b123-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b123-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b123-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b123-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b123-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b123-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL GRAFO DE PRECEDENCIA: UN CICLO ES UN HORARIO NO SERIALIZABLE</text>
+<rect x="20" y="44" width="410" height="390" rx="10" class="caja"/>
+<text x="225" y="70" class="t t-s t-b" text-anchor="middle">Intercalado: R1 R2 W1 W2</text>
+<text x="40" y="98" class="t t-s t-b" text-anchor="start">T1</text>
+<text x="140" y="98" class="t t-s t-b" text-anchor="start">T2</text>
+<rect x="36" y="104" width="70" height="24" rx="5" class="c-red"/>
+<text x="71.0" y="120.0" class="t t-s t-b" text-anchor="middle">R1(X)</text>
+<rect x="136" y="134" width="70" height="24" rx="5" class="c-red"/>
+<text x="171.0" y="150.0" class="t t-s t-b" text-anchor="middle">R2(X)</text>
+<rect x="36" y="164" width="70" height="24" rx="5" class="c-apl"/>
+<text x="71.0" y="180.0" class="t t-s t-b" text-anchor="middle">W1(X)</text>
+<rect x="136" y="194" width="70" height="24" rx="5" class="c-apl"/>
+<text x="171.0" y="210.0" class="t t-s t-b" text-anchor="middle">W2(X)</text>
+<circle cx="270" cy="210" r="26" class="c-apl"/>
+<text x="270" y="215" class="t t-b" text-anchor="middle">T1</text>
+<circle cx="390" cy="210" r="26" class="c-apl"/>
+<text x="390" y="215" class="t t-b" text-anchor="middle">T2</text>
+<path d="M292 196 Q330.0 160 366 196" class="ln s-apl" marker-end="url(#b123-apl)" style="fill:none;stroke-width:2.2"/>
+<path d="M368 224 Q330.0 260 294 224" class="ln s-apl" marker-end="url(#b123-apl)" style="fill:none;stroke-width:2.2"/>
+<text x="330.0" y="158" class="t t-xs t-b" text-anchor="middle">T1 antes que T2</text>
+<text x="330.0" y="280" class="t t-xs t-b" text-anchor="middle">T2 antes que T1</text>
+<rect x="40" y="270" width="370" height="70" rx="8" class="c-apl"/>
+<text x="225.0" y="301.5" class="t t-s t-b" text-anchor="middle">Ciclo T1 → T2 → T1</text>
+<text x="225.0" y="316.5" class="t t-xs t-m" text-anchor="middle">cada una exige ir antes que la otra</text>
+<text x="225" y="370" class="t t-s t-b" text-anchor="middle">No existe ningún orden serial equivalente:</text>
+<text x="225" y="388" class="t t-s t-b" text-anchor="middle">el horario no es serializable.</text>
+<rect x="470" y="44" width="410" height="390" rx="10" class="caja"/>
+<text x="675" y="70" class="t t-s t-b" text-anchor="middle">Uno entero y luego el otro</text>
+<text x="490" y="98" class="t t-s t-b" text-anchor="start">T1</text>
+<text x="590" y="98" class="t t-s t-b" text-anchor="start">T2</text>
+<rect x="486" y="104" width="70" height="24" rx="5" class="c-red"/>
+<text x="521.0" y="120.0" class="t t-s t-b" text-anchor="middle">R1(X)</text>
+<rect x="486" y="134" width="70" height="24" rx="5" class="c-apl"/>
+<text x="521.0" y="150.0" class="t t-s t-b" text-anchor="middle">W1(X)</text>
+<rect x="586" y="164" width="70" height="24" rx="5" class="c-red"/>
+<text x="621.0" y="180.0" class="t t-s t-b" text-anchor="middle">R2(X)</text>
+<rect x="586" y="194" width="70" height="24" rx="5" class="c-apl"/>
+<text x="621.0" y="210.0" class="t t-s t-b" text-anchor="middle">W2(X)</text>
+<circle cx="720" cy="210" r="26" class="c-enl"/>
+<text x="720" y="215" class="t t-b" text-anchor="middle">T1</text>
+<circle cx="840" cy="210" r="26" class="c-enl"/>
+<text x="840" y="215" class="t t-b" text-anchor="middle">T2</text>
+<line x1="748" y1="210" x2="810" y2="210" class="ln s-enl" marker-end="url(#b123-enl)" stroke-width:2.2/>
+<text x="780.0" y="174" class="t t-xs t-b" text-anchor="middle">T1 antes que T2</text>
+<rect x="490" y="270" width="370" height="70" rx="8" class="c-enl"/>
+<text x="675.0" y="301.5" class="t t-s t-b" text-anchor="middle">Sin ciclos</text>
+<text x="675.0" y="316.5" class="t t-xs t-m" text-anchor="middle">una sola flecha: T1 → T2</text>
+<text x="675" y="370" class="t t-s t-b" text-anchor="middle">Equivale al orden serial T1, T2:</text>
+<text x="675" y="388" class="t t-s t-b" text-anchor="middle">el horario es serializable.</text>
+</svg></div><figcaption><b>El grafo de precedencia: un ciclo es un horario no serializable.</b> A la izquierda, el horario intercalado <span class="math">R_1(X)\,R_2(X)\,W_1(X)\,W_2(X)</span> de los dos cajeros: <span class="math">R_1(X)</span> antes de <span class="math">W_2(X)</span> da la flecha <span class="math">T_1 \to T_2</span>, y <span class="math">R_2(X)</span> antes de <span class="math">W_1(X)</span> da <span class="math">T_2 \to T_1</span>. Las dos forman un ciclo y no existe un orden serial equivalente. A la derecha, el mismo conjunto de operaciones ejecutado entero un cajero tras otro: una sola flecha <span class="math">T_1 \to T_2</span>, sin ciclo, equivalente al orden serial <span class="math">T_1, T_2</span>.</figcaption></figure><div class="lab" id="12-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Grafo de precedencia: arma un horario de operaciones y mira si tiene ciclo, es decir, si no es serializable</h3></div><p class="hint">Carga el horario «Actualización perdida» y mira cómo cada par en conflicto traza una flecha y cómo dos flechas opuestas forman un ciclo. Carga «Intercalado pero serializable» (sin conflictos) y «Uno entero y luego el otro». Después elige «En blanco» y agrega operaciones una a una: intenta construir un horario con tres transacciones que se intercalan y siguen siendo serializables, y otro donde la tercera transacción cierra un ciclo.</p><style>
+[id="12-lab-2"] .c12l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 4px}
+[id="12-lab-2"] .c12l2-ley{margin:0;font:500 .86rem var(--f-display);color:var(--muted)}
+[id="12-lab-2"] .c12l2-pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}
+[id="12-lab-2"] .c12l2-c{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);min-width:0}
+[id="12-lab-2"] .c12l2-cajal{overflow-x:auto;max-width:100%}
+[id="12-lab-2"] .c12l2-t{border-collapse:collapse;font:500 .84rem var(--f-mono);width:100%}
+[id="12-lab-2"] .c12l2-t th,[id="12-lab-2"] .c12l2-t td{padding:3px 8px;border-bottom:1px solid var(--line);text-align:center}
+[id="12-lab-2"] .c12l2-t th{font-weight:700;color:var(--muted)}
+[id="12-lab-2"] .c12l2-t td.n{color:var(--muted);text-align:right}
+[id="12-lab-2"] .c12l2-op{display:inline-block;padding:1px 8px;border-radius:5px;font-weight:700}
+[id="12-lab-2"] .c12l2-op.R{background:var(--accent-soft);color:var(--accent)}
+[id="12-lab-2"] .c12l2-op.W{background:var(--warm-soft);color:var(--warm)}
+[id="12-lab-2"] .c12l2-conf{list-style:none;margin:0;padding:0;display:grid;gap:2px;font:500 .8rem var(--f-mono)}
+[id="12-lab-2"] .c12l2-conf li{padding:2px 6px;border-radius:5px;background:var(--paper)}
+[id="12-lab-2"] .c12l2-conf li.cic{background:var(--warm-soft)}
+[id="12-lab-2"] svg.c12l2-g{display:block;width:100%;height:auto;max-height:280px;font-family:var(--f-display)}
+[id="12-lab-2"] .c12l2-nodo{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}
+[id="12-lab-2"] .c12l2-nodo.cic{fill:var(--warm-soft);stroke:var(--warm)}
+[id="12-lab-2"] .c12l2-nt{fill:var(--ink);font-weight:700;font-size:15px;text-anchor:middle}
+[id="12-lab-2"] .c12l2-ar{fill:none;stroke:var(--muted);stroke-width:2}
+[id="12-lab-2"] .c12l2-ar.cic{stroke:var(--warm);stroke-width:2.6}
+[id="12-lab-2"] .c12l2-pa{fill:var(--muted)}
+[id="12-lab-2"] .c12l2-pa.cic{fill:var(--warm)}
+[id="12-lab-2"] .c12l2-et{fill:var(--ink);font-size:11px;text-anchor:middle;font-family:var(--f-mono)}
+</style>
+<div class="opciones">
+  <label>Horario de ejemplo
+    <select id="c12l2-pre"></select>
+  </label>
+</div>
+<p class="c12l2-ley" id="c12l2-ley"></p>
+<div class="opciones" style="align-items:end">
+  <label>Transacción
+    <select id="c12l2-t"><option value="1">T1</option><option value="2">T2</option><option value="3">T3</option></select>
+  </label>
+  <label>Operación
+    <select id="c12l2-o"><option value="R">R, lee</option><option value="W">W, escribe</option></select>
+  </label>
+  <label>Dato
+    <select id="c12l2-x"><option value="X">X</option><option value="Y">Y</option><option value="Z">Z</option></select>
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Armar el horario">
+  <button type="button" class="primary" id="c12l2-add">Agregar al final del horario</button>
+  <button type="button" id="c12l2-del">Quitar la última</button>
+  <button type="button" id="c12l2-clr">Vaciar</button>
+</div>
+<div class="c12l2-pan">
+  <div class="c12l2-c"><span class="c12l2-rot">El horario (el tiempo corre hacia abajo)</span><div class="c12l2-cajal" id="c12l2-sch"></div>
+    <span class="c12l2-rot">Pares en conflicto</span><ul class="c12l2-conf" id="c12l2-conf"></ul></div>
+  <div class="c12l2-c"><span class="c12l2-rot">Grafo de precedencia</span><div id="c12l2-gr"></div></div>
+</div>
+<div class="readout texto" id="c12l2-out" aria-live="polite"></div>
+<p class="hint">Dos operaciones de transacciones distintas están en conflicto si tocan el mismo dato y al menos una es una escritura (lectura-escritura, escritura-lectura o escritura-escritura). Cada conflicto traza una flecha de la transacción que operó primero a la que operó después. Si el grafo no tiene ciclos, el horario es equivalente a uno serial, y se muestra uno de esos órdenes. Si tiene un ciclo, ninguna ordenación en serie da el mismo resultado.</p></div><div class="prose"><p>Probar la serializabilidad de un horario ya ocurrido es fácil con el grafo. Lo difícil es <b>garantizarla</b> con horarios que todavía no ocurrieron, sin conocer qué harán las transacciones, y para eso hay dos grandes familias de técnicas: bloquear (siguiente sección) y versionar (la que sigue).</p></div></section>
+<section><h2>Bloqueo en dos fases (2PL), bloqueos compartidos y exclusivos, e interbloqueos</h2><div class="prose"><p>La idea más directa es que, antes de tocar un dato, la transacción pida permiso y retenga el dato hasta terminar. Un <b>bloqueo</b> (<i>lock</i>) es ese permiso. Hay dos clases principales: el <b>compartido</b> (<i>shared</i>, S), que se pide para leer y permite que otros también lean, y el <b>exclusivo</b> (<i>exclusive</i>, X), que se pide para escribir y no admite a nadie más. Dos transacciones pueden leer a la vez; si una escribe, las demás esperan.</p><p>El <b>bloqueo en dos fases</b> (<i>two-phase locking</i>, 2PL) agrega una única regla de orden: <b>una vez que una transacción suelta un bloqueo, no puede tomar ningún otro</b>. Su vida tiene así dos fases: una <b>de crecimiento</b> (<i>growing</i>), en la que solo toma bloqueos, y una <b>de liberación</b> (<i>shrinking</i>), en la que solo los suelta. Casi todos los motores que bloquean usan la variante <b>estricta</b> (<i>strict 2PL</i>), que retiene los bloqueos exclusivos hasta el <code>COMMIT</code> o el <code>ROLLBACK</code>: así nadie lee un valor sin confirmar, que es la lectura sucia.</p></div><div class="enunciado enunciado-teorema" id="c12-2pl"><p class="enunciado-t"><b>Teorema 12.3</b> <span class="nombre">(el bloqueo en dos fases garantiza serializabilidad (Eswaran, Gray, Lorie y Traiger, 1976))</span></p><p>Si todas las transacciones de un horario obedecen el bloqueo en dos fases, el horario es serializable por conflictos.</p></div><details class="demostracion"><summary>Demostración · <a class="ref" href="#c12-2pl">Teorema 12.3</a></summary><p>Sea <span class="math">L_i</span> el instante en que <span class="math">T_i</span> toma su último bloqueo (su punto de bloqueo máximo). Si hay una flecha <span class="math">T_i \to T_j</span>, existe un dato en el que <span class="math">T_i</span> operó primero y <span class="math">T_j</span> después, con una de las dos operaciones al menos de escritura: sus bloqueos son incompatibles, así que <span class="math">T_i</span> lo soltó antes de que <span class="math">T_j</span> lo tomara. Por la regla de las dos fases, <span class="math">T_i</span> ya había tomado todos sus bloqueos al soltarlo, de modo que <span class="math">L_i</span> es anterior a la toma de <span class="math">T_j</span>, que es anterior a <span class="math">L_j</span>. Luego <span class="math">L_i &lt; L_j</span> en cada flecha, no hay ciclos, y se aplica el criterio del grafo. <span class="math">\blacksquare</span></p><p class="qed" aria-hidden="true">∎</p></details><figure class="fig fig-esquema" id="12-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 560" style="min-width:760px" role="img" aria-label="Bloqueo en dos fases y bloqueos compartidos y exclusivos. Arriba a la izquierda, la cantidad de bloqueos que tiene una transacción a lo largo del tiempo: crece durante la fase de crecimiento, llega a un punto de bloqueo máximo y solo decrece durante la fase de liberación; en el 2PL estricto, todos se liberan juntos en el COMMIT. Arriba a la derecha, la matriz de compatibilidad: compartido con compartido es compatible, y todas las demás combinaciones esperan. Abajo, un interbloqueo: T1 transfiere de Simón a Cecilia y T2 de Cecilia a Simón; T1 tiene el bloqueo de la fila de Simón y espera el de Cecilia, T2 tiene el de Cecilia y espera el de Simón. El grafo de espera tiene un ciclo, y el motor aborta a una de las dos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b124-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b124-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b124-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b124-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b124-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b124-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">BLOQUEO EN DOS FASES, COMPATIBILIDAD E INTERBLOQUEO</text>
+<text x="20" y="52" class="t t-s t-b" text-anchor="start">Dos fases: primero se toman, luego se sueltan</text>
+<line x1="40" y1="200" x2="440" y2="200" class="ln" marker-end="url(#b124-m)" />
+<line x1="40" y1="200" x2="40" y2="70" class="ln" marker-end="url(#b124-m)" />
+<text x="48" y="66" class="t t-xs t-m" text-anchor="start">bloqueos que tiene</text>
+<text x="440" y="218" class="t t-xs t-m" text-anchor="end">tiempo</text>
+<path d="M40 200 L120 170 L200 140 L280 100 L280 100 L340 140 L400 200" class="ln s-red" style="fill:none;stroke-width:2.5"/>
+<line x1="280" y1="100" x2="280" y2="200" class="ln ln-d" />
+<rect x="46" y="84" width="150" height="22" rx="4" class="c-enl"/>
+<text x="121.0" y="99.0" class="t t-xs t-b" text-anchor="middle">fase de crecimiento</text>
+<rect x="300" y="84" width="130" height="22" rx="4" class="c-fis"/>
+<text x="365.0" y="99.0" class="t t-xs t-b" text-anchor="middle">fase de liberación</text>
+<text x="280" y="230" class="t t-xs t-b" text-anchor="middle">punto de bloqueo máximo</text>
+<text x="20" y="256" class="t t-xs t-m" text-anchor="start">Con 2PL estricto, la liberación es un salto: todo se suelta en el COMMIT.</text>
+<text x="500" y="52" class="t t-s t-b" text-anchor="start">Compatibilidad: ¿puede tomarlo la segunda?</text>
+<text x="620" y="84" class="t t-xs t-b" text-anchor="middle">ya tiene S</text>
+<text x="760" y="84" class="t t-xs t-b" text-anchor="middle">ya tiene X</text>
+<text x="540" y="128" class="t t-s t-b" text-anchor="end">quiere S</text>
+<rect x="560" y="98" width="120" height="44" rx="6" class="c-enl"/>
+<text x="620.0" y="124.0" class="t t-s t-b" text-anchor="middle">sí</text>
+<rect x="700" y="98" width="120" height="44" rx="6" class="c-apl"/>
+<text x="760.0" y="124.0" class="t t-s t-b" text-anchor="middle">espera</text>
+<text x="540" y="188" class="t t-s t-b" text-anchor="end">quiere X</text>
+<rect x="560" y="158" width="120" height="44" rx="6" class="c-apl"/>
+<text x="620.0" y="184.0" class="t t-s t-b" text-anchor="middle">espera</text>
+<rect x="700" y="158" width="120" height="44" rx="6" class="c-apl"/>
+<text x="760.0" y="184.0" class="t t-s t-b" text-anchor="middle">espera</text>
+<text x="500" y="236" class="t t-xs t-m" text-anchor="start">S: compartido (lectura, SELECT … FOR SHARE).</text>
+<text x="500" y="252" class="t t-xs t-m" text-anchor="start">X: exclusivo (escritura, UPDATE, FOR UPDATE).</text>
+<line x1="20" y1="285" x2="880" y2="285" class="ln" />
+<text x="20" y="312" class="t t-s t-b" text-anchor="start">Un interbloqueo: dos transferencias en sentido contrario</text>
+<rect x="40" y="340" width="170" height="60" rx="8" class="c-red"/>
+<text x="125.0" y="366.5" class="t t-s t-b" text-anchor="middle">T1: Simón → Cecilia</text>
+<text x="125.0" y="381.5" class="t t-xs t-m" text-anchor="middle">UPDATE id = 2; luego id = 15</text>
+<rect x="40" y="440" width="170" height="60" rx="8" class="c-enl"/>
+<text x="125.0" y="466.5" class="t t-s t-b" text-anchor="middle">T2: Cecilia → Simón</text>
+<text x="125.0" y="481.5" class="t t-xs t-m" text-anchor="middle">UPDATE id = 15; luego id = 2</text>
+<rect x="360" y="340" width="150" height="60" rx="8" class="c-fis"/>
+<text x="435.0" y="366.5" class="t t-s t-b" text-anchor="middle">fila de Simón</text>
+<text x="435.0" y="381.5" class="t t-xs t-m" text-anchor="middle">(cliente 2)</text>
+<rect x="360" y="440" width="150" height="60" rx="8" class="c-fis"/>
+<text x="435.0" y="466.5" class="t t-s t-b" text-anchor="middle">fila de Cecilia</text>
+<text x="435.0" y="481.5" class="t t-xs t-m" text-anchor="middle">(cliente 15)</text>
+<line x1="212" y1="365" x2="358" y2="365" class="ln s-red" marker-end="url(#b124-red)" stroke-width:2/>
+<text x="285" y="356" class="t t-xs t-b" text-anchor="middle">tiene el bloqueo</text>
+<line x1="212" y1="475" x2="358" y2="475" class="ln s-enl" marker-end="url(#b124-enl)" stroke-width:2/>
+<text x="285" y="466" class="t t-xs t-b" text-anchor="middle">tiene el bloqueo</text>
+<line x1="180" y1="402" x2="400" y2="438" class="ln ln-d s-apl" marker-end="url(#b124-apl)" stroke-width:2/>
+<line x1="180" y1="438" x2="400" y2="402" class="ln ln-d s-apl" marker-end="url(#b124-apl)" stroke-width:2/>
+<text x="285" y="421" class="t t-xs t-b" text-anchor="middle">esperan</text>
+<rect x="600" y="340" width="280" height="160" rx="8" class="c-apl"/>
+<text x="740" y="370" class="t t-s" text-anchor="middle">Grafo de espera: T1 → T2 → T1</text>
+<text x="740" y="386" class="t t-s" text-anchor="middle">Cada una espera a la otra y ninguna</text>
+<text x="740" y="402" class="t t-s" text-anchor="middle">puede avanzar: hay un ciclo.</text>
+<text x="740" y="418" class="t t-s" text-anchor="middle"></text>
+<text x="740" y="434" class="t t-s" text-anchor="middle">El motor lo detecta (PostgreSQL, tras</text>
+<text x="740" y="450" class="t t-s" text-anchor="middle">deadlock_timeout, 1 s por omisión) y</text>
+<text x="740" y="466" class="t t-s" text-anchor="middle">aborta una: ERROR 40P01, deadlock</text>
+<text x="740" y="482" class="t t-s" text-anchor="middle">detected. La otra continúa.</text>
+</svg></div><figcaption><b>El bloqueo en dos fases, la compatibilidad y un interbloqueo.</b> Arriba a la izquierda, los bloqueos que tiene una transacción a lo largo del tiempo: crecen hasta un punto máximo y después solo se sueltan (en el 2PL estricto, todos de golpe en el <code>COMMIT</code>). Arriba a la derecha, la matriz de compatibilidad: solo compartido con compartido es compatible. Abajo, dos transferencias en sentido contrario: <span class="math">T_1</span> pasa de Simón a Cecilia y <span class="math">T_2</span> de Cecilia a Simón; cada una tiene la fila de uno y espera la del otro, y el grafo de espera tiene un ciclo.</figcaption></figure><div class="prose"><div class="tbl"><table><thead><tr><th>La que ya lo tiene \ La que lo pide</th><th>Compartido (S)</th><th>Exclusivo (X)</th></tr></thead><tbody><tr><td><b>Compartido (S)</b></td><td>se concede</td><td>espera</td></tr><tr><td><b>Exclusivo (X)</b></td><td>espera</td><td>espera</td></tr></tbody></table></div><p>El costo del 2PL es doble. Primero, <b>los lectores bloquean a los escritores y viceversa</b>: la analista que recorre todas las ventas del trimestre mantiene bloqueos compartidos que dejan esperando a las cajas que quieren escribir. Segundo, aparecen los <b>interbloqueos</b> (<i>deadlocks</i>). La transferencia de Simón a Cecilia bloquea primero la fila de Simón y luego la de Cecilia; la transferencia inversa bloquea primero la de Cecilia y luego la de Simón. Si ocurren a la vez, cada una tiene la fila que la otra necesita y ninguna avanza. Los interbloqueos en general están en el <a href="https://aaramirez.github.io/sistemas-operativos/08-interbloqueos.html" target="_blank" rel="noopener">capítulo de interbloqueos de Sistemas operativos</a>; aquí, lo propio de las bases de datos.</p><p>Un motor de bases de datos casi nunca los previene: los <b>detecta</b>. Mantiene un <b>grafo de espera</b> (<i>wait-for graph</i>) con una flecha <span class="math">T_i \to T_j</span> cuando <span class="math">T_i</span> espera un bloqueo que tiene <span class="math">T_j</span>, y busca ciclos. PostgreSQL lo revisa solo cuando una espera dura más de <code>deadlock_timeout</code> (1 segundo por omisión) y, si encuentra un ciclo, <b>aborta a una de las transacciones</b> con <code>ERROR: deadlock detected</code> (código <code>40P01</code>); la otra continúa. La aplicación debe estar preparada para reintentar la abortada. Y se previenen casi siempre con una convención: <b>tomar los bloqueos en el mismo orden</b>, por ejemplo siempre actualizar primero el cliente de menor <code>id</code>, con lo cual las dos transferencias del ejemplo bloquearían primero la fila de Simón (id 2) y no podrían formar el ciclo.</p><p>Los bloqueos tienen además <b>granularidad</b> (<i>granularity</i>, el tamaño de lo que se bloquea): de fila, de página, de tabla. Más fino significa más concurrencia y más memoria de gestión; los motores toman bloqueos de fila para lo habitual y de tabla para operaciones como <code>ALTER TABLE</code>. Y quedan los fantasmas: un bloqueo sobre filas existentes no protege contra filas que todavía no existen, y por eso los motores con bloqueos usan <b>bloqueos de rango sobre el índice</b> (<i>next-key locks</i> en InnoDB, que los toma ya en su nivel por omisión, REPEATABLE READ, y no solo en SERIALIZABLE; bloqueos de rango en el SERIALIZABLE de SQL Server), con el índice del <a href="09-almacenamiento-e-indices.html">capítulo 9</a>.</p></div></section>
+<section><h2>MVCC: cada transacción ve su propia versión</h2><div class="prose"><p>Los bloqueos sacrifican la lectura. El <b>control de concurrencia multiversión</b> (<i>multi-version concurrency control</i>, MVCC) hace lo contrario: <b>en lugar de pisar el dato, guarda una versión nueva, y deja que cada transacción lea la versión que le corresponde</b>. La idea la formuló David Reed en su tesis de 1978 y hoy la usan PostgreSQL, Oracle, MySQL con InnoDB, y SQL Server en sus modos de instantánea. La regla que resume su atractivo: <b>los lectores no bloquean a los escritores, y los escritores no bloquean a los lectores.</b></p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en un archivo de planos en lugar de un pizarrón. Con un pizarrón, quien escribe borra lo anterior y quien estaba mirando ve cómo cambia en medio de su lectura; para evitarlo hay que impedir que lean mientras alguien escribe. Con planos, cada cambio es una hoja nueva con su sello de fecha y el autor; las hojas viejas no se tiran, y cada lector recibe, al empezar, el juego de hojas que estaba vigente en ese instante. Lo que se publique después no le llega a su mesa.</p></div><div class="prose"><p>En PostgreSQL esto se ve a simple vista. Cada versión de una fila (<i>tuple</i>) lleva dos campos ocultos: <code>xmin</code>, el número de la transacción que la creó, y <code>xmax</code>, el de la que la reemplazó o borró (0 si sigue vigente). Un <code>UPDATE</code> no modifica la versión: <b>crea una nueva</b> con su propio <code>xmin</code> y marca en la vieja su <code>xmax</code>. Un <code>DELETE</code> solo pone el <code>xmax</code>. Cada versión tiene también su posición física, <code>ctid</code>.</p><p>Cada transacción trabaja con una <b>instantánea</b> (<i>snapshot</i>): la lista de las transacciones que estaban en curso cuando se tomó, más el límite de las que ya existían. Una versión es <b>visible</b> para una transacción si la transacción que la creó (<code>xmin</code>) <b>había confirmado antes de su instantánea</b>, y la que la reemplazó (<code>xmax</code>), si existe, no. Ese es todo el mecanismo: las versiones de transacciones activas, abortadas o posteriores a la instantánea no se ven. El registro de cuáles transacciones confirmaron lo lleva PostgreSQL aparte, en <code>pg_xact</code>.</p></div><figure class="fig fig-esquema" id="12-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="Versiones múltiples (MVCC) con el precio del Capuchino. La fila tiene dos versiones: la versión 1, con xmin 148 (carga inicial), xmax 150 y precio 2,75, y la versión 2, con xmin 150, xmax 0 y precio 3,00. La transacción 150 hizo el UPDATE y confirmó. El lector T1 empezó con una instantánea tomada antes de que 150 confirmara y por eso sigue viendo la versión 1; el lector T2 tomó su instantánea después y ve la versión 2. La regla: una versión es visible si su xmin está confirmado y es anterior a mi instantánea, y su xmax no. VACUUM borra la versión 1 cuando ninguna transacción abierta puede verla." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b125-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b125-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b125-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b125-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b125-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b125-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">MVCC: LA FILA TIENE VERSIONES Y CADA LECTOR VE LA SUYA</text>
+<text x="20" y="60" class="t t-s t-b" text-anchor="start">En la tabla, la fila del Capuchino tiene dos versiones</text>
+<rect x="40" y="80" width="330" height="96" rx="8" class="c-fis"/>
+<text x="205" y="104" class="t t-s" text-anchor="middle">versión 1  (ya reemplazada)</text>
+<text x="205" y="122" class="t t-s" text-anchor="middle">xmin = 148 · xmax = 150</text>
+<text x="205" y="140" class="t t-s" text-anchor="middle">precio = 2,75</text>
+<rect x="40" y="220" width="330" height="96" rx="8" class="c-enl"/>
+<text x="205" y="244" class="t t-s" text-anchor="middle">versión 2  (la vigente)</text>
+<text x="205" y="262" class="t t-s" text-anchor="middle">xmin = 150 · xmax = 0</text>
+<text x="205" y="280" class="t t-s" text-anchor="middle">precio = 3,00</text>
+<line x1="205" y1="178" x2="205" y2="218" class="ln s-red" marker-end="url(#b125-red)" stroke-width:2/>
+<text x="215" y="202" class="t t-xs t-b" text-anchor="start">UPDATE de la transacción 150: crea la v2 y marca la v1</text>
+<text x="480" y="60" class="t t-s t-b" text-anchor="start">Dos lectores, dos instantáneas</text>
+<rect x="480" y="80" width="200" height="96" rx="8" class="c-red"/>
+<text x="580" y="104" class="t t-s" text-anchor="middle">T1 (REPEATABLE READ)</text>
+<text x="580" y="122" class="t t-s" text-anchor="middle">instantánea: 150 aún</text>
+<text x="580" y="140" class="t t-s" text-anchor="middle">estaba activa → no la ve</text>
+<rect x="480" y="220" width="200" height="96" rx="8" class="c-tra"/>
+<text x="580" y="244" class="t t-s" text-anchor="middle">T2</text>
+<text x="580" y="262" class="t t-s" text-anchor="middle">instantánea posterior: </text>
+<text x="580" y="280" class="t t-s" text-anchor="middle">150 ya confirmó → la ve</text>
+<line x1="478" y1="128" x2="372" y2="128" class="ln s-red" marker-end="url(#b125-red)" stroke-width:2/>
+<text x="425" y="118" class="t t-xs t-b" text-anchor="middle">ve 2,75</text>
+<line x1="478" y1="268" x2="372" y2="268" class="ln s-tra" marker-end="url(#b125-tra)" stroke-width:2/>
+<text x="425" y="258" class="t t-xs t-b" text-anchor="middle">ve 3,00</text>
+<rect x="720" y="80" width="160" height="236" rx="8" class="caja"/>
+<text x="800" y="106" class="t t-s" text-anchor="middle">Regla de visibilidad</text>
+<text x="800" y="124" class="t t-s" text-anchor="middle"></text>
+<text x="800" y="142" class="t t-s" text-anchor="middle">una versión se ve si</text>
+<text x="800" y="160" class="t t-s" text-anchor="middle">su xmin confirmó antes</text>
+<text x="800" y="178" class="t t-s" text-anchor="middle">de mi instantánea</text>
+<text x="800" y="196" class="t t-s" text-anchor="middle">y su xmax no.</text>
+<rect x="40" y="350" width="840" height="120" rx="8" class="c-apl"/>
+<text x="460" y="376" class="t t-s" text-anchor="middle">Nadie bloquea a nadie por leer: T1 y T2 leen a la vez, y quien escribe no espera a los lectores.</text>
+<text x="460" y="396" class="t t-s" text-anchor="middle">La versión 1 es ahora basura, pero T1 todavía puede verla: no se puede borrar.</text>
+<text x="460" y="416" class="t t-s" text-anchor="middle">VACUUM la elimina cuando ya ninguna transacción abierta puede verla.</text>
+<text x="460" y="436" class="t t-s" text-anchor="middle">Oracle y MySQL (InnoDB) guardan la versión vieja en un registro de deshacer; PostgreSQL, en la propia tabla.</text>
+</svg></div><figcaption><b>MVCC con el precio del Capuchino.</b> La fila tiene dos versiones: la versión 1 (<code>xmin</code> = 148, <code>xmax</code> = 150, precio 2,75) y la versión 2 (<code>xmin</code> = 150, <code>xmax</code> = 0, precio 3,00); la transacción 150 hizo el <code>UPDATE</code> y confirmó. El lector <span class="math">T_1</span> tomó su instantánea cuando 150 aún estaba activa, así que ve la versión 1; el lector <span class="math">T_2</span> la tomó después y ve la versión 2. Abajo, las consecuencias: nadie bloquea a nadie por leer, la versión 1 es basura pero <span class="math">T_1</span> todavía puede verla, y <code>VACUUM</code> la elimina cuando ya ninguna transacción abierta puede verla.</figcaption></figure><div class="prose"><p>Hay un precio: las versiones viejas se acumulan. El proceso de limpieza, <code>VACUUM</code> (que PostgreSQL lanza solo, como <i>autovacuum</i>), elimina las que <b>ninguna transacción abierta puede ver</b>. Por eso una transacción que se deja abierta durante horas retiene todas las versiones que pudo haber visto y la tabla crece sin remedio: es la razón por la que las transacciones deben ser cortas. Oracle y MySQL (InnoDB) dejan en la tabla solo la versión nueva y guardan los valores viejos en un <b>registro de deshacer</b> (<i>undo log</i>), que se consulta para reconstruir lo que ve una lectura antigua.</p><p>La instantánea se toma en momentos distintos según el nivel. En <b>READ COMMITTED</b>, <b>cada sentencia</b> toma la suya: dentro de una transacción, dos SELECT pueden ver mundos distintos. En <b>REPEATABLE READ</b> y <b>SERIALIZABLE</b>, la instantánea se toma <b>una vez</b>, con la primera sentencia de la transacción (no con el <code>BEGIN</code>), y todas las lecturas la usan.</p></div><div class="lab" id="12-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>MVCC por dentro: mira las versiones de una fila y cuál ve cada transacción según su instantánea</h3></div><p class="hint">Empieza T1 y T2 con READ COMMITTED; en T2 haz un UPDATE y confirma, y luego un SELECT en T1: la columna «la ve T1» pasa de la versión 1 a la 2. Repite todo con REPEATABLE READ (haz un SELECT en T1 antes del UPDATE): T1 sigue viendo la versión vieja. Pulsa VACUUM con T1 todavía abierta y mira que no puede limpiar nada. Prueba también que dos UPDATE a la vez hacen esperar a uno, y en REPEATABLE READ le dan un error. Más abajo, la misma idea en PostgreSQL de verdad.</p><style>
+[id="12-lab-3"] .c12l3-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:10px 0 4px}
+[id="12-lab-3"] .c12l3-tx{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+[id="12-lab-3"] .c12l3-p{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);display:grid;gap:6px;min-width:0;align-content:start}
+[id="12-lab-3"] .c12l3-p h4{margin:0;font:700 .85rem var(--f-display);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+[id="12-lab-3"] .c12l3-p h4 i{font:600 .7rem var(--f-mono);font-style:normal;padding:1px 6px;border-radius:5px;background:var(--paper);color:var(--muted)}
+[id="12-lab-3"] .c12l3-p h4 i.activa{background:var(--accent-soft);color:var(--accent)}
+[id="12-lab-3"] .c12l3-p h4 i.confirmada{background:var(--good-soft);color:var(--good)}
+[id="12-lab-3"] .c12l3-p h4 i.abortada,[id="12-lab-3"] .c12l3-p h4 i.espera{background:var(--warm-soft);color:var(--warm)}
+[id="12-lab-3"] .c12l3-p .snap{font:500 .76rem var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+[id="12-lab-3"] .c12l3-p .msg{font:600 .8rem var(--f-mono);min-height:1.2em;overflow-wrap:anywhere}
+[id="12-lab-3"] .c12l3-p .b{display:flex;flex-wrap:wrap;gap:4px}
+[id="12-lab-3"] .c12l3-p .b button{font-size:.8rem;padding:4px 8px}
+[id="12-lab-3"] .c12l3-cajal{overflow-x:auto;max-width:100%}
+[id="12-lab-3"] .c12l3-t{border-collapse:collapse;font:500 .82rem var(--f-mono);width:max-content;min-width:100%}
+[id="12-lab-3"] .c12l3-t th,[id="12-lab-3"] .c12l3-t td{padding:3px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+[id="12-lab-3"] .c12l3-t th{background:var(--card);font-weight:700}
+[id="12-lab-3"] .c12l3-t td.si{color:var(--good);font-weight:700;text-align:center}
+[id="12-lab-3"] .c12l3-t td.no{color:var(--muted);text-align:center}
+[id="12-lab-3"] .c12l3-t td.mu{color:var(--muted)}
+[id="12-lab-3"] .c12l3-t tr.muerta td{opacity:.6}
+[id="12-lab-3"] .c12l3-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+[id="12-lab-3"] .c12l3-ej button{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="12-lab-3"] .c12l3-ej button:hover,[id="12-lab-3"] .c12l3-ej button:focus-visible{border-color:var(--accent)}
+</style>
+<div class="opciones">
+  <label>Nivel con el que empiezan las transacciones nuevas
+    <select id="c12l3-niv">
+      <option value="RC" selected>READ COMMITTED (instantánea por sentencia)</option>
+      <option value="RR">REPEATABLE READ (instantánea desde la primera sentencia)</option>
+    </select>
+  </label>
+</div>
+<p class="hint">La fila es el precio del Capuchino (2,75 USD). Cada <code>UPDATE precio = precio + 0,25</code> no cambia la fila: crea una versión nueva y marca la vieja. Empieza dos transacciones, cambia el precio en una y lee desde la otra, en cada nivel.</p>
+<div class="c12l3-tx" id="c12l3-tx"></div>
+<div class="btns" role="group" aria-label="Limpieza y reinicio">
+  <button type="button" id="c12l3-vac">VACUUM: limpiar las versiones muertas</button>
+  <button type="button" id="c12l3-rs">Reiniciar</button>
+</div>
+<span class="c12l3-rot">Las versiones de la fila (lo que hay guardado en la tabla) y cuál ve cada transacción</span>
+<div class="c12l3-cajal" id="c12l3-ver"></div>
+<div class="readout texto" id="c12l3-out" aria-live="polite"></div>
+<span class="c12l3-rot">Lo mismo en PostgreSQL de verdad (una sola conexión, descargada al pulsar)</span>
+<textarea class="bd-editor" id="c12l3-sql" spellcheck="false" aria-label="Consulta SQL para PostgreSQL">SELECT ctid, xmin, xmax, existencias FROM inventario WHERE sucursal_id = 3 AND producto_id = 14;</textarea>
+<div class="c12l3-ej" role="group" aria-label="Consultas de ejemplo">
+  <button type="button" data-sql="SELECT ctid, xmin, xmax, existencias FROM inventario WHERE sucursal_id = 3 AND producto_id = 14;">mirar la fila del último pastel</button>
+  <button type="button" data-sql="UPDATE inventario SET existencias = existencias WHERE sucursal_id = 3 AND producto_id = 14;">UPDATE sin cambiar nada</button>
+  <button type="button" data-sql="SELECT txid_current();">mi número de transacción</button>
+  <button type="button" data-sql="SELECT txid_current_snapshot();">mi instantánea</button>
+  <button type="button" data-sql="VACUUM inventario;">VACUUM</button>
+</div>
+<div class="btns"><button type="button" class="primary" id="c12l3-pg">Ejecutar en PostgreSQL</button></div>
+<div id="c12l3-res"></div>
+<div class="readout" id="c12l3-pgout" aria-live="polite"><span>Pulsa «Ejecutar en PostgreSQL»: la primera vez se descarga el motor (unos 3 MB). Mira la fila, haz el UPDATE y mírala otra vez: cambian <code>ctid</code> (dónde está) y <code>xmin</code> (quién la creó).</span></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Dos conexiones a la misma base: una lee con su instantánea mientras la otra cambia el precio</h3></div><p>Vas a abrir <b>dos conexiones</b> a <code>cafeteria.db</code> desde un mismo programa de Python, con SQLite en modo WAL (<i>write-ahead log</i>, el diario de escritura anticipada de la sección de recuperación del capítulo anterior), en el que un lector ve una instantánea estable aunque otra conexión escriba y confirme. Usa la carpeta <code>bd</code> con tu <code>cafeteria.db</code>. El programa empieza copiándola a <code>copia.db</code> (desechable) y trabaja ahí: <code>cafeteria.db</code> no se toca y puedes repetirla. Guarda este programa como <code>dos_conexiones.py</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import os</span>
+<span class="ln">import shutil</span>
+<span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln"># copia desechable: cada corrida parte de cafeteria.db</span>
+<span class="ln">for f in ('copia.db', 'copia.db-wal', 'copia.db-shm'):</span>
+<span class="ln">    if os.path.exists(f):</span>
+<span class="ln">        os.remove(f)</span>
+<span class="ln">shutil.copyfile('cafeteria.db', 'copia.db')</span>
+<span class="ln"></span>
+<span class="ln">a = sqlite3.connect('copia.db', isolation_level=None)</span>
+<span class="ln">b = sqlite3.connect('copia.db', isolation_level=None, timeout=0.2)</span>
+<span class="ln">a.execute('PRAGMA journal_mode = WAL')</span>
+<span class="ln"></span>
+<span class="ln">def precio(con):</span>
+<span class="ln">    return float(con.execute('SELECT precio FROM productos WHERE id = 3').fetchone()[0])</span>
+<span class="ln"></span>
+<span class="ln">a.execute('BEGIN')</span>
+<span class="ln">print('A lee el precio:', precio(a))</span>
+<span class="ln">b.execute('UPDATE productos SET precio = 3.00 WHERE id = 3')</span>
+<span class="ln">print('B cambia el precio a 3.00 y confirma')</span>
+<span class="ln">print('A lee otra vez, en la misma transacción:', precio(a))</span>
+<span class="ln">try:</span>
+<span class="ln">    a.execute('UPDATE productos SET precio = 3.25 WHERE id = 3')</span>
+<span class="ln">except sqlite3.OperationalError as e:</span>
+<span class="ln">    print('A intenta escribir y recibe:', e)</span>
+<span class="ln">a.execute('ROLLBACK')</span>
+<span class="ln">print('A, ya sin transacción:', precio(a))</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 28 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python dos_conexiones.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 dos_conexiones.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> que A lee 2.75 las dos veces aunque B ya confirmó 3.00: la transacción de A trabaja con su instantánea. Que cuando A, con una instantánea vieja, intenta escribir sobre la fila que B cambió, SQLite la rechaza con <code>database is locked</code> (en este caso es un error de serialización, parecido al <code>40001</code> de PostgreSQL): A no puede pisar un cambio que no vio. Y que al terminar la transacción, A ve 3.0. SQLite admite un solo escritor a la vez; PostgreSQL admite muchos escritores y los hace esperar fila por fila.</p></div></section>
+<section><h2>Aislamiento de instantánea y el aislamiento serializable de instantánea (SSI)</h2><div class="prose"><p>Si cada transacción lee de su instantánea y escribe versiones nuevas, queda un caso por resolver: dos transacciones que <b>escriben la misma fila</b>. El <b>aislamiento de instantánea</b> (<i>snapshot isolation</i>, SI), formalizado por Berenson y colegas en 1995, lo resuelve con la regla de <b>«el primero que actualiza gana»</b>: la segunda transacción espera a que la primera termine; si confirmó, la segunda aborta con un error de serialización (el <code>40001</code> de PostgreSQL), y si la primera abortó, la segunda continúa. Así se evitan las actualizaciones perdidas: es el error que vio el segundo cajero en el laboratorio con REPEATABLE READ. PostgreSQL ofrece SI como su nivel REPEATABLE READ.</p><p>El SI es muy atractivo: lecturas que nunca esperan, sin lecturas sucias, no repetibles ni fantasmas. Pero <b>no es serializable</b>: deja pasar el sesgo de escritura. En el ejemplo de las dos personas que piden salir del turno, ninguna escribe la fila de la otra, así que no hay choque: cada una vio una instantánea donde la otra seguía en turno. Es la anomalía que Berenson y colegas identificaron, y que Oracle, con un SERIALIZABLE que en realidad es SI, dejó abierta durante décadas.</p><p>La solución se publicó en 2008: el <b>aislamiento serializable de instantánea</b> (<i>serializable snapshot isolation</i>, SSI), de Michael Cahill, Uwe Röhm y Alan Fekete, que PostgreSQL implementó desde la versión 9.1 (2011) y describieron Dan Ports y Kevin Grittner en 2012. Se queda con el SI y le agrega <b>vigilancia</b>. Observa que el sesgo de escritura es un ciclo del grafo de precedencia con un tipo especial de flecha: la <b>dependencia de lectura-escritura</b> (<i>rw-antidependency</i>), que dice «yo leí algo que tú después escribiste». En el sesgo, <span class="math">T_1</span> leyó las filas de turno que <span class="math">T_2</span> escribió, y <span class="math">T_2</span> leyó las que <span class="math">T_1</span> escribió: dos flechas rw en sentidos opuestos. Cahill y colegas demostraron que en todo ciclo producido por SI hay una <b>estructura peligrosa</b> (<i>dangerous structure</i>): dos flechas rw consecutivas entre transacciones concurrentes. El motor anota qué lee cada transacción serializable (sin bloquear a nadie) y, cuando una está por confirmar y completaría esa estructura, <b>la aborta</b> con el mismo <code>40001</code>.</p></div><figure class="fig fig-esquema" id="12-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="Aislamiento serializable de instantánea (SSI) y el sesgo de escritura. T1, de Ignacio, y T2, de Alicia, leen ambas el número de personas en turno (2). T1 escribe la fila de Ignacio y T2 la de Alicia: no hay choque de escritura, así que el aislamiento de instantánea común las deja confirmar y no queda nadie en turno. En SSI, el motor anota dependencias de lectura y escritura: T1 leyó algo que T2 escribió después, flecha rw de T1 a T2, y T2 leyó algo que T1 escribió, flecha rw de T2 a T1. Dos flechas rw consecutivas forman una estructura peligrosa, y cuando la segunda transacción intenta confirmar el motor la aborta con el error 40001; al reintentar verá que hay solo una persona en turno." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b126-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b126-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b126-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b126-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b126-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b126-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">SSI: EL MOTOR VIGILA LAS DEPENDENCIAS DE LECTURA-ESCRITURA</text>
+<rect x="40" y="50" width="260" height="150" rx="8" class="c-red"/>
+<text x="170" y="76" class="t t-s" text-anchor="middle">T1 · Ignacio pide salir</text>
+<text x="170" y="98" class="t t-s" text-anchor="middle">1. lee: ¿cuántos en turno? → 2</text>
+<text x="170" y="120" class="t t-s" text-anchor="middle">2. escribe: su fila → fuera</text>
+<text x="170" y="142" class="t t-s" text-anchor="middle">3. COMMIT</text>
+<rect x="600" y="50" width="260" height="150" rx="8" class="c-enl"/>
+<text x="730" y="76" class="t t-s" text-anchor="middle">T2 · Alicia pide salir</text>
+<text x="730" y="98" class="t t-s" text-anchor="middle">1. lee: ¿cuántos en turno? → 2</text>
+<text x="730" y="120" class="t t-s" text-anchor="middle">2. escribe: su fila → fuera</text>
+<text x="730" y="142" class="t t-s" text-anchor="middle">3. COMMIT</text>
+<path d="M302 90 Q450 40 598 90" class="ln s-apl" marker-end="url(#b126-apl)" style="fill:none;stroke-width:2.4"/>
+<text x="450" y="54" class="t t-xs t-b" text-anchor="middle">rw: T1 leyó lo que T2 escribió</text>
+<path d="M598 160 Q450 215 302 160" class="ln s-apl" marker-end="url(#b126-apl)" style="fill:none;stroke-width:2.4"/>
+<text x="450" y="214" class="t t-xs t-b" text-anchor="middle">rw: T2 leyó lo que T1 escribió</text>
+<rect x="40" y="250" width="400" height="100" rx="8" class="c-apl"/>
+<text x="240.0" y="289.0" class="t t-s t-b" text-anchor="middle">Aislamiento de instantánea (RR en PostgreSQL)</text>
+<text x="240.0" y="304.0" class="t t-xs t-m" text-anchor="middle">Escrituras en filas distintas: no hay conflicto.</text>
+<text x="240.0" y="319.0" class="t t-xs t-m" text-anchor="middle">Las dos confirman. En turno: 0. Regla rota.</text>
+<rect x="460" y="250" width="400" height="100" rx="8" class="c-enl"/>
+<text x="660.0" y="289.0" class="t t-s t-b" text-anchor="middle">SERIALIZABLE (SSI)</text>
+<text x="660.0" y="304.0" class="t t-xs t-m" text-anchor="middle">Ciclo de dos flechas rw: estructura peligrosa.</text>
+<text x="660.0" y="319.0" class="t t-xs t-m" text-anchor="middle">La segunda en confirmar recibe 40001 y reintenta.</text>
+<rect x="40" y="380" width="820" height="90" rx="8" class="caja"/>
+<text x="450" y="406" class="t t-s" text-anchor="middle">La estructura peligrosa de Cahill, Röhm y Fekete (2008): T_a →rw T_b →rw T_c con dos flechas rw seguidas entre</text>
+<text x="450" y="426" class="t t-s" text-anchor="middle">transacciones concurrentes. Detectarla es más barato que bloquear las lecturas, pero a veces aborta de más (falsos positivos).</text>
+<text x="450" y="446" class="t t-s" text-anchor="middle">Por eso toda aplicación que use SERIALIZABLE debe estar preparada para reintentar.</text>
+</svg></div><figcaption><b>SSI: el motor vigila las dependencias de lectura-escritura.</b> <span class="math">T_1</span> (Ignacio) y <span class="math">T_2</span> (Alicia) leen cuántas personas hay en turno (2) y cada una escribe su propia fila. Dos flechas rw opuestas las unen: <span class="math">T_1</span> leyó lo que <span class="math">T_2</span> escribió, y <span class="math">T_2</span> leyó lo que <span class="math">T_1</span> escribió. Con aislamiento de instantánea ambas confirman y no queda nadie en turno; con SERIALIZABLE (SSI) el motor detecta el ciclo de dos flechas y aborta a la segunda que intenta confirmar, que reintenta y ve ya una sola persona en turno.</figcaption></figure><div class="prose"><p>El precio de SSI es que <b>a veces aborta de más</b> (falsos positivos: la estructura peligrosa es una condición necesaria, no suficiente) y que <b>la aplicación debe reintentar</b>. Toda aplicación que use SERIALIZABLE, y en general las que usan REPEATABLE READ, necesita un ciclo de reintentos alrededor de cada transacción:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import psycopg</span>
+<span class="ln"></span>
+<span class="ln">def con_reintentos(conn, trabajo, intentos=5):</span>
+<span class="ln">    for n in range(intentos):</span>
+<span class="ln">        try:</span>
+<span class="ln">            with conn.transaction():</span>
+<span class="ln">                return trabajo(conn)</span>
+<span class="ln">        except psycopg.errors.SerializationFailure:   # SQLSTATE 40001</span>
+<span class="ln">            if n == intentos - 1:</span>
+<span class="ln">                raise                                  # tras varios fracasos, avisar</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En el sesgo de escritura, al reintentar, la transacción abortada leerá ya una sola persona en turno y no se dará de baja: la regla se conserva. Para las bases con un solo servidor, esta es la receta más simple: <b>elige SERIALIZABLE y reintenta</b>; la corrección queda en el motor y no en la disciplina de cada programador.</p></div></section>
+<section><h2>Los niveles de SQL y lo que hace de verdad cada motor</h2><div class="prose"><p>El estándar SQL define cuatro niveles por las anomalías que prohíbe, solo con las tres primeras de la lista:</p><div class="tbl"><table><thead><tr><th>Nivel (estándar)</th><th>Lectura sucia</th><th>No repetible</th><th>Fantasma</th></tr></thead><tbody><tr><td>READ UNCOMMITTED</td><td>posible</td><td>posible</td><td>posible</td></tr><tr><td>READ COMMITTED</td><td>no</td><td>posible</td><td>posible</td></tr><tr><td>REPEATABLE READ</td><td>no</td><td>no</td><td>posible</td></tr><tr><td>SERIALIZABLE</td><td>no</td><td>no</td><td>no</td></tr></tbody></table></div><p>Se elige con <code>BEGIN ISOLATION LEVEL REPEATABLE READ;</code> (o <code>SET TRANSACTION ISOLATION LEVEL …</code>). El problema, que Berenson y colegas dejaron por escrito en su crítica de 1995, es que <b>el estándar es ambiguo y está incompleto</b>: no menciona la actualización perdida ni el sesgo de escritura, y no cuenta el aislamiento de instantánea, que no encaja en ninguna fila. Por eso el nombre de un nivel dice poco de lo que un motor garantiza; hay que mirar el motor.</p></div><figure class="fig fig-comparacion" id="12-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:760px" role="img" aria-label="Anomalías de concurrencia contra niveles de aislamiento, tal como los implementa PostgreSQL. Lectura sucia: no ocurre en ningún nivel. Lectura no repetible: posible en READ UNCOMMITTED y READ COMMITTED, imposible en REPEATABLE READ y SERIALIZABLE. Fantasma: posible en los dos primeros niveles, imposible en REPEATABLE READ de PostgreSQL y en SERIALIZABLE. Actualización perdida: posible en los dos primeros niveles si el valor se calcula en la aplicación, y bloqueada con error 40001 en REPEATABLE READ y SERIALIZABLE. Sesgo de escritura: posible hasta REPEATABLE READ y solo SERIALIZABLE lo impide con error 40001. En PostgreSQL, READ UNCOMMITTED se comporta como READ COMMITTED." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="b122-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="b122-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="b122-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="b122-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="b122-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="b122-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">QUÉ DEJA PASAR CADA NIVEL EN POSTGRESQL</text>
+<rect x="250" y="40" width="155" height="38" rx="6" class="c-red"/>
+<text x="327.5" y="63.0" class="t t-s t-b" text-anchor="middle">READ UNCOMMITTED</text>
+<rect x="410" y="40" width="155" height="38" rx="6" class="c-red"/>
+<text x="487.5" y="63.0" class="t t-s t-b" text-anchor="middle">READ COMMITTED</text>
+<rect x="570" y="40" width="155" height="38" rx="6" class="c-red"/>
+<text x="647.5" y="63.0" class="t t-s t-b" text-anchor="middle">REPEATABLE READ</text>
+<rect x="730" y="40" width="155" height="38" rx="6" class="c-red"/>
+<text x="807.5" y="63.0" class="t t-s t-b" text-anchor="middle">SERIALIZABLE</text>
+<text x="20" y="114.0" class="t t-s t-b" text-anchor="start">Lectura sucia</text>
+<rect x="250" y="82" width="155" height="56" rx="6" class="c-enl"/>
+<text x="327.5" y="114.0" class="t t-s t-b" text-anchor="middle">no ocurre</text>
+<rect x="410" y="82" width="155" height="56" rx="6" class="c-enl"/>
+<text x="487.5" y="114.0" class="t t-s t-b" text-anchor="middle">no ocurre</text>
+<rect x="570" y="82" width="155" height="56" rx="6" class="c-enl"/>
+<text x="647.5" y="114.0" class="t t-s t-b" text-anchor="middle">no ocurre</text>
+<rect x="730" y="82" width="155" height="56" rx="6" class="c-enl"/>
+<text x="807.5" y="114.0" class="t t-s t-b" text-anchor="middle">no ocurre</text>
+<text x="20" y="176.0" class="t t-s t-b" text-anchor="start">Lectura no repetible</text>
+<rect x="250" y="144" width="155" height="56" rx="6" class="c-apl"/>
+<text x="327.5" y="176.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="410" y="144" width="155" height="56" rx="6" class="c-apl"/>
+<text x="487.5" y="176.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="570" y="144" width="155" height="56" rx="6" class="c-enl"/>
+<text x="647.5" y="176.0" class="t t-s t-b" text-anchor="middle">no ocurre</text>
+<rect x="730" y="144" width="155" height="56" rx="6" class="c-enl"/>
+<text x="807.5" y="176.0" class="t t-s t-b" text-anchor="middle">no ocurre</text>
+<text x="20" y="238.0" class="t t-s t-b" text-anchor="start">Fantasma</text>
+<rect x="250" y="206" width="155" height="56" rx="6" class="c-apl"/>
+<text x="327.5" y="238.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="410" y="206" width="155" height="56" rx="6" class="c-apl"/>
+<text x="487.5" y="238.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="570" y="206" width="155" height="56" rx="6" class="c-enl"/>
+<text x="647.5" y="238.0" class="t t-s t-b" text-anchor="middle">no ocurre</text>
+<rect x="730" y="206" width="155" height="56" rx="6" class="c-enl"/>
+<text x="807.5" y="238.0" class="t t-s t-b" text-anchor="middle">no ocurre</text>
+<text x="20" y="300.0" class="t t-s t-b" text-anchor="start">Actualización perdida*</text>
+<rect x="250" y="268" width="155" height="56" rx="6" class="c-apl"/>
+<text x="327.5" y="300.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="410" y="268" width="155" height="56" rx="6" class="c-apl"/>
+<text x="487.5" y="300.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="570" y="268" width="155" height="56" rx="6" class="c-fis"/>
+<text x="647.5" y="300.0" class="t t-s t-b" text-anchor="middle">error 40001</text>
+<rect x="730" y="268" width="155" height="56" rx="6" class="c-fis"/>
+<text x="807.5" y="300.0" class="t t-s t-b" text-anchor="middle">error 40001</text>
+<text x="20" y="362.0" class="t t-s t-b" text-anchor="start">Sesgo de escritura</text>
+<rect x="250" y="330" width="155" height="56" rx="6" class="c-apl"/>
+<text x="327.5" y="362.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="410" y="330" width="155" height="56" rx="6" class="c-apl"/>
+<text x="487.5" y="362.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="570" y="330" width="155" height="56" rx="6" class="c-apl"/>
+<text x="647.5" y="362.0" class="t t-s t-b" text-anchor="middle">puede ocurrir</text>
+<rect x="730" y="330" width="155" height="56" rx="6" class="c-fis"/>
+<text x="807.5" y="362.0" class="t t-s t-b" text-anchor="middle">error 40001</text>
+<text x="20" y="400" class="t t-s t-m" text-anchor="start">* Con el valor calculado en la aplicación. Con UPDATE existencias = existencias − 1 no se pierde.</text>
+<text x="20" y="420" class="t t-s t-m" text-anchor="start">READ UNCOMMITTED existe como nombre, pero PostgreSQL lo trata igual que READ COMMITTED.</text>
+</svg></div><figcaption><b>Qué deja pasar cada nivel en PostgreSQL.</b> Una matriz de cinco anomalías por cuatro niveles. La lectura sucia no ocurre en ninguno. La lectura no repetible y el fantasma pueden ocurrir en READ UNCOMMITTED y READ COMMITTED y no en REPEATABLE READ ni SERIALIZABLE. La actualización perdida (con el valor calculado en la aplicación) puede ocurrir en los dos primeros y da error <code>40001</code> en los dos últimos. El sesgo de escritura puede ocurrir hasta REPEATABLE READ y solo SERIALIZABLE lo impide, con <code>40001</code>. En PostgreSQL, READ UNCOMMITTED se comporta como READ COMMITTED.</figcaption></figure><div class="prose"><div class="tbl"><table><thead><tr><th>Motor</th><th>Nivel por omisión</th><th>Cómo lo hace</th><th>Lo que conviene saber</th></tr></thead><tbody><tr><td><b>PostgreSQL</b></td><td>READ COMMITTED</td><td>MVCC; REPEATABLE READ es aislamiento de instantánea; SERIALIZABLE es SSI</td><td>READ UNCOMMITTED equivale a READ COMMITTED. Los errores <code>40001</code> y <code>40P01</code> se reintentan</td></tr><tr><td><b>MySQL (InnoDB)</b></td><td>REPEATABLE READ</td><td>MVCC con bloqueos de siguiente llave</td><td>Un <code>UPDATE</code> lee la última versión confirmada, no la de la instantánea: no avisa de la actualización perdida si el valor se calculó en la aplicación. En SERIALIZABLE, los SELECT toman bloqueos compartidos</td></tr><tr><td><b>SQL Server</b></td><td>READ COMMITTED, con bloqueos</td><td>Bloqueos; con <code>READ_COMMITTED_SNAPSHOT</code> o el nivel <code>SNAPSHOT</code>, versiones</td><td>Su SERIALIZABLE usa bloqueos de rango: más seguro, con más esperas e interbloqueos</td></tr><tr><td><b>Oracle</b></td><td>READ COMMITTED</td><td>Versiones con registro de deshacer</td><td>Su SERIALIZABLE es aislamiento de instantánea: admite el sesgo de escritura. No tiene READ UNCOMMITTED ni REPEATABLE READ</td></tr><tr><td><b>SQLite</b></td><td>SERIALIZABLE</td><td>Un solo escritor a la vez; en modo WAL, los lectores no bloquean al escritor</td><td>No admite escrituras concurrentes: espera o falla con <code>database is locked</code></td></tr></tbody></table></div><p>Tres lecciones prácticas de la tabla. Primero, <b>el mismo nombre no garantiza lo mismo</b>: «REPEATABLE READ» en PostgreSQL no admite fantasmas, y en MySQL admite la actualización perdida de la aplicación. Segundo, el nivel por omisión casi siempre es <b>más débil</b> de lo que parece: con READ COMMITTED el pastel se pierde si el valor lo calcula la aplicación. Tercero, cuando el negocio depende de una regla entre varias filas, la única opción segura es un SERIALIZABLE de verdad o una restricción en la base.</p></div></section>
+<section><h2><code>SELECT ... FOR UPDATE</code>, bloqueo optimista y la columna de versión</h2><div class="prose"><p>No siempre hace falta subir el nivel de aislamiento. Para el pastel hay cuatro arreglos concretos, de menor a mayor esfuerzo, y el laboratorio del principio los trae como escenarios.</p><p><b>1. El <code>UPDATE</code> con guarda.</b> La resta se hace en la base, no en la aplicación, con una condición que impide dejar existencias negativas:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">UPDATE inventario SET existencias = existencias - 1</span>
+<span class="ln"> WHERE sucursal_id = 3 AND producto_id = 14 AND existencias &gt; 0;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La aplicación mira cuántas filas cambió: 1 significa que vendió; 0, que ya no había. Es la más barata y recomendable cuando alcanza. En READ COMMITTED funciona porque el segundo <code>UPDATE</code> espera a que el primero termine y <b>vuelve a evaluar la condición</b> sobre la fila ya actualizada: existencias es 0 y la guarda no se cumple. Dentro de un solo <code>UPDATE</code>, la lectura y la escritura son una operación atómica.</p><p><b>2. El bloqueo pesimista con <code>SELECT … FOR UPDATE</code>.</b> Cuando la lógica necesita leer, pensar y luego escribir, el <code>SELECT</code> pide un bloqueo exclusivo sobre las filas que devuelve: quien llegue después <b>espera</b> hasta que la primera transacción termine, y entonces lee el valor ya actualizado.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">BEGIN;</span>
+<span class="ln">SELECT existencias FROM inventario WHERE sucursal_id = 3 AND producto_id = 14 FOR UPDATE;</span>
+<span class="ln">-- la aplicación decide con un valor que nadie más puede cambiar mientras tanto</span>
+<span class="ln">UPDATE inventario SET existencias = existencias - 1 WHERE sucursal_id = 3 AND producto_id = 14;</span>
+<span class="ln">COMMIT;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se llama <b>pesimista</b> porque supone que habrá choque y lo previene por adelantado. Cuesta esperas. Existen variantes: <code>FOR SHARE</code> (bloqueo compartido), <code>NOWAIT</code> (falla de inmediato en lugar de esperar) y <code>SKIP LOCKED</code> (salta las filas bloqueadas por otras; es la base de las colas de trabajos en una tabla, en PostgreSQL y en MySQL 8).</p><p><b>3. El bloqueo optimista con una columna de versión.</b> Se agrega una columna <code>version</code> a la tabla (<code>ALTER TABLE inventario ADD COLUMN version INTEGER NOT NULL DEFAULT 0</code>). Quien lee guarda la versión que vio, y al escribir dice «cámbiala solo si sigue siendo esa» y la sube:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">UPDATE inventario SET existencias = 0, version = version + 1</span>
+<span class="ln"> WHERE sucursal_id = 3 AND producto_id = 14 AND version = 0;   -- 0 es la que leyó</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se llama <b>optimista</b> porque no bloquea al leer: supone que casi nunca habrá choque y, si lo hay, lo descubre al escribir, cuando el <code>UPDATE</code> cambia 0 filas. Entonces la aplicación vuelve a leer y decide de nuevo, o avisa al usuario. Es el patrón de los formularios web que guardan una versión, un sello de tiempo o un <code>ETag</code> (<i>entity tag</i>, la etiqueta que el servidor pone a cada respuesta HTTP) que el cliente devuelve en la cabecera <code>If-Match</code> («solo si sigue igual»), y de los ORM (<i>object-relational mapping</i>, bibliotecas que traducen objetos del programa a filas: <code>@Version</code> en JPA, la <i>Java Persistence API</i>, y <code>lock_version</code> en Rails); su manejo desde el código está en <a href="https://aaramirez.github.io/backend/09-persistencia.html" target="_blank" rel="noopener">Backend y APIs</a>. Funciona bien cuando los choques son raros o hay una pausa humana, inaceptable bajo un bloqueo.</p><p><b>4. Las restricciones.</b> Un <code>CHECK (existencias &gt;= 0)</code> no evita la carrera, pero impide que sus consecuencias lleguen a los datos: con un decremento relativo (<code>existencias = existencias - 1</code>), el segundo cajero recibe un error en lugar de dejar existencias en −1. Es la red de seguridad, y se combina con cualquiera de los otros tres.</p><div class="tbl"><table><thead><tr><th>Técnica</th><th>Cómo evita el choque</th><th>Qué paga</th><th>Cuándo</th></tr></thead><tbody><tr><td><code>UPDATE</code> con guarda</td><td>La base decide en una sola sentencia</td><td>Casi nada</td><td>Siempre que la regla cabe en el <code>UPDATE</code></td></tr><tr><td><code>SELECT … FOR UPDATE</code></td><td>Las demás esperan</td><td>Esperas y riesgo de interbloqueo</td><td>Lógica compleja entre la lectura y la escritura</td></tr><tr><td>Columna de versión</td><td>Detecta el choque al escribir</td><td>Reintentos</td><td>Pocos choques, o pausas humanas</td></tr><tr><td><code>SERIALIZABLE</code></td><td>El motor aborta lo que no es serializable</td><td>Reintentos</td><td>Reglas entre varias filas (sesgo de escritura)</td></tr></tbody></table></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Vende el último pastel dos veces con un UPDATE con guarda</h3></div><p>Vas a abrir dos conexiones a <code>cafeteria.db</code> y a vender dos veces el único Pastel de zanahoria de Mirador con la sentencia con guarda, mirando cuántas filas cambia cada venta. Guarda este programa como <code>ultimo_pastel.py</code>. Como la anterior, parte de una <code>copia.db</code> nueva: el pastel siempre está al empezar.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import os</span>
+<span class="ln">import shutil</span>
+<span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln"># copia desechable: cada corrida parte de cafeteria.db</span>
+<span class="ln">for f in ('copia.db', 'copia.db-wal', 'copia.db-shm'):</span>
+<span class="ln">    if os.path.exists(f):</span>
+<span class="ln">        os.remove(f)</span>
+<span class="ln">shutil.copyfile('cafeteria.db', 'copia.db')</span>
+<span class="ln"></span>
+<span class="ln">a = sqlite3.connect('copia.db', isolation_level=None)</span>
+<span class="ln">b = sqlite3.connect('copia.db', isolation_level=None)</span>
+<span class="ln"></span>
+<span class="ln">def existencias(con):</span>
+<span class="ln">    return con.execute('SELECT existencias FROM inventario WHERE sucursal_id = 3 AND producto_id = 14').fetchone()[0]</span>
+<span class="ln"></span>
+<span class="ln">def vender(con, nombre):</span>
+<span class="ln">    try:</span>
+<span class="ln">        cur = con.execute('UPDATE inventario SET existencias = existencias - 1 WHERE sucursal_id = 3 AND producto_id = 14 AND existencias &gt; 0')</span>
+<span class="ln">        print(nombre, 'vendió' if cur.rowcount == 1 else 'no pudo vender: ya no hay pastel', '| filas cambiadas:', cur.rowcount)</span>
+<span class="ln">    except sqlite3.IntegrityError as e:</span>
+<span class="ln">        print(nombre, 'recibió un error y no cambió nada:', e)</span>
+<span class="ln"></span>
+<span class="ln">print('existencias del Pastel de zanahoria en Mirador:', existencias(a))</span>
+<span class="ln">vender(a, 'Ignacio')</span>
+<span class="ln">vender(b, 'Alicia')</span>
+<span class="ln">print('existencias al final:', existencias(a))</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 27 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>python ultimo_pastel.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 ultimo_pastel.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> que el primero cambia 1 fila y el segundo 0, y que las existencias terminan en 0, nunca en −1. Después edita la sentencia y quita <code>AND existencias &gt; 0</code>: el primer <code>UPDATE</code> cambia 1 fila; el segundo es rechazado por <code>CHECK (existencias &gt;= 0)</code> con <code>CHECK constraint failed: existencias &gt;= 0</code> y no cambia nada, así que las existencias terminan en 0. Y si en lugar de restar escribieras el valor leído (<code>SET existencias = 0</code>), ninguna de las dos protecciones actuaría. Los cuatro arreglos, con las dos sesiones intercaladas, están en el laboratorio de la sección 2.</p></div><div class="ml"><b>En la práctica</b><p>Cuando una aplicación «se cuelga» sin error, casi siempre hay una transacción esperando a otra. En PostgreSQL se ve así: <code>SELECT pid, state, wait_event_type, pg_blocking_pids(pid) AS bloqueada_por, query FROM pg_stat_activity WHERE wait_event_type = 'Lock';</code> muestra quién espera y a quién espera. Las defensas: transacciones cortas, <code>lock_timeout</code> para que una espera falle en lugar de colgarse, bloqueos siempre en el mismo orden, y reintentos para los errores <code>40001</code> y <code>40P01</code>.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Concurrencia</b> es que varias transacciones usen los mismos datos a la vez, y el <b>aislamiento</b> es la promesa de que parezca que no lo hacen. Las <b>anomalías</b> (lectura sucia, lectura no repetible, fantasma, actualización perdida y sesgo de escritura) son lecturas que se usan cuando ya no son ciertas. Un horario es <b>serializable</b> si equivale a algún orden serial, y eso se comprueba con el <b>grafo de precedencia</b>: sin ciclos, sí. Hay dos grandes maneras de lograrlo: <b>bloquear</b> (2PL: los bloqueos solo se toman y luego solo se sueltan, con el riesgo de interbloqueo) y <b>versionar</b> (MVCC: cada transacción lee su instantánea, y los lectores no bloquean a los escritores). El <b>aislamiento de instantánea</b> evita la actualización perdida pero no el sesgo de escritura; <b>SSI</b> lo agrega con vigilancia, a cambio de reintentos. Los niveles del estándar no dicen lo que cada motor hace: hay que conocerlo. Y para el último pastel basta casi siempre un <code>UPDATE</code> con guarda, con <code>FOR UPDATE</code>, con una columna de versión, o con un <code>CHECK</code> como red.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Dos cajeros leen existencias = 1, y cada uno escribe «existencias = 0». ¿Qué anomalía es y por qué no la evita READ COMMITTED?</summary><p>Es una actualización perdida. En READ COMMITTED el segundo UPDATE espera al primero y luego escribe su valor, que la aplicación calculó con una lectura ya vieja: nada del motor sabe que ese valor dependía de la lectura.</p></details><details><summary>¿Cuál es la diferencia entre un fantasma y una lectura no repetible?</summary><p>En la lectura no repetible cambia el valor de una fila que ya habías leído; en el fantasma aparecen (o desaparecen) filas que cumplen el criterio de la consulta, sin que las ya leídas cambien.</p></details><details><summary>Un horario tiene las flechas T1 → T2, T2 → T3 y T3 → T1. ¿Es serializable?</summary><p>No: las tres flechas forman un ciclo, así que no existe ningún orden serial que ponga cada par en conflicto en el mismo orden. Un grafo sin ciclos sí lo sería, y cualquier orden topológico daría un horario serial equivalente.</p></details><details><summary>¿Por qué el aislamiento de instantánea no evita el sesgo de escritura si sí evita la actualización perdida?</summary><p>Porque solo detecta que dos transacciones escriban la misma fila. En el sesgo, cada una escribe una fila distinta (no hay choque), pero cada una decidió con lo que leyó de la otra. SSI agrega el seguimiento de las dependencias de lectura-escritura.</p></details><details><summary>Tu aplicación usa SERIALIZABLE y de vez en cuando recibe el error 40001. ¿Es un fallo? ¿Qué debe hacer?</summary><p>No es un fallo: es el motor protegiendo la serializabilidad. La aplicación debe volver a ejecutar la transacción completa, y por eso toda transacción serializable va dentro de un ciclo de reintentos.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es un bloqueo de intención (<code>IS</code>, <code>IX</code>) en la jerarquía de bloqueos de tabla y de fila, y para qué sirve?<small>Pista: busca «intention locks multiple granularity locking Gray».</small></li><li>¿Por qué en InnoDB un <code>INSERT</code> puede esperar a otro <code>INSERT</code> y qué son los bloqueos de intención de inserción (<i>insert intention locks</i>) sobre un hueco del índice?<small>Pista: busca «InnoDB gap locks insert intention locks deadlock».</small></li><li>¿Qué es el agotamiento de los números de transacción de 32 bits en PostgreSQL (<i>transaction ID wraparound</i>) y qué hace <code>VACUUM</code> para evitarlo?<small>Pista: busca «PostgreSQL transaction id wraparound vacuum freeze».</small></li><li>¿Qué es la anomalía de lectura sesgada (<i>read skew</i>, A5A en la crítica de Berenson), qué se ve en una lectura con ella y cuál de los niveles de PostgreSQL la impide?<small>Pista: busca «read skew A5A critique ANSI SQL isolation levels».</small></li><li>¿Cómo se garantiza la serializabilidad cuando los datos están en varias máquinas, y qué es el commit en dos fases?<small>Pista: busca «two-phase commit 2PC distributed transaction» (se trata en Sistemas distribuidos).</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.postgresql.org/docs/current/transaction-iso.html" target="_blank" rel="noopener">PostgreSQL: Transaction Isolation <small>los cuatro niveles tal como los implementa PostgreSQL, con ejemplos de cada anomalía y de SERIALIZABLE, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/explicit-locking.html" target="_blank" rel="noopener">PostgreSQL: Explicit Locking <small>los bloqueos de tabla y de fila, <code>FOR UPDATE</code>, <code>SKIP LOCKED</code> e interbloqueos, en inglés</small></a><a class="vid" href="https://arxiv.org/pdf/cs/0701157" target="_blank" rel="noopener">Berenson et al., «A Critique of ANSI SQL Isolation Levels» (1995) <small>el artículo que mostró los huecos del estándar y definió el aislamiento de instantánea, en inglés</small></a><a class="vid" href="https://vldb.org/pvldb/vol5/p1850_dansrkports_vldb2012.pdf" target="_blank" rel="noopener">Ports y Grittner, «Serializable Snapshot Isolation in PostgreSQL» (2012) <small>cómo se implementó SSI en un motor real, en inglés</small></a><a class="vid" href="https://www.sqlite.org/isolation.html" target="_blank" rel="noopener">SQLite: Isolation In SQLite <small>el modelo de un solo escritor, en inglés</small></a><a class="vid" href="https://jepsen.io/consistency" target="_blank" rel="noopener">Jepsen: Consistency Models <small>el mapa de los modelos de consistencia y aislamiento, con sus relaciones, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+/* ---- Motor MVCC de juguete (sigue el comportamiento de PostgreSQL) ---- */
+function Motor(cfg){
+  const M={estado:{0:'confirmada'},sig:100,tablas:{},tx:{},porXid:{},seq:0,cfg:cfg||{}};
+  M.tabla=function(n,cols,filas,chk){
+    M.tablas[n]={n:n,cols:cols,chk:chk||null,filas:filas.map(v=>({versiones:[{xmin:0,xmax:null,solo:false,v:Object.assign({},v)}]}))};
+  };
+  M.begin=function(nombre,nivel){
+    const T={nombre:nombre,xid:M.sig++,nivel:nivel,snap:null,fallida:false,vars:{},lect:[],ent:[],sal:[],ini:++M.seq,fin:null,ru:!!(M.cfg.ruReal&&nivel==='RU')};
+    if(nivel==='RU'&&!T.ru)T.nivel='RC';
+    M.estado[T.xid]='activa';M.tx[nombre]=T;M.porXid[T.xid]=T;return T;
+  };
+  function instantanea(T){
+    const act=[];Object.keys(M.estado).forEach(x=>{if(M.estado[x]==='activa'&&+x!==T.xid)act.push(+x);});
+    return {xmax:M.sig,activos:act};
+  }
+  function ve(xid,T,S){
+    if(xid===T.xid)return true;
+    if(M.estado[xid]!=='confirmada')return false;
+    if(xid>=S.xmax)return false;
+    return S.activos.indexOf(xid)<0;
+  }
+  function visible(v,T,S){
+    if(T.ru)return M.estado[v.xmin]!=='abortada'&&(v.xmax==null||v.solo||M.estado[v.xmax]==='abortada');
+    return ve(v.xmin,T,S)&&!(v.xmax!=null&&!v.solo&&ve(v.xmax,T,S));
+  }
+  M.visible=visible;
+  M.snapHipotetica=function(T){return (T.nivel==='RC'||!T.snap)?instantanea(T):T.snap;};
+  function cmp(a,op,b){
+    switch(op){case '=':return a===b;case '>':return a>b;case '>=':return a>=b;case '<':return a<b;case '<=':return a<=b;case '!=':return a!==b;}
+    return false;
+  }
+  function predicado(T,w){
+    const cs=(w||[]).map(c=>[c[0],c[1],(c[2]&&typeof c[2]==='object'&&'v' in c[2])?T.vars[c[2].v]:c[2]]);
+    return vals=>cs.every(c=>cmp(vals[c[0]],c[1],c[2]));
+  }
+  function expr(T,e,vals){
+    if(e&&typeof e==='object'){
+      if('c' in e)return e.op==='-'?vals[e.c]-e.n:vals[e.c]+e.n;
+      if('v' in e)return e.op==='-'?T.vars[e.v]-e.n:(e.op==='+'?T.vars[e.v]+e.n:T.vars[e.v]);
+      if('k' in e)return e.k;
+    }
+    return e;
+  }
+  function concurrentes(R,W){
+    if(R===W||R.xid==null||R.nivel!=='SER'||W.nivel!=='SER')return false;
+    if(M.estado[R.xid]==='abortada')return false;
+    return (R.fin==null||R.fin>W.ini)&&(W.fin==null||W.fin>R.ini);
+  }
+  function arista(R,W){if(R.sal.indexOf(W)<0)R.sal.push(W);if(W.ent.indexOf(R)<0)W.ent.push(R);}
+  function escribe(W,tn,antes,despues){
+    Object.keys(M.tx).forEach(n=>{const R=M.tx[n];if(!concurrentes(R,W))return;
+      if(R.lect.some(l=>l.t===tn&&((antes&&l.p(antes))||(despues&&l.p(despues)))))arista(R,W);});
+  }
+  function lee(R,tn,pred,S){
+    if(R.nivel!=='SER')return;
+    M.tablas[tn].filas.forEach(f=>f.versiones.forEach(v=>{
+      if(!pred(v.v))return;
+      const c=M.porXid[v.xmin];
+      if(c&&concurrentes(R,c)&&!ve(v.xmin,R,S))arista(R,c);
+      if(v.xmax!=null&&!v.solo){const w=M.porXid[v.xmax];if(w&&concurrentes(R,w)&&visible(v,R,S))arista(R,w);}
+    }));
+  }
+  function bloquear(T,f,v,pred){
+    let cur=v;
+    for(;;){
+      if(cur.xmax==null||M.estado[cur.xmax]==='abortada'||cur.xmax===T.xid||(cur.solo&&M.estado[cur.xmax]==='confirmada'))return {ok:true,v:cur};
+      if(M.estado[cur.xmax]==='activa')return {espera:cur.xmax};
+      if(T.nivel!=='RC')return {err:'could not serialize access due to concurrent update',cod:'40001'};
+      const idx=f.versiones.indexOf(cur);let nv=null;
+      for(let i=f.versiones.length-1;i>idx;i--){if(f.versiones[i].xmin===cur.xmax&&M.estado[f.versiones[i].xmin]==='confirmada'){nv=f.versiones[i];break;}}
+      if(!nv||!pred(nv.v))return {omitir:true};
+      cur=nv;
+    }
+  }
+  function fallo(T,msg,cod){T.fallida=true;return {t:'error',msg:msg,cod:cod};}
+  M.exec=function(T,p){
+    if(T.fallida)return {t:'error',msg:'current transaction is aborted, commands ignored until end of transaction block'};
+    const tab=M.tablas[p.t];
+    if(p.k==='sel'||p.k==='upd'){
+      if(T.nivel==='RC'||!T.snap)T.snap=instantanea(T);
+      const pred=predicado(T,p.w),S=T.snap,cand=[];
+      tab.filas.forEach(f=>{const v=f.versiones.find(x=>visible(x,T,S));if(v&&pred(v.v))cand.push({f:f,v:v});});
+      if(T.nivel==='SER')T.lect.push({t:p.t,p:pred});
+      lee(T,p.t,pred,S);
+      if(p.k==='sel'){
+        const filas=[];
+        for(const c of cand){
+          let vv=c.v;
+          if(p.fu){const r=bloquear(T,c.f,c.v,pred);
+            if(r.espera)return {t:'espera',a:r.espera};
+            if(r.err)return fallo(T,r.err,r.cod);
+            if(r.omitir)continue;
+            vv=r.v;if(vv.xmax==null||M.estado[vv.xmax]==='abortada'){vv.xmax=T.xid;vv.solo=true;}}
+          filas.push(vv.v);
+        }
+        let out;
+        if(p.agg==='count')out=[{count:filas.length}];
+        else out=filas.map(v=>{const o={};(p.c||tab.cols).forEach(c=>o[c]=v[c]);return o;});
+        if(p.g)Object.keys(p.g).forEach(n=>{if(out[0]!==undefined)T.vars[n]=out[0][p.g[n]];});
+        return {t:'ok',k:'sel',filas:out};
+      }
+      let n=0;
+      for(const c of cand){
+        const r=bloquear(T,c.f,c.v,pred);
+        if(r.espera)return {t:'espera',a:r.espera};
+        if(r.err)return fallo(T,r.err,r.cod);
+        if(r.omitir)continue;
+        const t0=r.v,nuevo=Object.assign({},t0.v);
+        Object.keys(p.set).forEach(col=>{nuevo[col]=expr(T,p.set[col],t0.v);});
+        if(tab.chk&&nuevo[tab.chk.col]<tab.chk.min)return fallo(T,'new row for relation "'+tab.n+'" violates check constraint "'+tab.n+'_'+tab.chk.col+'_check"','23514');
+        t0.xmax=T.xid;t0.solo=false;
+        c.f.versiones.push({xmin:T.xid,xmax:null,solo:false,v:nuevo});
+        escribe(T,p.t,t0.v,nuevo);n++;
+      }
+      return {t:'ok',k:'upd',n:n};
+    }
+    if(p.k==='ins'){
+      tab.filas.push({versiones:[{xmin:T.xid,xmax:null,solo:false,v:Object.assign({},p.fila)}]});
+      escribe(T,p.t,null,p.fila);
+      return {t:'ok',k:'ins',n:1};
+    }
+    return {t:'error',msg:'sentencia desconocida'};
+  };
+  M.commit=function(T){
+    if(T.fallida){M.estado[T.xid]='abortada';T.fin=++M.seq;return {t:'ok',k:'rollback',nota:'el COMMIT de una transacción abortada es un ROLLBACK'};}
+    if(T.nivel==='SER'&&T.ent.length&&T.sal.some(u=>M.estado[u.xid]==='confirmada')){
+      M.estado[T.xid]='abortada';T.fin=++M.seq;T.fallida=true;
+      return {t:'error',msg:'could not serialize access due to read/write dependencies among transactions',cod:'40001'};
+    }
+    M.estado[T.xid]='confirmada';T.fin=++M.seq;return {t:'ok',k:'commit'};
+  };
+  M.rollback=function(T){M.estado[T.xid]='abortada';T.fin=++M.seq;return {t:'ok',k:'rollback'};};
+  M.confirmado=function(tn){
+    const tab=M.tablas[tn],out=[];
+    tab.filas.forEach(f=>{
+      let u=null;
+      for(let i=f.versiones.length-1;i>=0;i--){const v=f.versiones[i];
+        if(M.estado[v.xmin]==='confirmada'){
+          if(v.xmax!=null&&!v.solo&&M.estado[v.xmax]==='confirmada')return;
+          u=v;break;}}
+      if(u)out.push(u.v);
+    });
+    return out;
+  };
+  return M;
+}
+
+const raiz=document.querySelector('[id="12-lab-1"]');
+const $=s=>raiz.querySelector(s);
+function h(tag,cls,t){const e=document.createElement(tag);if(cls)e.className=cls;if(t!=null)e.textContent=t;return e;}
+const WI=[['sucursal_id','=',3],['producto_id','=',14]];
+const INV=[{sucursal_id:3,producto_id:14,existencias:1,version:0}];
+const COLINV=['sucursal_id','producto_id','existencias','version'];
+const CHK={col:'existencias',min:0};
+const SQLW=' WHERE sucursal_id = 3 AND producto_id = 14';
+function mirador(){return [{id:23,nombre:'Guillermo Benítez',barrio:'Mirador',puntos:76},{id:29,nombre:'Pilar Quintero',barrio:'Mirador',puntos:58},{id:31,nombre:'Emilio Escobar',barrio:'Mirador',puntos:15},{id:33,nombre:'Gloria Maldonado',barrio:'Mirador',puntos:111},{id:35,nombre:'Salvador Montes',barrio:'Mirador',puntos:31},{id:39,nombre:'Estela Carrillo',barrio:'Mirador',puntos:17},{id:58,nombre:'Yolanda Tapia',barrio:'Mirador',puntos:21}];}
+const B={k:'begin'},C={k:'commit',sql:'COMMIT;'},R=(t)=>({k:'rollback',sql:'ROLLBACK;'+(t?'   -- '+t:'')});
+function cajero(rot,extra){return Object.assign({rot:rot},extra);}
+const SC=[
+ {id:'sucia',nom:'Lectura sucia',
+  desc:'Simón empieza a regalar 100 puntos, la sesión A los resta y luego cancela. Mientras tanto, la analista (sesión B) consulta los puntos de Simón. ¿Ve un valor que nunca existió?',
+  tablas:[{n:'clientes',cols:['id','nombre','puntos'],filas:[{id:2,nombre:'Simón Ríos',puntos:354}]}],
+  A:cajero('Sesión A · la transferencia de Simón',{pasos:[B,
+    {k:'upd',t:'clientes',set:{puntos:{c:'puntos',op:'-',n:100}},w:[['id','=',2]],sql:'UPDATE clientes SET puntos = puntos - 100 WHERE id = 2;'},
+    R('se cancela la transferencia')]}),
+  B:cajero('Sesión B · la analista',{pasos:[B,
+    {k:'sel',t:'clientes',c:['puntos'],w:[['id','=',2]],sql:'SELECT puntos FROM clientes WHERE id = 2;'},C]}),
+  orden:'AABBAB',
+  ver:x=>{const v=x.f('B',1,'puntos');
+    return v===254?['mal','<b class="warn">Lectura sucia.</b> La sesión B leyó 254, un valor que la sesión A nunca confirmó (hizo ROLLBACK): el valor real de Simón es 354. Solo ocurre con READ UNCOMMITTED en un motor que lo implemente de verdad; PostgreSQL nunca permite lecturas sucias.']
+      :['ok','<b class="ok">Sin lectura sucia.</b> La sesión B leyó '+v+', el último valor confirmado. Así se comporta PostgreSQL en todos sus niveles: su READ UNCOMMITTED es en realidad READ COMMITTED.'];}},
+ {id:'norep',nom:'Lectura no repetible',
+  desc:'La analista (sesión B) lee dos veces el precio del Capuchino dentro de la misma transacción. Entre las dos lecturas, la sesión A sube el precio y confirma. ¿Las dos lecturas coinciden?',
+  tablas:[{n:'productos',cols:['id','nombre','precio'],filas:[{id:3,nombre:'Capuchino',precio:2.75}]}],
+  A:cajero('Sesión A · cambia el precio',{pasos:[B,
+    {k:'upd',t:'productos',set:{precio:{k:3}},w:[['id','=',3]],sql:'UPDATE productos SET precio = 3.00 WHERE id = 3;'},C]}),
+  B:cajero('Sesión B · lee dos veces',{pasos:[B,
+    {k:'sel',t:'productos',c:['precio'],w:[['id','=',3]],sql:'SELECT precio FROM productos WHERE id = 3;   -- primera lectura'},
+    {k:'sel',t:'productos',c:['precio'],w:[['id','=',3]],sql:'SELECT precio FROM productos WHERE id = 3;   -- segunda lectura'},C]}),
+  orden:'BBAAABBB',
+  ver:x=>{const a=x.f('B',1,'precio'),b=x.f('B',2,'precio');
+    return a!==b?['mal','<b class="warn">Lectura no repetible.</b> La misma consulta dio '+a.toFixed(2)+' y luego '+b.toFixed(2)+' dentro de una sola transacción, porque otra confirmó entre las dos lecturas.']
+      :['ok','<b class="ok">Lectura repetible.</b> Las dos lecturas dieron '+a.toFixed(2)+': la transacción B trabaja sobre su instantánea y no ve el cambio confirmado después.'];}},
+ {id:'fantasma',nom:'Fantasma',
+  desc:'La sesión B cuenta los clientes del barrio Mirador dos veces. Entre las dos cuentas, la sesión A da de alta un cliente nuevo de Mirador y confirma. ¿Aparece una fila «fantasma»?',
+  tablas:[{n:'clientes',cols:['id','nombre','barrio','puntos'],filas:mirador()}],
+  A:cajero('Sesión A · da de alta un cliente',{pasos:[B,
+    {k:'ins',t:'clientes',fila:{id:61,nombre:'Cliente nuevo',barrio:'Mirador',puntos:0},sql:"INSERT INTO clientes (id, nombre, barrio) VALUES (61, 'Cliente nuevo', 'Mirador');"},C]}),
+  B:cajero('Sesión B · cuenta dos veces',{pasos:[B,
+    {k:'sel',t:'clientes',agg:'count',w:[['barrio','=','Mirador']],sql:"SELECT COUNT(*) FROM clientes WHERE barrio = 'Mirador';   -- primera cuenta"},
+    {k:'sel',t:'clientes',agg:'count',w:[['barrio','=','Mirador']],sql:"SELECT COUNT(*) FROM clientes WHERE barrio = 'Mirador';   -- segunda cuenta"},C]}),
+  orden:'BBAAABBB',
+  ver:x=>{const a=x.f('B',1,'count'),b=x.f('B',2,'count');
+    return a!==b?['mal','<b class="warn">Fantasma.</b> La primera cuenta dio '+a+' y la segunda '+b+': apareció una fila nueva que cumple el mismo criterio. En el estándar, es lo que REPEATABLE READ aún permite; en PostgreSQL, REPEATABLE READ ya lo impide.']
+      :['ok','<b class="ok">Sin fantasma.</b> Las dos cuentas dieron '+a+'. La instantánea de la transacción B no incluye la fila que la sesión A insertó después.'];}},
+ {id:'pastel',nom:'El último pastel: actualización perdida',
+  desc:'Queda un Pastel de zanahoria en Mirador. Cada cajero lee las existencias, ve 1 y escribe «existencias = 0», calculado en la aplicación. ¿Se vende dos veces?',
+  tablas:[{n:'inventario',cols:COLINV,filas:INV,chk:CHK}],
+  A:cajero('Sesión A · Ignacio (cajero)',{pasos:[B,
+    {k:'sel',t:'inventario',c:['existencias'],w:WI,g:{v:'existencias'},sql:'SELECT existencias FROM inventario'+SQLW+';'},
+    {k:'upd',t:'inventario',set:{existencias:{v:'v',op:'-',n:1}},w:WI,si:['v','>',0],sql:'UPDATE inventario SET existencias = 0'+SQLW+';   -- la aplicación calculó 1 - 1'},C]}),
+  B:cajero('Sesión B · Alicia (barista)',{pasos:[B,
+    {k:'sel',t:'inventario',c:['existencias'],w:WI,g:{v:'existencias'},sql:'SELECT existencias FROM inventario'+SQLW+';'},
+    {k:'upd',t:'inventario',set:{existencias:{v:'v',op:'-',n:1}},w:WI,si:['v','>',0],sql:'UPDATE inventario SET existencias = 0'+SQLW+';   -- la aplicación calculó 1 - 1'},C]}),
+  orden:'AABBABAB',
+  ver:x=>{const a=x.f('A',2,'n'),b=x.f('B',2,'n'),ex=x.cf('inventario',0,'existencias');
+    if(a===1&&b===1)return ['mal','<b class="warn">Actualización perdida.</b> Los dos cajeros vendieron el pastel y la base quedó con existencias = '+ex+': se vendieron 2 y solo había 1. El segundo UPDATE pisó el valor que el primero dejó, calculado con una lectura ya vieja.'];
+    return ['ok','<b class="ok">Se evitó la doble venta.</b> Solo una de las dos ventas se aplicó. Quien recibió el error de serialización (40001) debe reintentar la transacción: al leer otra vez verá 0 y avisará que no hay pastel.'];}},
+ {id:'sesgo',nom:'Sesgo de escritura',
+  desc:'En Mirador debe haber siempre al menos una persona en turno (la regla vive en la aplicación). Ignacio y Alicia piden salir a la vez: cada uno cuenta cuántos hay en turno, ve 2 y se da de baja. La tabla «turnos» es de ejemplo de este laboratorio.',
+  tablas:[{n:'turnos',cols:['empleado_id','nombre','en_turno'],filas:[{empleado_id:15,nombre:'Alicia Bravo',en_turno:true},{empleado_id:16,nombre:'Ignacio Peña',en_turno:true}]}],
+  A:cajero('Sesión A · Ignacio pide salir',{pasos:[B,
+    {k:'sel',t:'turnos',agg:'count',w:[['en_turno','=',true]],g:{n:'count'},sql:'SELECT COUNT(*) FROM turnos WHERE en_turno;   -- ve 2'},
+    {k:'upd',t:'turnos',set:{en_turno:{k:false}},w:[['empleado_id','=',16]],si:['n','>=',2],sql:'UPDATE turnos SET en_turno = false WHERE empleado_id = 16;'},C]}),
+  B:cajero('Sesión B · Alicia pide salir',{pasos:[B,
+    {k:'sel',t:'turnos',agg:'count',w:[['en_turno','=',true]],g:{n:'count'},sql:'SELECT COUNT(*) FROM turnos WHERE en_turno;   -- ve 2'},
+    {k:'upd',t:'turnos',set:{en_turno:{k:false}},w:[['empleado_id','=',15]],si:['n','>=',2],sql:'UPDATE turnos SET en_turno = false WHERE empleado_id = 15;'},C]}),
+  orden:'ABABABAB',
+  ver:x=>{const en=x.m('turnos').filter(r=>r.en_turno).length;
+    return en===0?['mal','<b class="warn">Sesgo de escritura.</b> Las dos transacciones leyeron el mismo conjunto, escribieron filas distintas (no hubo choque de escritura) y entre las dos rompieron la regla: no queda nadie en turno. Ni REPEATABLE READ lo detecta.']
+      :['ok','<b class="ok">Se evitó el sesgo.</b> Queda '+en+' persona en turno. Con SERIALIZABLE el motor detectó que las dos transacciones se leían y se escribían mutuamente y abortó una (40001); al reintentar, la aplicación verá 1 en turno y no la dará de baja.'];}},
+ {id:'guarda',nom:'Arreglo 1: UPDATE con guarda',
+  desc:'Los dos cajeros hacen la resta dentro del propio UPDATE y con una guarda: SET existencias = existencias - 1 WHERE … AND existencias > 0. La base decide, no la aplicación.',
+  tablas:[{n:'inventario',cols:COLINV,filas:INV,chk:CHK}],
+  A:cajero('Sesión A · Ignacio (cajero)',{pasos:[B,
+    {k:'upd',t:'inventario',set:{existencias:{c:'existencias',op:'-',n:1}},w:WI.concat([['existencias','>',0]]),sql:'UPDATE inventario SET existencias = existencias - 1'+SQLW+' AND existencias > 0;'},C]}),
+  B:cajero('Sesión B · Alicia (barista)',{pasos:[B,
+    {k:'upd',t:'inventario',set:{existencias:{c:'existencias',op:'-',n:1}},w:WI.concat([['existencias','>',0]]),sql:'UPDATE inventario SET existencias = existencias - 1'+SQLW+' AND existencias > 0;'},C]}),
+  orden:'ABABAB',
+  ver:x=>{const a=x.f('A',1,'n'),b=x.f('B',1,'n'),eb=x.e('B');
+    return (a===1&&b===1)?['mal','<b class="warn">Doble venta.</b> Los dos UPDATE cambiaron una fila.']
+      :['ok','<b class="ok">Una sola venta.</b> A cambió 1 fila. B esperó a que A terminara y '+(eb?'recibió «'+eb+'»: en este nivel su instantánea ya no coincide con la fila y debe reintentar la transacción, y al reintentar verá existencias = 0.':'su UPDATE cambió 0 filas: con la fila ya en 0, la guarda existencias > 0 no se cumple. La aplicación solo mira cuántas filas cambió y responde «no hay pastel».')];}},
+ {id:'forupd',nom:'Arreglo 2: SELECT … FOR UPDATE',
+  desc:'La lectura toma un bloqueo de fila (FOR UPDATE): quien llega segundo espera a que el primero termine, y entonces lee el valor ya actualizado.',
+  tablas:[{n:'inventario',cols:COLINV,filas:INV,chk:CHK}],
+  A:cajero('Sesión A · Ignacio (cajero)',{pasos:[B,
+    {k:'sel',t:'inventario',c:['existencias'],w:WI,fu:true,g:{v:'existencias'},sql:'SELECT existencias FROM inventario'+SQLW+' FOR UPDATE;'},
+    {k:'upd',t:'inventario',set:{existencias:{v:'v',op:'-',n:1}},w:WI,si:['v','>',0],sql:'UPDATE inventario SET existencias = 0'+SQLW+';'},C]}),
+  B:cajero('Sesión B · Alicia (barista)',{pasos:[B,
+    {k:'sel',t:'inventario',c:['existencias'],w:WI,fu:true,g:{v:'existencias'},sql:'SELECT existencias FROM inventario'+SQLW+' FOR UPDATE;'},
+    {k:'upd',t:'inventario',set:{existencias:{v:'v',op:'-',n:1}},w:WI,si:['v','>',0],sql:'UPDATE inventario SET existencias = 0'+SQLW+';'},C]}),
+  orden:'ABABAABB',
+  ver:x=>{const a=x.f('A',2,'n'),b=x.f('B',2,'n');
+    return (a===1&&b===1)?['mal','<b class="warn">Doble venta.</b>']
+      :['ok','<b class="ok">Una sola venta.</b> B se quedó esperando en su SELECT … FOR UPDATE hasta que A confirmó; entonces '+(x.f('B',1,'existencias')===0?'leyó existencias = 0 y la aplicación no vendió':'recibió un error de serialización y debe reintentar')+'. El costo: B estuvo parada mientras A tenía la fila bloqueada.'];}},
+ {id:'version',nom:'Arreglo 3: columna de versión (bloqueo optimista)',
+  desc:'Cada fila lleva un número de versión. Quien actualiza dice «cámbiala solo si la versión sigue siendo la que leí» y la sube en 1. Nadie bloquea al leer: si alguien se adelantó, el UPDATE cambia 0 filas.',
+  tablas:[{n:'inventario',cols:COLINV,filas:INV,chk:CHK}],
+  A:cajero('Sesión A · Ignacio (cajero)',{pasos:[B,
+    {k:'sel',t:'inventario',c:['existencias','version'],w:WI,g:{v:'existencias',ver:'version'},sql:'SELECT existencias, version FROM inventario'+SQLW+';'},
+    {k:'upd',t:'inventario',set:{existencias:{v:'v',op:'-',n:1},version:{c:'version',op:'+',n:1}},w:WI.concat([['version','=',{v:'ver'}]]),si:['v','>',0],sql:'UPDATE inventario SET existencias = 0, version = version + 1'+SQLW+' AND version = 0;'},C]}),
+  B:cajero('Sesión B · Alicia (barista)',{pasos:[B,
+    {k:'sel',t:'inventario',c:['existencias','version'],w:WI,g:{v:'existencias',ver:'version'},sql:'SELECT existencias, version FROM inventario'+SQLW+';'},
+    {k:'upd',t:'inventario',set:{existencias:{v:'v',op:'-',n:1},version:{c:'version',op:'+',n:1}},w:WI.concat([['version','=',{v:'ver'}]]),si:['v','>',0],sql:'UPDATE inventario SET existencias = 0, version = version + 1'+SQLW+' AND version = 0;'},C]}),
+  orden:'ABABABAB',
+  ver:x=>{const a=x.f('A',2,'n'),b=x.f('B',2,'n');
+    return (a===1&&b===1)?['mal','<b class="warn">Doble venta.</b>']
+      :['ok','<b class="ok">Una sola venta.</b> El UPDATE de B '+(b===0?'cambió 0 filas: la versión ya no era 0':'fue rechazado con 40001')+'. La aplicación se entera de que alguien se le adelantó y vuelve a leer o avisa al cliente. Es el patrón de los formularios web que guardan una versión o un sello de tiempo.'];}},
+ {id:'check',nom:'Arreglo 4: decremento relativo y CHECK',
+  desc:'Sin guarda en el UPDATE, pero con SET existencias = existencias - 1 (relativo) y la restricción CHECK (existencias >= 0) de la tabla. ¿Qué recibe el segundo cajero?',
+  tablas:[{n:'inventario',cols:COLINV,filas:INV,chk:CHK}],
+  A:cajero('Sesión A · Ignacio (cajero)',{pasos:[B,
+    {k:'upd',t:'inventario',set:{existencias:{c:'existencias',op:'-',n:1}},w:WI,sql:'UPDATE inventario SET existencias = existencias - 1'+SQLW+';'},C]}),
+  B:cajero('Sesión B · Alicia (barista)',{pasos:[B,
+    {k:'upd',t:'inventario',set:{existencias:{c:'existencias',op:'-',n:1}},w:WI,sql:'UPDATE inventario SET existencias = existencias - 1'+SQLW+';'},C]}),
+  orden:'ABABAB',
+  ver:x=>{const eb=x.e('B');
+    return eb?['ok','<b class="ok">No hubo doble venta, pero B recibió un error</b> ('+eb+'). El decremento relativo no pierde el cambio de A, y el CHECK impide que las existencias queden en −1. Es una red de seguridad útil, pero el error llega como excepción: la guarda del arreglo 1 da un resultado más limpio.']
+      :['mal','<b class="warn">Existencias negativas.</b> Nada impidió el segundo decremento.'];}}
+];
+const NIV={RU:'READ UNCOMMITTED',RC:'READ COMMITTED',RR:'REPEATABLE READ',SER:'SERIALIZABLE'};
+let E;
+function nuevo(){
+  const sc=SC[+$('#c12l1-sc').value],nivel=$('#c12l1-niv').value;
+  const M=Motor({ruReal:$('#c12l1-mot').value==='real'});
+  sc.tablas.forEach(t=>M.tabla(t.n,t.cols,t.filas,t.chk));
+  const ses={};
+  ['A','B'].forEach(n=>{const d=sc[n];ses[n]={rot:d.rot,pasos:d.pasos.map(p=>p.k==='begin'?{k:'begin',sql:'BEGIN ISOLATION LEVEL '+NIV[nivel]+';'}:p),i:0,res:[],est:[],pend:false,fin:false,T:null,err:null,a:null};});
+  return {sc:sc,nivel:nivel,M:M,ses:ses,oi:0,nota:''};
+}
+function celdaTexto(v){return v===true?'true':(v===false?'false':(typeof v==='number'&&v%1?v.toFixed(2):String(v)));}
+function resumen(r,p){
+  if(r.t==='error')return 'ERROR'+(r.cod?' '+r.cod:'')+': '+r.msg;
+  if(r.k==='sel'){
+    if(!r.filas.length)return '(0 filas)';
+    return Object.keys(r.filas[0]).map(c=>c+' = '+celdaTexto(r.filas[0][c])).join(', ');
+  }
+  if(r.k==='upd')return 'UPDATE '+r.n;
+  if(r.k==='ins')return 'INSERT 0 '+r.n;
+  if(r.k==='commit')return 'COMMIT';
+  if(r.k==='rollback')return r.nota?'ROLLBACK ('+r.nota+')':'ROLLBACK';
+  return 'BEGIN';
+}
+function valida(S,r,p){
+  const o={t:r.t,txt:resumen(r,p)};
+  if(r.k==='sel'&&r.filas.length){o.f=r.filas[0];}
+  if(r.k==='sel'&&p.agg==='count')o.f={count:r.filas[0].count};
+  if(r.k==='upd')o.f={n:r.n};
+  return o;
+}
+function cond(S,p){if(!p.si)return true;const v=S.T.vars[p.si[0]];const op=p.si[1],b=p.si[2];return op==='>'?v>b:(op==='>='?v>=b:v===b);}
+function omiteResto(S){for(let j=S.i+1;j<S.pasos.length;j++){S.est[j]='omit';S.res[j]={txt:'(no se ejecuta: la aplicación hizo ROLLBACK tras el error)'};}}
+function correPaso(nm){
+  const S=E.ses[nm],M=E.M,p=S.pasos[S.i];
+  let r;
+  if(p.k==='begin'){S.T=M.begin(nm,E.nivel);r={t:'ok',k:'begin'};}
+  else if(!cond(S,p)){S.res[S.i]={t:'ok',txt:'(se omite: la aplicación vio '+p.si[0]+' = '+S.T.vars[p.si[0]]+' y no hay con qué seguir)'};S.est[S.i]='omit';S.i++;return;}
+  else if(p.k==='commit')r=M.commit(S.T);
+  else if(p.k==='rollback')r=M.rollback(S.T);
+  else r=M.exec(S.T,p);
+  if(r.t==='espera'){S.pend=true;S.a=r.a;S.est[S.i]='esp';S.res[S.i]={t:'espera',txt:'esperando a que '+(M.porXid[r.a]?M.porXid[r.a].nombre:'otra')+' termine (tiene la fila)…'};return;}
+  const o=valida(S,r,p);
+  if(S.pend){S.pend=false;o.txt+='   (se reanudó al terminar '+(S.aN||'la otra sesión')+')';}
+  S.res[S.i]=o;
+  if(r.t==='error'){S.est[S.i]='err';S.err=resumen(r,p).replace(/^ERROR( \d+)?: /,'');
+    if(S.T.xid!=null&&M.estado[S.T.xid]==='activa')M.rollback(S.T);
+    omiteResto(S);S.fin=true;S.i=S.pasos.length;return;}
+  S.est[S.i]='ok';S.i++;
+  if(p.k==='commit'||p.k==='rollback'){S.fin=true;}
+}
+function despertar(){
+  let cambio=true;
+  while(cambio){cambio=false;
+    ['A','B'].forEach(nm=>{const S=E.ses[nm];
+      if(S.pend&&E.M.estado[S.a]!=='activa'){const otro=E.M.porXid[S.a];S.aN='la sesión '+(otro?otro.nombre:'otra');S.pend=false;correPaso(nm);cambio=true;}});
+  }
+}
+function paso(nm){
+  const S=E.ses[nm];
+  if(S.fin||S.i>=S.pasos.length)return false;
+  if(S.pend){E.nota='<b>'+S.rot.split(' · ')[0]+'</b> sigue esperando: no puede avanzar hasta que la otra sesión confirme o cancele.';return false;}
+  correPaso(nm);despertar();
+  if(E.ses[nm].pend)E.nota='<b>'+E.ses[nm].rot.split(' · ')[0]+'</b> quedó esperando: otra sesión tiene bloqueada la fila. Cuando esa sesión confirme o cancele, esta continuará sola.';
+  return true;
+}
+function sig(){
+  while(E.oi<E.sc.orden.length){const nm=E.sc.orden[E.oi++];if(paso(nm))return true;}
+  return false;
+}
+const ctx=()=>({
+  f:(n,i,c)=>{const r=E.ses[n].res[i];return r&&r.f?r.f[c]:undefined;},
+  m:tn=>E.M.confirmado(tn),
+  cf:(tn,i,c)=>E.M.confirmado(tn)[i][c],
+  e:n=>E.ses[n].err
+});
+function pinta(){
+  ['A','B'].forEach(nm=>{
+    const S=E.ses[nm],col=$('#c12l1-'+nm);col.textContent='';
+    col.appendChild(h('h4',null,S.rot));
+    const nv=S.T?E.ses[nm].T.nivel:'';
+    const ol=h('ol','c12l1-pasos');
+    S.pasos.forEach((p,i)=>{
+      const est=S.est[i]||(i===S.i&&!S.fin?'sig':'');
+      const li=h('li',est);
+      li.appendChild(h('code',null,p.sql));
+      if(S.res[i])li.appendChild(h('span','res '+(S.res[i].t==='error'?'mal':(S.res[i].t==='espera'?'esp':'')),S.res[i].txt));
+      ol.appendChild(li);});
+    col.appendChild(ol);
+  });
+  const t=$('#c12l1-tab');t.textContent='';
+  E.sc.tablas.forEach(tb=>{
+    t.appendChild(h('div','c12l1-rot','Lo confirmado en «'+tb.n+'»'));
+    const tab=h('table','c12l1-t'),th=h('tr');tb.cols.forEach(c=>th.appendChild(h('th',null,c)));tab.appendChild(th);
+    E.M.confirmado(tb.n).forEach(v=>{const tr=h('tr');tb.cols.forEach(c=>tr.appendChild(h('td',null,celdaTexto(v[c]))));tab.appendChild(tr);});
+    const w=h('div','c12l1-cajal');w.appendChild(tab);t.appendChild(w);
+  });
+  const fin=E.ses.A.fin&&E.ses.B.fin;
+  const o=$('#c12l1-out');o.textContent='';const sp=h('span');
+  if(fin){const v=E.sc.ver(ctx());sp.innerHTML=v[1];}
+  else sp.innerHTML=E.nota||'Elige un escenario y un nivel. Avanza cada sesión con su botón, o sigue el orden sugerido, que es el que provoca el problema.';
+  o.appendChild(sp);
+  const ph=E.sc.orden[E.oi];
+  $('#c12l1-sig').disabled=fin||E.oi>=E.sc.orden.length;
+  $('#c12l1-all').disabled=fin;
+  $('#c12l1-pa').disabled=E.ses.A.fin;$('#c12l1-pb').disabled=E.ses.B.fin;
+  $('#c12l1-desc').textContent=E.sc.desc;
+}
+function reinicia(){E=nuevo();pinta();}
+$('#c12l1-pa').addEventListener('click',()=>{E.nota='';paso('A');pinta();});
+$('#c12l1-pb').addEventListener('click',()=>{E.nota='';paso('B');pinta();});
+$('#c12l1-sig').addEventListener('click',()=>{E.nota='';sig();pinta();});
+$('#c12l1-all').addEventListener('click',()=>{E.nota='';let g=0;while(!(E.ses.A.fin&&E.ses.B.fin)&&g++<60){if(!sig())break;}pinta();});
+$('#c12l1-rs').addEventListener('click',reinicia);
+['#c12l1-sc','#c12l1-niv','#c12l1-mot'].forEach(s=>$(s).addEventListener('change',reinicia));
+const sel=$('#c12l1-sc');SC.forEach((s,i)=>{const o=h('option',null,s.nom);o.value=i;sel.appendChild(o);});
+reinicia();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="12-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  function h(tag,cls,t){const e=document.createElement(tag);if(cls)e.className=cls;if(t!=null)e.textContent=t;return e;}
+  const NS='http://www.w3.org/2000/svg';
+  function sv(tag,at){const e=document.createElementNS(NS,tag);Object.keys(at||{}).forEach(k=>e.setAttribute(k,at[k]));return e;}
+  const L1='X = existencias del último pastel de Mirador · Y = puntos de Simón · Z = precio del Capuchino';
+  const PRE=[
+   {n:'Actualización perdida: dos cajeros y el último pastel',l:'T1 = Ignacio, T2 = Alicia. X = existencias del último pastel.',ops:'R1X R2X W1X W2X'},
+   {n:'Lectura no repetible: la analista y el cambio de precio',l:'T1 = la analista, T2 = quien cambia el precio. Z = precio del Capuchino.',ops:'R1Z W2Z R1Z'},
+   {n:'Sesgo de escritura: dos personas piden salir del turno',l:'T1 = Ignacio, T2 = Alicia. X = turno de Ignacio, Y = turno de Alicia.',ops:'R1X R1Y R2X R2Y W1X W2Y'},
+   {n:'Uno entero y luego el otro (horario serial)',l:'T1 = Ignacio, T2 = Alicia. X = existencias del último pastel.',ops:'R1X W1X R2X W2X'},
+   {n:'Intercalado pero serializable: datos distintos',l:'T1 trabaja con X (el pastel) y T2 con Y (los puntos de Simón).',ops:'R1X R2Y W1X W2Y'},
+   {n:'Intercalado y serializable aunque comparten un dato',l:'T1 = alguien que revisa el precio Z; T2 = otra que lo lee y luego lo cambia; T3 trabaja con Y.',ops:'R1Z R2Z W2Z R3Y W3Y'},
+   {n:'Tres transacciones en ciclo',l:'Un ciclo de tres: ninguna pareja se estorba sola, pero entre las tres no hay orden posible.',ops:'W1X R2X W2Y R3Y W3Z R1Z'},
+   {n:'En blanco: arma el tuyo',l:L1,ops:''}
+  ];
+  let ops=[];
+  function parse(s){return s.trim()?s.trim().split(/\s+/).map(t=>({o:t[0],t:+t[1],x:t[2]})):[];}
+  function analiza(){
+    const ar={},cf=[];
+    for(let i=0;i<ops.length;i++)for(let j=i+1;j<ops.length;j++){
+      const a=ops[i],b=ops[j];
+      if(a.t===b.t||a.x!==b.x||(a.o==='R'&&b.o==='R'))continue;
+      const k=a.t+'>'+b.t;if(!ar[k])ar[k]={u:a.t,v:b.t,xs:[]};if(ar[k].xs.indexOf(a.x)<0)ar[k].xs.push(a.x);
+      cf.push({i:i,j:j,a:a,b:b});
+    }
+    const ts=[1,2,3].filter(t=>ops.some(o=>o.t===t));
+    const E=Object.keys(ar).map(k=>ar[k]);
+    const alcanza=(u,v)=>{const vis={},p=[u];while(p.length){const x=p.pop();E.forEach(e=>{if(e.u===x&&!vis[e.v]){vis[e.v]=1;p.push(e.v);}});}return !!vis[v];};
+    E.forEach(e=>{e.cic=alcanza(e.v,e.u);});
+    const ciclo=E.some(e=>e.cic);
+    const enc=new Set();E.forEach(e=>{if(e.cic){enc.add(e.u);enc.add(e.v);}});
+    // orden topológico
+    let orden=null;
+    if(!ciclo){orden=[];const rest=ts.slice(),ent=t=>E.filter(e=>e.v===t&&rest.indexOf(e.u)>=0).length;
+      while(rest.length){const t=rest.filter(x=>ent(x)===0)[0];orden.push(t);rest.splice(rest.indexOf(t),1);}}
+    return {ar:E,cf:cf,ts:ts,ciclo:ciclo,enc:enc,orden:orden};
+  }
+  function pinta(){
+    const an=analiza();
+    const sch=$('#c12l2-sch');sch.textContent='';
+    const tb=h('table','c12l2-t'),th=h('tr');['#','T1','T2','T3'].forEach(c=>th.appendChild(h('th',null,c)));tb.appendChild(th);
+    ops.forEach((o,i)=>{const tr=h('tr');tr.appendChild(h('td','n',i+1));
+      [1,2,3].forEach(t=>{const td=h('td');if(o.t===t)td.appendChild(h('span','c12l2-op '+o.o,o.o+'('+o.x+')'));tr.appendChild(td);});tb.appendChild(tr);});
+    if(!ops.length){const tr=h('tr'),td=h('td',null,'(vacío: agrega operaciones)');td.colSpan=4;tr.appendChild(td);tb.appendChild(tr);}
+    sch.appendChild(tb);
+    const ul=$('#c12l2-conf');ul.textContent='';
+    const NOMK={RW:'lectura → escritura',WR:'escritura → lectura',WW:'escritura → escritura'};
+    an.cf.forEach(c=>{const e=an.ar.filter(a=>a.u===c.a.t&&a.v===c.b.t)[0];
+      ul.appendChild(h('li',e&&e.cic?'cic':'',c.a.o+c.a.t+'('+c.a.x+') antes de '+c.b.o+c.b.t+'('+c.b.x+'): T'+c.a.t+' → T'+c.b.t+' ('+NOMK[c.a.o+c.b.o]+')'));});
+    if(!an.cf.length)ul.appendChild(h('li',null,'Ninguno: no hay dos transacciones que toquen el mismo dato con una escritura de por medio.'));
+    // grafo
+    const g=$('#c12l2-gr');g.textContent='';
+    const svg=sv('svg',{viewBox:'0 0 420 240','class':'c12l2-g',role:'img','aria-label':'Grafo de precedencia con las transacciones como nodos y una flecha por cada conflicto'});
+    const defs=sv('defs');
+    [['n',''],['c',' cic']].forEach(m=>{const mk=sv('marker',{id:'c12l2-m'+m[0],viewBox:'0 0 10 10',refX:'9',refY:'5',markerWidth:'7',markerHeight:'7',orient:'auto-start-reverse'});
+      mk.appendChild(sv('path',{d:'M0 0L10 5L0 10z','class':'c12l2-pa'+m[1]}));defs.appendChild(mk);});
+    svg.appendChild(defs);
+    const P={1:[70,70],2:[350,70],3:[210,190]};
+    an.ar.forEach(e=>{
+      const [x1,y1]=P[e.u],[x2,y2]=P[e.v],dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy),ux=dx/d,uy=dy/d,r=26;
+      const rev=an.ar.some(o=>o.u===e.v&&o.v===e.u),off=rev?22:0,nx=-uy,ny=ux;
+      const sx=x1+ux*r+nx*off*0.5,sy=y1+uy*r+ny*off*0.5,ex=x2-ux*(r+4)+nx*off*0.5,ey=y2-uy*(r+4)+ny*off*0.5;
+      const cx=(x1+x2)/2+nx*off*1.6,cy=(y1+y2)/2+ny*off*1.6;
+      svg.appendChild(sv('path',{d:'M'+sx.toFixed(1)+' '+sy.toFixed(1)+' Q'+cx.toFixed(1)+' '+cy.toFixed(1)+' '+ex.toFixed(1)+' '+ey.toFixed(1),'class':'c12l2-ar'+(e.cic?' cic':''),'marker-end':'url(#c12l2-m'+(e.cic?'c':'n')+')'}));
+      const t=sv('text',{x:(0.25*sx+0.5*cx+0.25*ex).toFixed(1),y:((0.25*sy+0.5*cy+0.25*ey)-5).toFixed(1),'class':'c12l2-et'});t.textContent=e.xs.join(',');svg.appendChild(t);
+    });
+    [1,2,3].forEach(t=>{
+      if(an.ts.indexOf(t)<0)return;
+      svg.appendChild(sv('circle',{cx:P[t][0],cy:P[t][1],r:26,'class':'c12l2-nodo'+(an.enc.has(t)?' cic':'')}));
+      const tx=sv('text',{x:P[t][0],y:P[t][1]+5,'class':'c12l2-nt'});tx.textContent='T'+t;svg.appendChild(tx);});
+    g.appendChild(svg);
+    const o=$('#c12l2-out');o.textContent='';const sp=h('span');
+    if(!ops.length)sp.textContent='Elige un horario de ejemplo o agrega operaciones una a una.';
+    else if(!an.ar.length)sp.innerHTML='<b class="ok">Sin conflictos.</b> Las transacciones no se pisan en ningún dato: cualquier orden serial da el mismo resultado.';
+    else if(an.ciclo){const cs=an.ar.filter(e=>e.cic).map(e=>'T'+e.u+' → T'+e.v).join(', ');
+      sp.innerHTML='<b class="warn">Hay un ciclo ('+cs+'): el horario no es serializable.</b> Cada flecha dice «esta transacción tiene que ir antes que aquella» para dar el mismo resultado que un orden serial, y el ciclo exige que cada una vaya antes que la otra. Un motor con aislamiento serializable no deja que este horario se complete: aborta una de las transacciones.';}
+    else sp.innerHTML='<b class="ok">No hay ciclos: el horario es serializable por conflictos.</b> Es equivalente al orden serial <b>'+an.orden.map(t=>'T'+t).join(' → ')+'</b>, aunque las operaciones estén intercaladas.';
+    o.appendChild(sp);
+  }
+  const pre=$('#c12l2-pre');PRE.forEach((p,i)=>{const o=h('option',null,p.n);o.value=i;pre.appendChild(o);});
+  function carga(){const p=PRE[+pre.value];ops=parse(p.ops);$('#c12l2-ley').textContent=p.l;pinta();}
+  pre.addEventListener('change',carga);
+  $('#c12l2-add').addEventListener('click',()=>{if(ops.length>=14)return;ops.push({o:$('#c12l2-o').value,t:+$('#c12l2-t').value,x:$('#c12l2-x').value});pinta();});
+  $('#c12l2-del').addEventListener('click',()=>{ops.pop();pinta();});
+  $('#c12l2-clr').addEventListener('click',()=>{ops=[];pinta();});
+  carga();
+})();
+</script>
+<script>
+(function(){
+/* ---- Motor MVCC de juguete (sigue el comportamiento de PostgreSQL) ---- */
+function Motor(cfg){
+  const M={estado:{0:'confirmada',148:'confirmada'},sig:150,tablas:{},tx:{},porXid:{},seq:0,cfg:cfg||{}};
+  M.tabla=function(n,cols,filas,chk){
+    M.tablas[n]={n:n,cols:cols,chk:chk||null,filas:filas.map(v=>({versiones:[{xmin:148,xmax:null,solo:false,v:Object.assign({},v)}]}))};
+  };
+  M.begin=function(nombre,nivel){
+    const T={nombre:nombre,xid:M.sig++,nivel:nivel,snap:null,fallida:false,vars:{},lect:[],ent:[],sal:[],ini:++M.seq,fin:null,ru:!!(M.cfg.ruReal&&nivel==='RU')};
+    if(nivel==='RU'&&!T.ru)T.nivel='RC';
+    M.estado[T.xid]='activa';M.tx[nombre]=T;M.porXid[T.xid]=T;return T;
+  };
+  function instantanea(T){
+    const act=[];Object.keys(M.estado).forEach(x=>{if(M.estado[x]==='activa'&&+x!==T.xid)act.push(+x);});
+    return {xmax:M.sig,activos:act};
+  }
+  function ve(xid,T,S){
+    if(xid===T.xid)return true;
+    if(M.estado[xid]!=='confirmada')return false;
+    if(xid>=S.xmax)return false;
+    return S.activos.indexOf(xid)<0;
+  }
+  function visible(v,T,S){
+    if(T.ru)return M.estado[v.xmin]!=='abortada'&&(v.xmax==null||v.solo||M.estado[v.xmax]==='abortada');
+    return ve(v.xmin,T,S)&&!(v.xmax!=null&&!v.solo&&ve(v.xmax,T,S));
+  }
+  M.visible=visible;
+  M.snapHipotetica=function(T){return (T.nivel==='RC'||!T.snap)?instantanea(T):T.snap;};
+  function cmp(a,op,b){
+    switch(op){case '=':return a===b;case '>':return a>b;case '>=':return a>=b;case '<':return a<b;case '<=':return a<=b;case '!=':return a!==b;}
+    return false;
+  }
+  function predicado(T,w){
+    const cs=(w||[]).map(c=>[c[0],c[1],(c[2]&&typeof c[2]==='object'&&'v' in c[2])?T.vars[c[2].v]:c[2]]);
+    return vals=>cs.every(c=>cmp(vals[c[0]],c[1],c[2]));
+  }
+  function expr(T,e,vals){
+    if(e&&typeof e==='object'){
+      if('c' in e)return e.op==='-'?vals[e.c]-e.n:vals[e.c]+e.n;
+      if('v' in e)return e.op==='-'?T.vars[e.v]-e.n:(e.op==='+'?T.vars[e.v]+e.n:T.vars[e.v]);
+      if('k' in e)return e.k;
+    }
+    return e;
+  }
+  function concurrentes(R,W){
+    if(R===W||R.xid==null||R.nivel!=='SER'||W.nivel!=='SER')return false;
+    if(M.estado[R.xid]==='abortada')return false;
+    return (R.fin==null||R.fin>W.ini)&&(W.fin==null||W.fin>R.ini);
+  }
+  function arista(R,W){if(R.sal.indexOf(W)<0)R.sal.push(W);if(W.ent.indexOf(R)<0)W.ent.push(R);}
+  function escribe(W,tn,antes,despues){
+    Object.keys(M.tx).forEach(n=>{const R=M.tx[n];if(!concurrentes(R,W))return;
+      if(R.lect.some(l=>l.t===tn&&((antes&&l.p(antes))||(despues&&l.p(despues)))))arista(R,W);});
+  }
+  function lee(R,tn,pred,S){
+    if(R.nivel!=='SER')return;
+    M.tablas[tn].filas.forEach(f=>f.versiones.forEach(v=>{
+      if(!pred(v.v))return;
+      const c=M.porXid[v.xmin];
+      if(c&&concurrentes(R,c)&&!ve(v.xmin,R,S))arista(R,c);
+      if(v.xmax!=null&&!v.solo){const w=M.porXid[v.xmax];if(w&&concurrentes(R,w)&&visible(v,R,S))arista(R,w);}
+    }));
+  }
+  function bloquear(T,f,v,pred){
+    let cur=v;
+    for(;;){
+      if(cur.xmax==null||M.estado[cur.xmax]==='abortada'||cur.xmax===T.xid||(cur.solo&&M.estado[cur.xmax]==='confirmada'))return {ok:true,v:cur};
+      if(M.estado[cur.xmax]==='activa')return {espera:cur.xmax};
+      if(T.nivel!=='RC')return {err:'could not serialize access due to concurrent update',cod:'40001'};
+      const idx=f.versiones.indexOf(cur);let nv=null;
+      for(let i=f.versiones.length-1;i>idx;i--){if(f.versiones[i].xmin===cur.xmax&&M.estado[f.versiones[i].xmin]==='confirmada'){nv=f.versiones[i];break;}}
+      if(!nv||!pred(nv.v))return {omitir:true};
+      cur=nv;
+    }
+  }
+  function fallo(T,msg,cod){T.fallida=true;return {t:'error',msg:msg,cod:cod};}
+  M.exec=function(T,p){
+    if(T.fallida)return {t:'error',msg:'current transaction is aborted, commands ignored until end of transaction block'};
+    const tab=M.tablas[p.t];
+    if(p.k==='sel'||p.k==='upd'){
+      if(T.nivel==='RC'||!T.snap)T.snap=instantanea(T);
+      const pred=predicado(T,p.w),S=T.snap,cand=[];
+      tab.filas.forEach(f=>{const v=f.versiones.find(x=>visible(x,T,S));if(v&&pred(v.v))cand.push({f:f,v:v});});
+      if(T.nivel==='SER')T.lect.push({t:p.t,p:pred});
+      lee(T,p.t,pred,S);
+      if(p.k==='sel'){
+        const filas=[];
+        for(const c of cand){
+          let vv=c.v;
+          if(p.fu){const r=bloquear(T,c.f,c.v,pred);
+            if(r.espera)return {t:'espera',a:r.espera};
+            if(r.err)return fallo(T,r.err,r.cod);
+            if(r.omitir)continue;
+            vv=r.v;if(vv.xmax==null||M.estado[vv.xmax]==='abortada'){vv.xmax=T.xid;vv.solo=true;}}
+          filas.push(vv.v);
+        }
+        let out;
+        if(p.agg==='count')out=[{count:filas.length}];
+        else out=filas.map(v=>{const o={};(p.c||tab.cols).forEach(c=>o[c]=v[c]);return o;});
+        if(p.g)Object.keys(p.g).forEach(n=>{if(out[0]!==undefined)T.vars[n]=out[0][p.g[n]];});
+        return {t:'ok',k:'sel',filas:out};
+      }
+      let n=0;
+      for(const c of cand){
+        const r=bloquear(T,c.f,c.v,pred);
+        if(r.espera)return {t:'espera',a:r.espera};
+        if(r.err)return fallo(T,r.err,r.cod);
+        if(r.omitir)continue;
+        const t0=r.v,nuevo=Object.assign({},t0.v);
+        Object.keys(p.set).forEach(col=>{nuevo[col]=expr(T,p.set[col],t0.v);});
+        if(tab.chk&&nuevo[tab.chk.col]<tab.chk.min)return fallo(T,'new row for relation "'+tab.n+'" violates check constraint "'+tab.n+'_'+tab.chk.col+'_check"','23514');
+        t0.xmax=T.xid;t0.solo=false;
+        c.f.versiones.push({xmin:T.xid,xmax:null,solo:false,v:nuevo});
+        escribe(T,p.t,t0.v,nuevo);n++;
+      }
+      return {t:'ok',k:'upd',n:n};
+    }
+    if(p.k==='ins'){
+      tab.filas.push({versiones:[{xmin:T.xid,xmax:null,solo:false,v:Object.assign({},p.fila)}]});
+      escribe(T,p.t,null,p.fila);
+      return {t:'ok',k:'ins',n:1};
+    }
+    return {t:'error',msg:'sentencia desconocida'};
+  };
+  M.commit=function(T){
+    if(T.fallida){M.estado[T.xid]='abortada';T.fin=++M.seq;return {t:'ok',k:'rollback',nota:'el COMMIT de una transacción abortada es un ROLLBACK'};}
+    if(T.nivel==='SER'&&T.ent.length&&T.sal.some(u=>M.estado[u.xid]==='confirmada')){
+      M.estado[T.xid]='abortada';T.fin=++M.seq;T.fallida=true;
+      return {t:'error',msg:'could not serialize access due to read/write dependencies among transactions',cod:'40001'};
+    }
+    M.estado[T.xid]='confirmada';T.fin=++M.seq;return {t:'ok',k:'commit'};
+  };
+  M.rollback=function(T){M.estado[T.xid]='abortada';T.fin=++M.seq;return {t:'ok',k:'rollback'};};
+  M.confirmado=function(tn){
+    const tab=M.tablas[tn],out=[];
+    tab.filas.forEach(f=>{
+      let u=null;
+      for(let i=f.versiones.length-1;i>=0;i--){const v=f.versiones[i];
+        if(M.estado[v.xmin]==='confirmada'){
+          if(v.xmax!=null&&!v.solo&&M.estado[v.xmax]==='confirmada')return;
+          u=v;break;}}
+      if(u)out.push(u.v);
+    });
+    return out;
+  };
+  return M;
+}
+
+const raiz=document.querySelector('[id="12-lab-3"]');
+const $=s=>raiz.querySelector(s);
+function h(tag,cls,t){const e=document.createElement(tag);if(cls)e.className=cls;if(t!=null)e.textContent=t;return e;}
+/* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+   Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+function bdListo(){
+  if(window.bdSQL)return Promise.resolve(window.bdSQL);
+  if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+    const s=document.createElement('script');s.src='assets/bd.js';
+    s.onload=()=>ok(window.bdSQL);
+    s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+    document.head.appendChild(s);});
+  return window.bdSQLcarga;
+}
+/* ---- fin del cargador ---- */
+const NOM=['T1','T2','T3'];
+let M,E,vid;
+function fmt(v){return v.toFixed(2).replace('.',',');}
+function nuevo(){
+  M=Motor({});M.tabla('productos',['id','nombre','precio'],[{id:3,nombre:'Capuchino',precio:2.75}]);
+  vid=0;E={t:{},nota:''};NOM.forEach(n=>E.t[n]={T:null,pend:false,a:null,msg:'',err:false});
+  etiqueta();
+}
+function etiqueta(){M.tablas.productos.filas.forEach(f=>f.versiones.forEach(v=>{if(!v.id)v.id=++vid;}));}
+function estadoDe(n){const s=E.t[n];if(!s.T)return 'sin empezar';if(s.pend)return 'espera';const e=M.estado[s.T.xid];return s.T.fallida&&e==='activa'?'abortada':e;}
+const SEL={k:'sel',t:'productos',c:['precio'],w:[['id','=',3]]};
+const UPD={k:'upd',t:'productos',set:{precio:{c:'precio',op:'+',n:0.25}},w:[['id','=',3]]};
+function aplica(n,r,que){
+  const s=E.t[n];
+  if(r.t==='espera'){s.pend=que;s.a=r.a;s.msg='esperando a que '+(M.porXid[r.a]?M.porXid[r.a].nombre:'otra')+' termine…';return;}
+  s.pend=false;
+  if(r.t==='error'){s.msg='ERROR '+(r.cod||'')+': '+r.msg+'. Falta hacer ROLLBACK.';return;}
+  if(r.k==='sel')s.msg=r.filas.length?'precio = '+fmt(r.filas[0].precio):'(0 filas)';
+  else if(r.k==='upd')s.msg='UPDATE '+r.n+(r.n?': versión nueva creada':'');
+  else s.msg=(r.k==='commit'?'COMMIT':'ROLLBACK'+(r.nota?' ('+r.nota+')':''));
+}
+function despertar(){
+  let c=true;
+  while(c){c=false;NOM.forEach(n=>{const s=E.t[n];
+    if(s.pend&&M.estado[s.a]!=='activa'){const q=s.pend;s.pend=false;aplica(n,M.exec(s.T,q),q);c=true;}});}
+}
+function accion(n,a){
+  const s=E.t[n];E.nota='';
+  if(a==='begin'){s.T=M.begin(n,$('#c12l3-niv').value);s.msg='BEGIN ('+(s.T.nivel==='RC'?'READ COMMITTED':'REPEATABLE READ')+'), número de transacción '+s.T.xid;}
+  else if(a==='sel')aplica(n,M.exec(s.T,SEL),null);
+  else if(a==='upd')aplica(n,M.exec(s.T,UPD),UPD);
+  else if(a==='commit'){aplica(n,M.commit(s.T),null);despertar();}
+  else if(a==='rollback'){aplica(n,M.rollback(s.T),null);despertar();}
+  etiqueta();pinta();
+}
+function vacuum(){
+  const f=M.tablas.productos.filas[0],act=NOM.map(n=>E.t[n].T).filter(T=>T&&M.estado[T.xid]==='activa');
+  const antes=f.versiones.length;let retenidas=0,quien={};
+  f.versiones=f.versiones.filter(v=>{
+    if(M.estado[v.xmin]==='abortada')return false;
+    if(v.xmax!=null&&!v.solo&&M.estado[v.xmax]==='confirmada'){
+      const vive=act.filter(T=>M.visible(v,T,M.snapHipotetica(T)));
+      if(!vive.length)return false;
+      retenidas++;vive.forEach(T=>quien[T.nombre]=1);
+    }
+    return true;});
+  const q=Object.keys(quien);
+  E.nota='VACUUM eliminó '+(antes-f.versiones.length)+' versión(es) muerta(s).'+(retenidas?' No pudo eliminar '+retenidas+' porque '+q.join(' y ')+' todavía podría(n) verla(s): una transacción larga abierta impide limpiar.':(antes===f.versiones.length?' No había nada que limpiar: una versión solo muere cuando ya ninguna transacción abierta puede verla.':''));
+  pinta();
+}
+function pinta(){
+  const tx=$('#c12l3-tx');tx.textContent='';
+  NOM.forEach(n=>{
+    const s=E.t[n],est=estadoDe(n),p=h('div','c12l3-p');
+    const hh=h('h4',null,n+' ');hh.appendChild(h('i',est==='sin empezar'?'':(est==='confirmada'||est==='abortada'||est==='espera'||est==='activa'?est:''),est));
+    if(s.T)hh.appendChild(h('i',null,'xid '+s.T.xid+' · '+(s.T.nivel==='RC'?'RC':'RR')));
+    p.appendChild(hh);
+    let sn='';
+    if(s.T&&est!=='confirmada'&&(est!=='abortada'||true)){
+      if(s.T.snap&&s.T.nivel!=='RC')sn='instantánea fija: xmax = '+s.T.snap.xmax+', activas = {'+s.T.snap.activos.join(', ')+'}';
+      else if(s.T.nivel==='RC')sn='instantánea nueva en cada sentencia'+(s.T.snap?' (la última: xmax = '+s.T.snap.xmax+', activas = {'+s.T.snap.activos.join(', ')+'})':'');
+      else sn='la instantánea se toma con la primera sentencia';
+    }
+    p.appendChild(h('div','snap',sn));
+    const b=h('div','b');
+    const act=!!s.T&&M.estado[s.T.xid]==='activa',lib=!s.pend;
+    const mk=(t,a,ok)=>{const bt=h('button',null,t);bt.type='button';bt.disabled=!ok;bt.addEventListener('click',()=>accion(n,a));b.appendChild(bt);};
+    mk('BEGIN','begin',!act);
+    mk('SELECT','sel',act&&lib&&!s.T.fallida);
+    mk('UPDATE +0,25','upd',act&&lib&&!s.T.fallida);
+    mk('COMMIT','commit',act&&lib);
+    mk('ROLLBACK','rollback',act&&lib);
+    p.appendChild(b);p.appendChild(h('div','msg',s.msg));
+    tx.appendChild(p);
+  });
+  const cv=$('#c12l3-ver');cv.textContent='';
+  const t=h('table','c12l3-t'),th=h('tr');
+  ['versión','xmin','xmax','precio','quién creó (xmin)'].forEach(c=>th.appendChild(h('th',null,c)));
+  NOM.forEach(n=>th.appendChild(h('th',null,'la ve '+n)));t.appendChild(th);
+  const acts=NOM.map(n=>E.t[n].T);
+  const nom=x=>x===148?'carga inicial':(M.estado[x]==='confirmada'?'confirmada':(M.estado[x]==='abortada'?'abortada':'en curso'))+' ('+(M.porXid[x]?M.porXid[x].nombre:'?')+')';
+  M.tablas.productos.filas[0].versiones.forEach(v=>{
+    const muerta=(v.xmax!=null&&M.estado[v.xmax]==='confirmada'&&!v.solo)||M.estado[v.xmin]==='abortada';
+    const tr=h('tr',muerta?'muerta':'');
+    tr.appendChild(h('td',null,'v'+v.id));tr.appendChild(h('td',null,v.xmin));tr.appendChild(h('td',null,v.xmax==null||v.solo?'0':v.xmax));
+    tr.appendChild(h('td',null,fmt(v.v.precio)));tr.appendChild(h('td','mu',nom(v.xmin)+(v.xmax!=null&&!v.solo?'; la reemplazó '+nom(v.xmax):'')));
+    NOM.forEach((n,i)=>{const T=acts[i],td=h('td');
+      if(!T||M.estado[T.xid]!=='activa'){td.className='no';td.textContent='—';}
+      else{const ve=M.visible(v,T,M.snapHipotetica(T));td.className=ve?'si':'no';td.textContent=ve?'sí':'no';}
+      tr.appendChild(td);});
+    t.appendChild(tr);});
+  cv.appendChild(t);
+  const o=$('#c12l3-out');o.textContent='';const sp=h('span');
+  sp.innerHTML=E.nota||'Prueba esto: empieza T1 y T2; en T2 haz UPDATE y COMMIT; en T1 haz SELECT. Con READ COMMITTED, T1 ve el precio nuevo; con REPEATABLE READ (y después de haber leído una vez) sigue viendo el viejo. Los números «xid» son los de transacción; la columna «la ve» muestra, para cada transacción activa, qué versión devolvería hoy su SELECT.';
+  o.appendChild(sp);
+}
+function reinicia(){nuevo();pinta();}
+$('#c12l3-rs').addEventListener('click',reinicia);
+$('#c12l3-vac').addEventListener('click',vacuum);
+let pgdb=null;
+raiz.querySelectorAll('.c12l3-ej button').forEach(b=>b.addEventListener('click',()=>{$('#c12l3-sql').value=b.dataset.sql;ejecutaPG();}));
+function decirPG(t){const o=$('#c12l3-pgout');o.textContent='';const s=h('span',null,t);o.appendChild(s);}
+async function ejecutaPG(){
+  try{
+    if(!pgdb){decirPG('Descargando PostgreSQL… (unos 3 MB, tarda unos segundos)');const bd=await bdListo();pgdb=await bd.pg();}
+    const bd=window.bdSQL,r=await bd.correrPG(pgdb,$('#c12l3-sql').value);
+    bd.tabla($('#c12l3-res'),r);
+    if(r.error)decirPG('PostgreSQL rechazó la sentencia: '+r.error);
+    else{const u=r.resultados[r.resultados.length-1];decirPG(u?('Volvieron '+u.filas.length+' fila(s) en '+r.ms.toFixed(1)+' ms.'):('Listo: '+r.cambios+' fila(s) cambiadas.'));}
+  }catch(e){decirPG('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+}
+$('#c12l3-pg').addEventListener('click',ejecutaPG);
+reinicia();
+})();
+</script>
+</body>
+</html>

@@ -471,3 +471,14 @@ details.pista,details.solucion{margin-top:-8px}
 /* ---- Propio de este curso ---- */
 /* Tabla de contenido: separa cada capítulo */
 [data-page="temario"] .prose h3{margin-top:2rem;padding-top:1.4rem;border-top:1px solid var(--line)}
+
+/* Resultados de SQL en los laboratorios (los dibuja bdSQL.tabla de assets/bd.js) */
+.bd-tabla-caja{max-width:100%;overflow-x:auto;max-height:22rem;overflow-y:auto;border:1px solid var(--line);border-radius:6px;margin:.5rem 0}
+.bd-tabla{border-collapse:collapse;font-variant-ligatures:none;font-family:var(--f-mono);font-size:.82rem;width:max-content;min-width:100%}
+.bd-tabla th,.bd-tabla td{padding:.3rem .6rem;border-bottom:1px solid var(--line);text-align:left;white-space:pre}
+.bd-tabla th{position:sticky;top:0;background:var(--card);font-weight:600}
+.bd-tabla td.bd-num{text-align:right;font-variant-numeric:tabular-nums}
+.bd-tabla td.bd-null{color:var(--muted);font-style:italic}
+.bd-vacio{color:var(--muted);font-size:.85rem;margin:.4rem 0}
+/* Editor de SQL de los laboratorios */
+.bd-editor{width:100%;font-variant-ligatures:none;min-height:6.5rem;font-family:var(--f-mono);font-size:.88rem;line-height:1.45;padding:.6rem;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);resize:vertical;box-sizing:border-box}

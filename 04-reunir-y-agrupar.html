@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reunir y agrupar · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="reunir-y-agrupar">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 04 DE 14</span><h1>Reunir tablas y agrupar</h1><p class="lede">Casi ningún reporte sale de una sola tabla. «Ventas por sucursal y por mes» necesita pedidos, sus líneas de detalle y las sucursales, y después sumar. Este capítulo enseña las dos herramientas que lo hacen posible: la reunión (JOIN), que pega filas de tablas distintas, y la agrupación (GROUP BY), que las colapsa en totales. También muestra las subconsultas y, sobre todo, los errores que hacen que una consulta corra sin quejarse y responda otra pregunta.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Reunir dos tablas: <code>INNER JOIN</code> y la condición de reunión</h2><div class="prose"><p>En la base de Café Ejemplo, un pedido no guarda el nombre de su sucursal: guarda solo <code>sucursal_id</code>, un número. Los nombres viven una sola vez, en la tabla <code>sucursales</code>. Es a propósito (el <a href="08-normalizacion.html">capítulo 8</a> explica por qué): si el nombre de «Café Ejemplo Centro» estuviera copiado en 494 pedidos, cambiarlo exigiría tocar 494 filas. Pero ese orden tiene un costo: para ver el nombre al lado del pedido hay que <b>volver a pegar</b> las dos tablas.</p></div><div class="analogia"><b>Imagínalo así</b><p>Es la función <code>BUSCARV</code> (<i>VLOOKUP</i>) de una hoja de cálculo, pero para todas las filas a la vez y sin arrastrar fórmulas. Tienes una lista de pedidos con un número de sucursal y otra lista con la ficha de cada sucursal: para cada pedido, buscas la ficha cuyo número coincide y pegas los datos al lado. Cada línea del resultado es un pedido con su ficha. Si un pedido apuntara a una sucursal que no existe, no habría ficha que pegar.</p></div><div class="prose"><p>Eso es una <b>reunión</b> (<i>join</i>) y se escribe con <code>JOIN</code> más una <b>condición de reunión</b> (<i>join condition</i>) en <code>ON</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT p.id, p.fecha, s.nombre</span>
+<span class="ln">FROM pedidos p</span>
+<span class="ln">JOIN sucursales s ON s.id = p.sucursal_id;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>JOIN</code> solo, sin adjetivo, es la reunión <b>interna</b> (<code>INNER JOIN</code>): para cada fila de <code>pedidos</code> busca las filas de <code>sucursales</code> que cumplen la condición, y produce una fila de resultado por cada pareja. Dos detalles de la consulta: <code>p</code> y <code>s</code> son <b>alias de tabla</b> (<i>table aliases</i>), apodos cortos que hacen falta para decir de cuál tabla es cada columna (las dos tienen una columna <code>id</code>), y la condición compara la <b>clave foránea</b> <code>p.sucursal_id</code> con la <b>clave primaria</b> <code>s.id</code>, las dos piezas del <a href="02-modelo-relacional.html">modelo relacional</a>.</p></div><figure class="fig fig-esquema" id="04-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 450" style="min-width:720px" role="img" aria-label="INNER JOIN de pedidos con sucursales. A la izquierda cuatro pedidos de ejemplo: el 1001 de la sucursal 1, el 1006 de la 2, el 1007 y el 1008 de la 3. A la derecha las seis sucursales. La condición p.sucursal_id = s.id une cada pedido con su sucursal mediante una línea. Abajo, el resultado de cuatro filas con el pedido, el id y el nombre de la sucursal. Las sucursales 4, 5 y 6 no tienen pareja en esta muestra y no aparecen en el resultado." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s041-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s041-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s041-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s041-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s041-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s041-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">INNER JOIN: CADA FILA SE UNE CON LA QUE CUMPLE LA CONDICIÓN</text>
+<text x="20" y="52" class="t t-xs t-b t-m" text-anchor="start">pedidos p (muestra)</text>
+<rect x="20" y="60" width="70" height="26" rx="3" class="c-fis"/>
+<text x="55.0" y="77.0" class="t t-xs t-b" text-anchor="middle">id</text>
+<rect x="90" y="60" width="100" height="26" rx="3" class="c-fis"/>
+<text x="140.0" y="77.0" class="t t-xs t-b" text-anchor="middle">sucursal_id</text>
+<rect x="20" y="86" width="70" height="26" rx="3" class="caja"/>
+<text x="55.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">1001</text>
+<rect x="90" y="86" width="100" height="26" rx="3" class="caja"/>
+<text x="140.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">1</text>
+<rect x="20" y="112" width="70" height="26" rx="3" class="caja"/>
+<text x="55.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">1006</text>
+<rect x="90" y="112" width="100" height="26" rx="3" class="caja"/>
+<text x="140.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">2</text>
+<rect x="20" y="138" width="70" height="26" rx="3" class="caja"/>
+<text x="55.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">1007</text>
+<rect x="90" y="138" width="100" height="26" rx="3" class="caja"/>
+<text x="140.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="20" y="164" width="70" height="26" rx="3" class="caja"/>
+<text x="55.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">1008</text>
+<rect x="90" y="164" width="100" height="26" rx="3" class="caja"/>
+<text x="140.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">3</text>
+<text x="450" y="52" class="t t-xs t-b t-m" text-anchor="start">sucursales s</text>
+<rect x="450" y="60" width="40" height="26" rx="3" class="c-fis"/>
+<text x="470.0" y="77.0" class="t t-xs t-b" text-anchor="middle">id</text>
+<rect x="490" y="60" width="190" height="26" rx="3" class="c-fis"/>
+<text x="585.0" y="77.0" class="t t-xs t-b" text-anchor="middle">nombre</text>
+<rect x="450" y="86" width="40" height="26" rx="3" class="caja"/>
+<text x="470.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">1</text>
+<rect x="490" y="86" width="190" height="26" rx="3" class="caja"/>
+<text x="585.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Centro</text>
+<rect x="450" y="112" width="40" height="26" rx="3" class="caja"/>
+<text x="470.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">2</text>
+<rect x="490" y="112" width="190" height="26" rx="3" class="caja"/>
+<text x="585.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Puerto</text>
+<rect x="450" y="138" width="40" height="26" rx="3" class="caja"/>
+<text x="470.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="490" y="138" width="190" height="26" rx="3" class="caja"/>
+<text x="585.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Mirador</text>
+<rect x="450" y="164" width="40" height="26" rx="3" class="caja" style="opacity:0.45"/>
+<text x="470.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">4</text>
+<rect x="490" y="164" width="190" height="26" rx="3" class="caja" style="opacity:0.45"/>
+<text x="585.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo San Rafael</text>
+<rect x="450" y="190" width="40" height="26" rx="3" class="caja" style="opacity:0.45"/>
+<text x="470.0" y="207.0" class="t t-xs t-mono" text-anchor="middle">5</text>
+<rect x="490" y="190" width="190" height="26" rx="3" class="caja" style="opacity:0.45"/>
+<text x="585.0" y="207.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Bellavista</text>
+<rect x="450" y="216" width="40" height="26" rx="3" class="caja" style="opacity:0.45"/>
+<text x="470.0" y="233.0" class="t t-xs t-mono" text-anchor="middle">6</text>
+<rect x="490" y="216" width="190" height="26" rx="3" class="caja" style="opacity:0.45"/>
+<text x="585.0" y="233.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Los Cedros</text>
+<line x1="192" y1="99" x2="448" y2="99" class="ln s-red" marker-end="url(#s041-red)" style="stroke-width:1.8"/>
+<line x1="192" y1="125" x2="448" y2="125" class="ln s-red" marker-end="url(#s041-red)" style="stroke-width:1.8"/>
+<line x1="192" y1="151" x2="448" y2="151" class="ln s-red" marker-end="url(#s041-red)" style="stroke-width:1.8"/>
+<line x1="192" y1="177" x2="448" y2="151" class="ln s-red" marker-end="url(#s041-red)" style="stroke-width:1.8"/>
+<text x="320" y="85" class="t t-xs t-m" text-anchor="middle">p.sucursal_id = s.id</text>
+<text x="450" y="262" class="t t-s t-m" text-anchor="start">Las sucursales 4, 5 y 6 no tienen pedidos en esta muestra:</text>
+<text x="450" y="278" class="t t-s t-m" text-anchor="start">sin pareja, no aparecen en el resultado.</text>
+<text x="20" y="266" class="t t-xs t-b t-m" text-anchor="start">RESULTADO (4 filas)</text>
+<rect x="20" y="274" width="70" height="26" rx="3" class="c-apl"/>
+<text x="55.0" y="291.0" class="t t-xs t-b" text-anchor="middle">p.id</text>
+<rect x="90" y="274" width="50" height="26" rx="3" class="c-apl"/>
+<text x="115.0" y="291.0" class="t t-xs t-b" text-anchor="middle">s.id</text>
+<rect x="140" y="274" width="190" height="26" rx="3" class="c-apl"/>
+<text x="235.0" y="291.0" class="t t-xs t-b" text-anchor="middle">s.nombre</text>
+<rect x="20" y="300" width="70" height="26" rx="3" class="caja"/>
+<text x="55.0" y="317.0" class="t t-xs t-mono" text-anchor="middle">1001</text>
+<rect x="90" y="300" width="50" height="26" rx="3" class="caja"/>
+<text x="115.0" y="317.0" class="t t-xs t-mono" text-anchor="middle">1</text>
+<rect x="140" y="300" width="190" height="26" rx="3" class="caja"/>
+<text x="235.0" y="317.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Centro</text>
+<rect x="20" y="326" width="70" height="26" rx="3" class="caja"/>
+<text x="55.0" y="343.0" class="t t-xs t-mono" text-anchor="middle">1006</text>
+<rect x="90" y="326" width="50" height="26" rx="3" class="caja"/>
+<text x="115.0" y="343.0" class="t t-xs t-mono" text-anchor="middle">2</text>
+<rect x="140" y="326" width="190" height="26" rx="3" class="caja"/>
+<text x="235.0" y="343.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Puerto</text>
+<rect x="20" y="352" width="70" height="26" rx="3" class="caja"/>
+<text x="55.0" y="369.0" class="t t-xs t-mono" text-anchor="middle">1007</text>
+<rect x="90" y="352" width="50" height="26" rx="3" class="caja"/>
+<text x="115.0" y="369.0" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="140" y="352" width="190" height="26" rx="3" class="caja"/>
+<text x="235.0" y="369.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Mirador</text>
+<rect x="20" y="378" width="70" height="26" rx="3" class="caja"/>
+<text x="55.0" y="395.0" class="t t-xs t-mono" text-anchor="middle">1008</text>
+<rect x="90" y="378" width="50" height="26" rx="3" class="caja"/>
+<text x="115.0" y="395.0" class="t t-xs t-mono" text-anchor="middle">3</text>
+<rect x="140" y="378" width="190" height="26" rx="3" class="caja"/>
+<text x="235.0" y="395.0" class="t t-xs t-mono" text-anchor="middle">Café Ejemplo Mirador</text>
+<rect x="360" y="296" width="480" height="104" rx="6" class="caja"/>
+<text x="376" y="318" class="t t-b" text-anchor="start">Cómo lo hace</text>
+<text x="376" y="336" class="t t-s t-mono" text-anchor="start">SELECT p.id, s.id, s.nombre</text>
+<text x="376" y="352" class="t t-s t-mono" text-anchor="start">FROM pedidos p</text>
+<text x="376" y="368" class="t t-s t-mono" text-anchor="start">JOIN sucursales s ON s.id = p.sucursal_id;</text>
+<text x="376" y="390" class="t t-s k-apl" text-anchor="start">Una fila sin pareja, de cualquier lado, desaparece.</text>
+</svg></div><figcaption><b><code>INNER JOIN</code> con cuatro pedidos.</b> A la izquierda, cuatro filas de <code>pedidos</code> con su <code>sucursal_id</code>; a la derecha, las seis sucursales. Cada línea une un pedido con la sucursal cuyo <code>id</code> coincide. Abajo, el resultado: cuatro filas, cada una con el pedido y el nombre de su sucursal. Las sucursales sin ningún pedido de la muestra no aparecen.</figcaption></figure><div class="prose"><p>En el álgebra relacional del capítulo 2 la reunión es el operador ⋈ (el <b>producto cartesiano</b>, <i>Cartesian product</i>, de las dos tablas seguido de una selección: <i>«todas las parejas posibles, y de ellas me quedo con las que cumplen la condición»</i>). Ese es el modelo mental correcto, aunque el motor no la ejecuta así: no construye el producto entero, sino que busca parejas con algoritmos más baratos (los ciclos anidados o <i>nested loop</i>, las tablas hash o <i>hash join</i> y el ordenamiento por mezcla o <i>merge join</i>), que veremos en el <a href="10-ejecucion-de-consultas.html">capítulo 10</a>. Y para el que quiera la versión matemática, una reunión es una <b>relación n-aria</b> sobre varios conjuntos: <a href="https://aaramirez.github.io/matematicas-discretas/06-relaciones.html" target="_blank" rel="noopener">Matemáticas discretas, relaciones</a>.</p><p>Se pueden encadenar tantas reuniones como haga falta, una tras otra. Para saber qué productos y de qué categoría tiene el pedido 1001:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT d.pedido_id, pr.nombre AS producto, c.nombre AS categoria, d.cantidad, d.precio_unitario</span>
+<span class="ln">FROM detalle_pedido d</span>
+<span class="ln">JOIN productos pr  ON pr.id = d.producto_id</span>
+<span class="ln">JOIN categorias c  ON c.id  = pr.categoria_id</span>
+<span class="ln">WHERE d.pedido_id = 1001;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Devuelve dos filas: Café frío (Bebidas frías, 1 × 3,25) y Galleta de avena (Pastelería, 1 × 1,25). Cada <code>JOIN</code> agrega una tabla a la derecha de lo que ya hay. Se lee de arriba abajo: «las líneas del pedido 1001, con su producto, y con la categoría de ese producto».</p><p>Tres reglas de buena conducta. <b>Primera</b>: pon la condición en <code>ON</code> y los filtros en <code>WHERE</code>. En una reunión interna dan el mismo resultado, pero <code>ON</code> dice «cómo se relacionan» y <code>WHERE</code> dice «cuáles me interesan», y en las reuniones externas (sección siguiente) la diferencia importa. <b>Segunda</b>: escribe siempre la condición de la reunión, siempre con la clave que relaciona las tablas. <b>Tercera</b>: evita <code>NATURAL JOIN</code>, que reúne por todas las columnas que se llamen igual, sin que lo veas, y se rompe el día que alguien agregue una columna. Existe también <code>JOIN … USING (columna)</code>, útil cuando las dos tablas llaman igual a la columna de unión, y la sintaxis antigua con coma (<code>FROM pedidos p, sucursales s WHERE …</code>), que funciona pero invita al error de la sección 7.</p></div></section>
+<section><h2>Reuniones externas: <code>LEFT</code>, <code>RIGHT</code> y <code>FULL</code>, y las filas que no tienen pareja</h2><div class="prose"><p>La reunión interna tiene una consecuencia que pasa inadvertida: <b>las filas sin pareja desaparecen.</b> Si preguntas «¿cuántos pedidos tiene cada sucursal?» con un <code>INNER JOIN</code> de <code>sucursales</code> y <code>pedidos</code>, Los Cedros no aparece: abrió en abril de 2026 y no tiene pedidos, así que ninguna fila de <code>pedidos</code> la apunta. Pero la gerencia quiere ver las seis sucursales, con un cero en la que no ha vendido. Para eso están las <b>reuniones externas</b> (<i>outer joins</i>).</p><p><code>LEFT JOIN</code> conserva <b>todas</b> las filas de la tabla de la izquierda (la que se nombra primero), tengan pareja o no. Cuando no hay pareja, las columnas de la tabla derecha se rellenan con <b>NULL</b>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT s.nombre, COUNT(p.id) AS pedidos</span>
+<span class="ln">FROM sucursales s</span>
+<span class="ln">LEFT JOIN pedidos p ON p.sucursal_id = s.id</span>
+<span class="ln">GROUP BY s.id, s.nombre;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Contando todos los pedidos, pagados y anulados, la sucursal de Centro muestra 494, Puerto 392, Mirador 354, San Rafael 257, Bellavista 303 y Los Cedros 0 (el reporte de ventas de la sección 5 cuenta solo los pagados, por eso allí salen 486, 387, 346, 253 y 293). Observa que se cuenta <code>COUNT(p.id)</code> y no <code>COUNT(*)</code>: la fila de Los Cedros existe (con NULL en todo <code>p</code>), así que <code>COUNT(*)</code> la contaría como 1; <code>COUNT(p.id)</code> ignora los NULL y cuenta 0. Esa es la forma correcta de contar «cuántas parejas».</p><p>Las variantes son simétricas. <code>RIGHT JOIN</code> conserva todas las filas de la derecha y <code>FULL JOIN</code>, las de los dos lados. <code>RIGHT</code> es un <code>LEFT</code> con las tablas intercambiadas, y casi nadie lo usa: se reescribe cambiando el orden. <code>FULL JOIN</code> existe en PostgreSQL, SQL Server y, desde 2022 (versión 3.39), en SQLite; <b>MySQL no lo tiene</b>, y se imita con un <code>UNION</code> de un <code>LEFT</code> y un <code>RIGHT</code> (el <code>UNION</code> está en el <a href="05-sql-avanzado.html">capítulo 5</a>).</p><p>La base de Café Ejemplo tiene el caso perfecto para las tres, porque hay filas sin pareja <b>en los dos lados</b> entre <code>clientes</code> y <code>pedidos</code>:</p><ul><li>Hay <b>2 clientes que nunca compraron</b> (el 51, Benjamín Montes, y el 60, Arturo Cárdenas): están en <code>clientes</code> y ningún pedido los apunta.</li><li>Hay <b>982 pedidos sin cliente</b> (venta de mostrador, <code>cliente_id</code> NULL): están en <code>pedidos</code> y no apuntan a ningún cliente.</li><li>Hay <b>818 parejas</b> cliente-pedido.</li></ul></div><figure class="fig fig-comparacion" id="04-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:720px" role="img" aria-label="Las reuniones externas con las tablas clientes y pedidos de Café Ejemplo. Hay tres bloques: 2 clientes sin pedidos (el 51 y el 60), 818 parejas cliente-pedido y 982 pedidos sin cliente (venta de mostrador). INNER JOIN conserva solo las 818 parejas. LEFT JOIN conserva los clientes sin pedidos y las parejas, 820 filas. RIGHT JOIN conserva las parejas y los pedidos sin cliente, 1800 filas. FULL JOIN conserva los tres bloques, 1802 filas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s042-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s042-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s042-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s042-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s042-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s042-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CLIENTES c Y PEDIDOS p: LOS TRES BLOQUES Y LO QUE CONSERVA CADA REUNIÓN</text>
+<rect x="40" y="60" width="150" height="84" rx="6" class="c-apl"/>
+<text x="115.0" y="88" class="t t-s t-b" text-anchor="middle">Clientes sin pedidos</text>
+<text x="115.0" y="110" class="t t-b" text-anchor="middle">2 clientes</text>
+<text x="115.0" y="128" class="t t-xs t-m" text-anchor="middle">(el 51 y el 60)</text>
+<rect x="190" y="60" width="350" height="84" rx="6" class="c-red"/>
+<text x="365.0" y="88" class="t t-s t-b" text-anchor="middle">Parejas cliente - pedido</text>
+<text x="365.0" y="110" class="t t-b" text-anchor="middle">818 filas</text>
+<text x="365.0" y="128" class="t t-xs t-m" text-anchor="middle">p.cliente_id = c.id</text>
+<rect x="540" y="60" width="280" height="84" rx="6" class="c-tra"/>
+<text x="680.0" y="88" class="t t-s t-b" text-anchor="middle">Pedidos sin cliente</text>
+<text x="680.0" y="110" class="t t-b" text-anchor="middle">982 pedidos</text>
+<text x="680.0" y="128" class="t t-xs t-m" text-anchor="middle">(mostrador: cliente_id NULL)</text>
+<text x="40" y="52" class="t t-xs t-b t-m" text-anchor="start">c solo</text>
+<text x="190" y="52" class="t t-xs t-b t-m" text-anchor="start">c y p</text>
+<text x="540" y="52" class="t t-xs t-b t-m" text-anchor="start">p solo</text>
+<rect x="190" y="178" width="350" height="16" rx="8" class="c-fis"/>
+<text x="200" y="190" class="t t-xs t-b" text-anchor="start">INNER JOIN</text>
+<text x="200" y="210" class="t t-s" text-anchor="start">818 filas: solo las parejas</text>
+<rect x="40" y="228" width="500" height="16" rx="8" class="c-fis"/>
+<text x="50" y="240" class="t t-xs t-b" text-anchor="start">LEFT JOIN</text>
+<text x="50" y="260" class="t t-s" text-anchor="start">820 filas: todos los clientes; el pedido queda en NULL si no hay</text>
+<rect x="190" y="278" width="630" height="16" rx="8" class="c-fis"/>
+<text x="200" y="290" class="t t-xs t-b" text-anchor="start">RIGHT JOIN</text>
+<text x="200" y="310" class="t t-s" text-anchor="start">1.800 filas: todos los pedidos; el cliente queda en NULL si no hay</text>
+<rect x="40" y="328" width="780" height="16" rx="8" class="c-fis"/>
+<text x="50" y="340" class="t t-xs t-b" text-anchor="start">FULL JOIN</text>
+<text x="50" y="360" class="t t-s" text-anchor="start">1.802 filas: todo lo de los dos lados</text>
+<text x="20" y="398" class="t t-s t-m" text-anchor="start">Las cuentas salen de la base completa: 818 + 2 = 820; 818 + 982 = 1.800; 818 + 2 + 982 = 1.802.</text>
+</svg></div><figcaption><b>Los tres bloques y lo que conserva cada reunión.</b> Entre <code>clientes</code> y <code>pedidos</code> hay tres tipos de filas: 2 clientes sin pedidos, 818 parejas y 982 pedidos sin cliente. <code>INNER JOIN</code> conserva solo las parejas (818); <code>LEFT JOIN</code> agrega los clientes sin pedidos (820); <code>RIGHT JOIN</code>, los pedidos sin cliente (1.800); <code>FULL JOIN</code>, todo (1.802).</figcaption></figure><div class="prose"><p>Una técnica que verás en todas partes aprovecha los NULL: para encontrar las filas <b>sin pareja</b> se hace un <code>LEFT JOIN</code> y se queda con las que tienen NULL del otro lado. Se llama <b>anti-reunión</b> (<i>anti-join</i>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT c.id, c.nombre</span>
+<span class="ln">FROM clientes c</span>
+<span class="ln">LEFT JOIN pedidos p ON p.cliente_id = c.id</span>
+<span class="ln">WHERE p.id IS NULL;      -- los clientes 51 y 60</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se pregunta por <code>p.id IS NULL</code> (la clave primaria, que en una fila real nunca es NULL), no por otra columna que pudiera ser NULL de verdad. Y hay una trampa clásica con los filtros. Si quieres contar solo los pedidos <b>pagados</b> por sucursal y pones <code>WHERE p.estado = 'pagado'</code>, el <code>WHERE</code> se aplica <b>después</b> de la reunión: la fila de Los Cedros tiene <code>p.estado</code> NULL, la comparación da desconocido (la lógica de tres valores del <a href="02-modelo-relacional.html">capítulo 2</a>) y la fila se descarta; Los Cedros desaparece otra vez, y la reunión externa se volvió interna sin avisar. La solución es mover el filtro a la condición de la reunión:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">FROM sucursales s</span>
+<span class="ln">LEFT JOIN pedidos p ON p.sucursal_id = s.id AND p.estado = 'pagado'</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con el filtro en <code>ON</code>, el motor busca solo pedidos pagados al formar las parejas y, si no encuentra ninguno, conserva igual la sucursal con NULL. Con el filtro en <code>WHERE</code>, devuelve 5 sucursales; con el filtro en <code>ON</code>, las 6. <b>Regla:</b> en un <code>LEFT JOIN</code>, los filtros sobre la tabla de la derecha van en el <code>ON</code>.</p></div><div class="lab" id="04-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Diagrama de reunión: elige el tipo de <code>JOIN</code> y mira qué filas de cada tabla sobreviven y cuáles quedan con NULL</h3></div><p class="hint">Cambia el tipo de reunión y mira qué filas de clientes y de pedidos se conservan (azul), cuáles se rellenan con NULL (rosa) y cuáles se pierden (apagadas), con la tabla resultado debajo. Después cambia la condición por una equivocada, como <code>p.id = c.id</code>, y comprueba que la consulta corre igual pero las parejas no significan nada. El botón de abajo repite las cuatro reuniones con la base completa: 818, 820, 1.800 y 1.802 filas.</p><style>
+[id="04-lab-1"] .c4l1-fila{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+[id="04-lab-1"] .c4l1-fila label{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="04-lab-1"] .c4l1-fila select{width:auto;min-width:11rem}
+[id="04-lab-1"] .c4l1-sql{font:500 .88rem var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+[id="04-lab-1"] .c4l1-fig{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:6px;overflow-x:auto}
+[id="04-lab-1"] .c4l1-fig svg{display:block;width:100%;min-width:520px;height:auto;font-family:var(--f-display)}
+[id="04-lab-1"] .c4l1-fig .fila{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+[id="04-lab-1"] .c4l1-fig .vive{fill:var(--accent-soft);stroke:var(--accent)}
+[id="04-lab-1"] .c4l1-fig .nul{fill:var(--warm-soft);stroke:var(--warm)}
+[id="04-lab-1"] .c4l1-fig .muere{opacity:.35}
+[id="04-lab-1"] .c4l1-fig text{fill:var(--ink);font-size:12px;font-family:var(--f-mono)}
+[id="04-lab-1"] .c4l1-fig text.cab{font:700 11px var(--f-display);fill:var(--muted);letter-spacing:.08em}
+[id="04-lab-1"] .c4l1-fig .par{stroke:var(--accent);stroke-width:2;fill:none}
+[id="04-lab-1"] .c4l1-fig .par.leve{stroke:var(--muted);stroke-width:1;opacity:.45}
+[id="04-lab-1"] .c4l1-res table{border-collapse:collapse;font:500 .84rem var(--f-mono);width:max-content;min-width:100%}
+[id="04-lab-1"] .c4l1-res th,[id="04-lab-1"] .c4l1-res td{padding:.28rem .6rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+[id="04-lab-1"] .c4l1-res th{background:var(--card);font-weight:700}
+[id="04-lab-1"] .c4l1-res td.n{color:var(--warm);font-style:italic;background:var(--warm-soft)}
+[id="04-lab-1"] .c4l1-res{max-height:20rem;overflow:auto;border:1px solid var(--line);border-radius:8px}
+</style>
+<div class="c4l1-fila">
+  <label>Tipo de reunión
+    <select id="c4l1-tipo">
+      <option value="INNER">INNER JOIN</option>
+      <option value="LEFT" selected>LEFT JOIN</option>
+      <option value="RIGHT">RIGHT JOIN</option>
+      <option value="FULL">FULL JOIN</option>
+      <option value="CROSS">CROSS JOIN (sin condición)</option>
+    </select>
+  </label>
+  <label>Condición de reunión
+    <select id="c4l1-cond">
+      <option value="ok" selected>p.cliente_id = c.id (la correcta)</option>
+      <option value="mal1">p.sucursal_id = c.id (columnas que no se corresponden)</option>
+      <option value="mal2">p.id = c.id (otra equivocación)</option>
+    </select>
+  </label>
+</div>
+<pre class="c4l1-sql" id="c4l1-sql"></pre>
+<div class="c4l1-fig" id="c4l1-fig" role="img" aria-label="Las cinco filas de clientes a la izquierda y las seis de pedidos a la derecha, unidas por líneas donde la condición de reunión se cumple"></div>
+<div class="c4l1-res" id="c4l1-res"></div>
+<div class="btns"><button type="button" class="primary" id="c4l1-real">Contar con la base completa (SQLite)</button></div>
+<div class="readout texto" id="c4l1-out" aria-live="polite"></div>
+<p class="hint">Cinco clientes y seis pedidos reales de Café Ejemplo: los clientes 51 y 60 nunca compraron, y los pedidos 1004 y 1008 son de mostrador (sin cliente). Azul: la fila sobrevive en el resultado. Rosa: completa con NULL. Apagada: se pierde. El botón ejecuta las mismas reuniones sobre las tablas completas, con la condición correcta.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Encuentra a los clientes sin pedidos y cuenta los pedidos de mostrador</h3></div><p>Vas a ejecutar tres reuniones sobre la base de Café Ejemplo y comprobar las cifras de esta sección. Necesitas la base <code>cafeteria.db</code> de la práctica del capítulo 1 (carpeta <code>bd</code>). Solo lee datos: no modifica nada. Ejecútalos desde la carpeta <code>bd</code>.</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT c.id, c.nombre FROM clientes c LEFT JOIN pedidos p ON p.cliente_id = c.id WHERE p.id IS NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes c JOIN pedidos p ON p.cliente_id = c.id;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes c RIGHT JOIN pedidos p ON p.cliente_id = c.id;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes c FULL JOIN pedidos p ON p.cliente_id = c.id;"</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Si no tienes la línea de órdenes <code>sqlite3</code>, guarda este programa como <code>reuniones.py</code> en la carpeta <code>bd</code> y córrelo con <code>python reuniones.py</code> (<code>python3</code> en macOS y Linux):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect("cafeteria.db")</span>
+<span class="ln">print("versión de SQLite:", sqlite3.sqlite_version)</span>
+<span class="ln">print(db.execute("SELECT c.id, c.nombre FROM clientes c LEFT JOIN pedidos p ON p.cliente_id = c.id WHERE p.id IS NULL").fetchall())</span>
+<span class="ln">for tipo in ("INNER", "LEFT", "RIGHT", "FULL"):</span>
+<span class="ln">    n = db.execute(f"SELECT COUNT(*) FROM clientes c {tipo} JOIN pedidos p ON p.cliente_id = c.id").fetchone()[0]</span>
+<span class="ln">    print(tipo, n)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Qué observar:</b> que la primera consulta devuelve a los clientes 51 y 60, y que las cuentas son 818 (<code>INNER</code>), 820 (<code>LEFT</code>, que suma los 2 clientes sin pedidos), 1.800 (<code>RIGHT</code>, que suma los 982 pedidos de mostrador) y 1.802 (<code>FULL</code>). Si tu SQLite es anterior a la versión 3.39 (2022), <code>RIGHT</code> y <code>FULL</code> darán error de sintaxis: actualiza <code>sqlite3</code> o usa los laboratorios del curso, que corren una versión reciente.</p></div></section>
+<section><h2>Autorreunión: el empleado y su jefe</h2><div class="prose"><p>A veces las filas que hay que emparejar están en <b>la misma tabla</b>. En <code>empleados</code>, cada fila tiene un <code>jefe_id</code> que apunta al <code>id</code> de otro empleado: el organigrama de Café Ejemplo (21 personas en cuatro niveles) está guardado en una sola tabla. Para mostrar cada empleado junto al nombre de su jefe hay que reunir <code>empleados</code> consigo misma: una <b>autorreunión</b> (<i>self join</i>).</p></div><div class="analogia"><b>Imagínalo así</b><p>Es como una libreta de direcciones donde cada contacto anota «mi jefe es el contacto número 4». Para escribir «Daniel Soto, jefe: Manuel Ochoa» necesitas dos copias de la libreta abiertas a la vez: una para leer al empleado y otra para buscar a su jefe por número. La autorreunión es eso: la misma tabla, leída dos veces con dos apodos.</p></div><div class="prose"><p>Los <b>alias</b> pasan de cómodos a obligatorios, porque el motor necesita distinguir las dos copias: <code>e</code> para el empleado y <code>j</code> para el jefe.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT e.nombre AS empleado, j.nombre AS jefe</span>
+<span class="ln">FROM empleados e</span>
+<span class="ln">LEFT JOIN empleados j ON j.id = e.jefe_id</span>
+<span class="ln">ORDER BY e.id;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-esquema" id="04-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:720px" role="img" aria-label="Autorreunión de empleados. La misma tabla aparece dos veces con dos alias: e, el empleado, y j, su jefe. La condición j.id = e.jefe_id une a cada empleado con la fila de su jefe. Teresa Ibarra, con jefe_id NULL, no tiene pareja. Javier Duarte, cuyo jefe_id es 1, se une con Teresa Ibarra. Manuel Ochoa, con jefe_id 2, se une con Javier Duarte. Daniel Soto, con jefe_id 4, se une con Manuel Ochoa. El resultado con LEFT JOIN trae las cuatro filas; con INNER JOIN solo tres." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s043-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s043-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s043-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s043-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s043-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s043-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">AUTORREUNIÓN: LA MISMA TABLA DOS VECES, UNA COMO EMPLEADO Y OTRA COMO JEFE</text>
+<text x="20" y="52" class="t t-xs t-b t-m" text-anchor="start">empleados e  (el empleado)</text>
+<rect x="20" y="60" width="40" height="26" rx="3" class="c-fis"/>
+<text x="40.0" y="77.0" class="t t-xs t-b" text-anchor="middle">id</text>
+<rect x="60" y="60" width="130" height="26" rx="3" class="c-fis"/>
+<text x="125.0" y="77.0" class="t t-xs t-b" text-anchor="middle">nombre</text>
+<rect x="190" y="60" width="70" height="26" rx="3" class="c-fis"/>
+<text x="225.0" y="77.0" class="t t-xs t-b" text-anchor="middle">jefe_id</text>
+<rect x="20" y="86" width="40" height="26" rx="3" class="caja"/>
+<text x="40.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">1</text>
+<rect x="60" y="86" width="130" height="26" rx="3" class="caja"/>
+<text x="125.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">Teresa Ibarra</text>
+<rect x="190" y="86" width="70" height="26" rx="3" class="caja"/>
+<text x="225.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">NULL</text>
+<rect x="20" y="112" width="40" height="26" rx="3" class="caja"/>
+<text x="40.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">2</text>
+<rect x="60" y="112" width="130" height="26" rx="3" class="caja"/>
+<text x="125.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">Javier Duarte</text>
+<rect x="190" y="112" width="70" height="26" rx="3" class="caja"/>
+<text x="225.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">1</text>
+<rect x="20" y="138" width="40" height="26" rx="3" class="caja"/>
+<text x="40.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">4</text>
+<rect x="60" y="138" width="130" height="26" rx="3" class="caja"/>
+<text x="125.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">Manuel Ochoa</text>
+<rect x="190" y="138" width="70" height="26" rx="3" class="caja"/>
+<text x="225.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">2</text>
+<rect x="20" y="164" width="40" height="26" rx="3" class="caja"/>
+<text x="40.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">10</text>
+<rect x="60" y="164" width="130" height="26" rx="3" class="caja"/>
+<text x="125.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">Daniel Soto</text>
+<rect x="190" y="164" width="70" height="26" rx="3" class="caja"/>
+<text x="225.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">4</text>
+<text x="500" y="52" class="t t-xs t-b t-m" text-anchor="start">empleados j  (el jefe)</text>
+<rect x="500" y="60" width="40" height="26" rx="3" class="c-fis"/>
+<text x="520.0" y="77.0" class="t t-xs t-b" text-anchor="middle">id</text>
+<rect x="540" y="60" width="130" height="26" rx="3" class="c-fis"/>
+<text x="605.0" y="77.0" class="t t-xs t-b" text-anchor="middle">nombre</text>
+<rect x="670" y="60" width="70" height="26" rx="3" class="c-fis"/>
+<text x="705.0" y="77.0" class="t t-xs t-b" text-anchor="middle">jefe_id</text>
+<rect x="500" y="86" width="40" height="26" rx="3" class="caja"/>
+<text x="520.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">1</text>
+<rect x="540" y="86" width="130" height="26" rx="3" class="caja"/>
+<text x="605.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">Teresa Ibarra</text>
+<rect x="670" y="86" width="70" height="26" rx="3" class="caja"/>
+<text x="705.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">NULL</text>
+<rect x="500" y="112" width="40" height="26" rx="3" class="caja"/>
+<text x="520.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">2</text>
+<rect x="540" y="112" width="130" height="26" rx="3" class="caja"/>
+<text x="605.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">Javier Duarte</text>
+<rect x="670" y="112" width="70" height="26" rx="3" class="caja"/>
+<text x="705.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">1</text>
+<rect x="500" y="138" width="40" height="26" rx="3" class="caja"/>
+<text x="520.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">4</text>
+<rect x="540" y="138" width="130" height="26" rx="3" class="caja"/>
+<text x="605.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">Manuel Ochoa</text>
+<rect x="670" y="138" width="70" height="26" rx="3" class="caja"/>
+<text x="705.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">2</text>
+<rect x="500" y="164" width="40" height="26" rx="3" class="caja"/>
+<text x="520.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">10</text>
+<rect x="540" y="164" width="130" height="26" rx="3" class="caja"/>
+<text x="605.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">Daniel Soto</text>
+<rect x="670" y="164" width="70" height="26" rx="3" class="caja"/>
+<text x="705.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">4</text>
+<line x1="262" y1="125" x2="498" y2="99" class="ln s-red" marker-end="url(#s043-red)" style="stroke-width:1.8"/>
+<line x1="262" y1="151" x2="498" y2="125" class="ln s-red" marker-end="url(#s043-red)" style="stroke-width:1.8"/>
+<line x1="262" y1="177" x2="498" y2="151" class="ln s-red" marker-end="url(#s043-red)" style="stroke-width:1.8"/>
+<text x="380" y="80" class="t t-xs t-m" text-anchor="middle">j.id = e.jefe_id</text>
+<text x="268" y="100" class="t t-xs k-apl" text-anchor="start">sin pareja</text>
+<text x="20" y="226" class="t t-xs t-b t-m" text-anchor="start">RESULTADO CON LEFT JOIN</text>
+<rect x="20" y="234" width="160" height="26" rx="3" class="c-apl"/>
+<text x="100.0" y="251.0" class="t t-xs t-b" text-anchor="middle">e.nombre</text>
+<rect x="180" y="234" width="160" height="26" rx="3" class="c-apl"/>
+<text x="260.0" y="251.0" class="t t-xs t-b" text-anchor="middle">j.nombre (jefe)</text>
+<rect x="20" y="260" width="160" height="26" rx="3" class="caja"/>
+<text x="100.0" y="277.0" class="t t-xs t-mono" text-anchor="middle">Teresa Ibarra</text>
+<rect x="180" y="260" width="160" height="26" rx="3" class="caja"/>
+<text x="260.0" y="277.0" class="t t-xs t-mono" text-anchor="middle">NULL</text>
+<rect x="20" y="286" width="160" height="26" rx="3" class="caja"/>
+<text x="100.0" y="303.0" class="t t-xs t-mono" text-anchor="middle">Javier Duarte</text>
+<rect x="180" y="286" width="160" height="26" rx="3" class="caja"/>
+<text x="260.0" y="303.0" class="t t-xs t-mono" text-anchor="middle">Teresa Ibarra</text>
+<rect x="20" y="312" width="160" height="26" rx="3" class="caja"/>
+<text x="100.0" y="329.0" class="t t-xs t-mono" text-anchor="middle">Manuel Ochoa</text>
+<rect x="180" y="312" width="160" height="26" rx="3" class="caja"/>
+<text x="260.0" y="329.0" class="t t-xs t-mono" text-anchor="middle">Javier Duarte</text>
+<rect x="20" y="338" width="160" height="26" rx="3" class="caja"/>
+<text x="100.0" y="355.0" class="t t-xs t-mono" text-anchor="middle">Daniel Soto</text>
+<rect x="180" y="338" width="160" height="26" rx="3" class="caja"/>
+<text x="260.0" y="355.0" class="t t-xs t-mono" text-anchor="middle">Manuel Ochoa</text>
+<text x="380" y="270" class="t t-s" text-anchor="start">Con INNER JOIN la fila de Teresa Ibarra</text>
+<text x="380" y="286" class="t t-s" text-anchor="start">desaparece: la directora general</text>
+<text x="380" y="302" class="t t-s" text-anchor="start">no tiene jefe, y sin pareja no hay fila.</text>
+<rect x="20" y="380" width="820" height="44" rx="6" class="caja"/>
+<text x="36" y="400" class="t t-s" text-anchor="start">Los alias (e y j) son obligatorios: sin ellos, «empleados.nombre» no diría de cuál de las dos copias habla.</text>
+<text x="36" y="416" class="t t-s" text-anchor="start">En toda la tabla: 21 empleados; con INNER JOIN salen 20 filas y con LEFT JOIN, 21.</text>
+</svg></div><figcaption><b>La misma tabla, dos veces.</b> Con cuatro empleados: <code>e</code> es el empleado y <code>j</code> el jefe. La condición <code>j.id = e.jefe_id</code> une a Javier Duarte (jefe_id 1) con Teresa Ibarra (id 1), a Manuel Ochoa (jefe_id 2) con Javier Duarte y a Daniel Soto (jefe_id 4) con Manuel Ochoa. Teresa Ibarra tiene <code>jefe_id</code> NULL: no tiene pareja, y por eso hace falta <code>LEFT JOIN</code> para conservarla.</figcaption></figure><div class="prose"><p>Aquí la reunión externa es indispensable. La directora general no tiene jefe (<code>jefe_id</code> es NULL), así que con <code>INNER JOIN</code> el resultado trae <b>20</b> filas y ella falta; con <code>LEFT JOIN</code> trae las <b>21</b>, y su jefe aparece como NULL. Otras cosas que se responden con la misma idea:</p><ul><li><b>Cuántas personas dependen de cada jefe:</b> <code>JOIN</code> interno, <code>GROUP BY j.id</code> y <code>COUNT(*)</code>. Javier Duarte, el jefe de operaciones, tiene 6 a su cargo (los seis gerentes); Manuel Ochoa, el gerente de Centro, tiene 3.</li><li><b>Quién gana más que su jefe:</b> se añade <code>WHERE e.salario &gt; j.salario</code>. En este organigrama no hay nadie: devuelve 0 filas.</li><li><b>Parejas de compañeros de la misma sucursal:</b> <code>JOIN empleados e2 ON e1.sucursal_id = e2.sucursal_id AND e1.id &lt; e2.id</code>. La condición <code>e1.id &lt; e2.id</code> evita emparejar a alguien consigo mismo y repetir cada pareja al revés. En Mirador salen 3 parejas, de los 3 empleados que tiene.</li></ul><p>La autorreunión llega a un solo nivel: «el jefe». ¿Y el jefe del jefe, hasta la directora? Se podrían encadenar más copias (<code>j2</code>, <code>j3</code>), pero no se sabe cuántos niveles hay. Para recorrer una jerarquía de profundidad arbitraria, SQL ofrece las consultas recursivas, que son el tema del <a href="05-sql-avanzado.html">capítulo 5</a>.</p></div></section>
+<section><h2>Agregados: <code>COUNT</code>, <code>SUM</code>, <code>AVG</code>, <code>MIN</code> y <code>MAX</code></h2><div class="prose"><p>Hasta ahora cada fila del resultado venía de filas de las tablas. Una <b>función de agregación</b> (<i>aggregate function</i>) hace otra cosa: toma <b>muchas filas</b> y devuelve <b>un solo valor</b>. Las cinco básicas:</p><div class="tbl"><table><thead><tr><th>Función</th><th>Qué devuelve</th><th>Ejemplo con Café Ejemplo</th></tr></thead><tbody><tr><td><code>COUNT(*)</code></td><td>cuántas filas</td><td>1.800 pedidos</td></tr><tr><td><code>COUNT(x)</code></td><td>cuántas filas tienen <code>x</code> no NULL</td><td>818 pedidos con <code>cliente_id</code></td></tr><tr><td><code>COUNT(DISTINCT x)</code></td><td>cuántos valores distintos</td><td>58 clientes que compraron</td></tr><tr><td><code>SUM(x)</code></td><td>la suma</td><td>570 unidades en el inventario: <code>SUM(existencias)</code></td></tr><tr><td><code>AVG(x)</code></td><td>el promedio</td><td>precio promedio de los productos: 2,67</td></tr><tr><td><code>MIN(x)</code>, <code>MAX(x)</code></td><td>el menor y el mayor</td><td>precio mínimo 1,00 (Agua mineral) y máximo 4,50 (Sándwich de pavo)</td></tr></tbody></table></div><p>Sin <code>GROUP BY</code>, un agregado <b>colapsa toda la tabla en una fila</b>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT COUNT(*) AS pedidos, MIN(fecha) AS primero, MAX(fecha) AS ultimo</span>
+<span class="ln">FROM pedidos;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Hay cuatro cosas que saber sobre los agregados, y las cuatro rompen reportes.</p><p><b>Los NULL se ignoran</b> (ya lo viste con <code>COUNT(telefono)</code> en el <a href="03-consultas-sql.html">capítulo 3</a>). <code>COUNT(cliente_id)</code> cuenta 818 y <code>COUNT(*)</code> cuenta 1.800, porque 982 pedidos no tienen cliente. <code>AVG(x)</code> es la suma de los no NULL dividida entre <b>la cantidad de no NULL</b>, no entre el total de filas: no es lo mismo que <code>SUM(x) / COUNT(*)</code>.</p><p><b>Un agregado sobre cero filas.</b> <code>COUNT</code> de ningún dato da 0, pero <code>SUM</code>, <code>AVG</code>, <code>MIN</code> y <code>MAX</code> dan <b>NULL</b>: una suma de nada no es cero, es «no hay nada que sumar». Por eso en el reporte de ventas por sucursal, Los Cedros muestra NULL, no 0. Si quieres un cero, <code>COALESCE(SUM(...), 0)</code>.</p><p><b>La división de enteros.</b> En SQLite, <code>SUM(salario) / COUNT(*)</code> da 1.302 porque los salarios se guardan como enteros y dividir enteros descarta los decimales; <code>AVG(salario)</code> da 1.302,38. (PostgreSQL, con una columna <code>NUMERIC</code>, daría decimales, pero con columnas enteras tropieza igual.) Cuando necesites un promedio con decimales, usa <code>AVG</code>, o multiplica por <code>1.0</code> antes de dividir.</p><p><b>Las ventas se calculan siempre igual.</b> Una venta es una línea de detalle: <code>cantidad * precio_unitario</code>, y solo cuentan los pedidos <b>pagados</b>. La fórmula del curso es:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT SUM(d.cantidad * d.precio_unitario) AS ventas</span>
+<span class="ln">FROM detalle_pedido d</span>
+<span class="ln">JOIN pedidos p ON p.id = d.pedido_id</span>
+<span class="ln">WHERE p.estado = 'pagado';        -- 9933.00</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El total del trimestre son <b>9.933,00 USD</b>. Si olvidas el filtro y sumas todas las líneas, da 10.120,75: los pedidos anulados se cuelan. Y si divides entre el número de pedidos pagados, 1.765, sale el <b>ticket promedio</b> de <b>5,63 USD</b> (9.933,00 / 1.765 = 5,6278). Hay que contar pedidos y no líneas: <code>COUNT(DISTINCT d.pedido_id)</code>, porque un pedido tiene varias líneas (3.179 líneas pagadas contra 1.765 pedidos). Se usa <code>precio_unitario</code>, el precio de la línea, y no <code>productos.precio</code>, porque el precio cambia: el Capuchino costaba 2,50 hasta febrero y 2,75 desde marzo, y las ventas históricas deben quedarse con el precio que se cobró.</p><p>Dos agregados más, para texto: <code>GROUP_CONCAT</code> en SQLite y MySQL (<code>STRING_AGG</code> en PostgreSQL y SQL Server) pega los valores en una sola cadena, por ejemplo, los nombres de las personas de una sucursal.</p></div></section>
+<section><h2><code>GROUP BY</code> y <code>HAVING</code>: ventas por sucursal y por mes</h2><div class="prose"><p>Un agregado sobre toda la tabla da un solo número; lo que casi siempre se quiere es <b>un número por categoría</b>: ventas <i>por sucursal</i>, pedidos <i>por mes</i>, unidades <i>por producto</i>. Eso hace <code>GROUP BY</code>: reparte las filas en <b>grupos</b> (<i>groups</i>), uno por cada valor distinto de la clave, y aplica el agregado a cada grupo.</p></div><div class="analogia"><b>Imagínalo así</b><p>Imagina los tickets del día sobre una mesa. Los repartes en montones, uno por sucursal. Cada montón es un grupo. Después, de cada montón no te interesan los tickets sueltos, sino un resumen: el total, la cantidad, el mayor. Cada montón se convierte en una sola fila de resumen. Si además dices «solo quiero los montones que sumen más de 2.000», esa condición se aplica <b>después</b> de haber hecho los resúmenes: eso es <code>HAVING</code>.</p></div><div class="prose"><p>El reporte «ventas por sucursal» completo, con todas las piezas del capítulo:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT s.nombre,</span>
+<span class="ln">       COUNT(DISTINCT p.id) AS pedidos,</span>
+<span class="ln">       SUM(d.cantidad * d.precio_unitario) AS ventas</span>
+<span class="ln">FROM sucursales s</span>
+<span class="ln">LEFT JOIN pedidos p ON p.sucursal_id = s.id AND p.estado = 'pagado'</span>
+<span class="ln">LEFT JOIN detalle_pedido d ON d.pedido_id = p.id</span>
+<span class="ln">GROUP BY s.id, s.nombre</span>
+<span class="ln">ORDER BY ventas DESC NULLS LAST;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El resultado, que suma 9.933,00:</p><div class="tbl"><table><thead><tr><th>sucursal</th><th>pedidos</th><th>ventas (USD)</th></tr></thead><tbody><tr><td>Café Ejemplo Centro</td><td>486</td><td>2.685,50</td></tr><tr><td>Café Ejemplo Puerto</td><td>387</td><td>2.198,50</td></tr><tr><td>Café Ejemplo Mirador</td><td>346</td><td>1.930,50</td></tr><tr><td>Café Ejemplo Bellavista</td><td>293</td><td>1.577,50</td></tr><tr><td>Café Ejemplo San Rafael</td><td>253</td><td>1.541,00</td></tr><tr><td>Café Ejemplo Los Cedros</td><td>0</td><td>NULL</td></tr></tbody></table></div><p>Hay un <code>LEFT JOIN</code> para no perder Los Cedros, la condición del estado dentro del <code>ON</code>, un <code>COUNT(DISTINCT p.id)</code> porque tras reunir con el detalle cada pedido aparece una vez por línea, y <code>NULLS LAST</code> para que la sucursal sin ventas quede al final también en PostgreSQL (que, a diferencia de SQLite, pone los NULL <b>primero</b> en un orden descendente; MySQL y SQL Server no tienen esa cláusula y lo resuelven con otra expresión en el <code>ORDER BY</code>). Fíjate además en el orden de evaluación del capítulo 3: <code>FROM</code> y las reuniones, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, <code>SELECT</code>, <code>ORDER BY</code>.</p></div><figure class="fig fig-flujo" id="04-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:720px" role="img" aria-label="GROUP BY y HAVING con siete pedidos pagados de ejemplo. Los pedidos 1001, 1002 y 1003 son de Centro, con 4,50, 12,25 y 8,25; el 1006 es de Puerto con 6,75; los 1007, 1008 y 1009 son de Mirador con 10,50, 5,75 y 1,25. GROUP BY sucursal los reparte en tres grupos. SUM(importe) colapsa cada grupo en una fila: Centro 25,00, Puerto 6,75 y Mirador 17,50. HAVING SUM(importe) &gt; 10 descarta el grupo de Puerto y deja Centro y Mirador." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s044-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s044-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s044-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s044-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s044-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s044-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">GROUP BY REPARTE LAS FILAS Y LAS COLAPSA; HAVING DESCARTA GRUPOS</text>
+<text x="20" y="52" class="t t-xs t-b t-m" text-anchor="start">1. LAS FILAS</text>
+<rect x="20" y="60" width="50" height="26" rx="3" class="c-fis"/>
+<text x="45.0" y="77.0" class="t t-xs t-b" text-anchor="middle">pedido</text>
+<rect x="70" y="60" width="80" height="26" rx="3" class="c-fis"/>
+<text x="110.0" y="77.0" class="t t-xs t-b" text-anchor="middle">sucursal</text>
+<rect x="150" y="60" width="60" height="26" rx="3" class="c-fis"/>
+<text x="180.0" y="77.0" class="t t-xs t-b" text-anchor="middle">importe</text>
+<rect x="20" y="86" width="50" height="26" rx="3" class="c-red"/>
+<text x="45.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">1001</text>
+<rect x="70" y="86" width="80" height="26" rx="3" class="c-red"/>
+<text x="110.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">Centro</text>
+<rect x="150" y="86" width="60" height="26" rx="3" class="c-red"/>
+<text x="180.0" y="103.0" class="t t-xs t-mono" text-anchor="middle">4,50</text>
+<rect x="20" y="112" width="50" height="26" rx="3" class="c-red"/>
+<text x="45.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">1002</text>
+<rect x="70" y="112" width="80" height="26" rx="3" class="c-red"/>
+<text x="110.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">Centro</text>
+<rect x="150" y="112" width="60" height="26" rx="3" class="c-red"/>
+<text x="180.0" y="129.0" class="t t-xs t-mono" text-anchor="middle">12,25</text>
+<rect x="20" y="138" width="50" height="26" rx="3" class="c-red"/>
+<text x="45.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">1003</text>
+<rect x="70" y="138" width="80" height="26" rx="3" class="c-red"/>
+<text x="110.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">Centro</text>
+<rect x="150" y="138" width="60" height="26" rx="3" class="c-red"/>
+<text x="180.0" y="155.0" class="t t-xs t-mono" text-anchor="middle">8,25</text>
+<rect x="20" y="164" width="50" height="26" rx="3" class="c-enl"/>
+<text x="45.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">1006</text>
+<rect x="70" y="164" width="80" height="26" rx="3" class="c-enl"/>
+<text x="110.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">Puerto</text>
+<rect x="150" y="164" width="60" height="26" rx="3" class="c-enl"/>
+<text x="180.0" y="181.0" class="t t-xs t-mono" text-anchor="middle">6,75</text>
+<rect x="20" y="190" width="50" height="26" rx="3" class="c-tra"/>
+<text x="45.0" y="207.0" class="t t-xs t-mono" text-anchor="middle">1007</text>
+<rect x="70" y="190" width="80" height="26" rx="3" class="c-tra"/>
+<text x="110.0" y="207.0" class="t t-xs t-mono" text-anchor="middle">Mirador</text>
+<rect x="150" y="190" width="60" height="26" rx="3" class="c-tra"/>
+<text x="180.0" y="207.0" class="t t-xs t-mono" text-anchor="middle">10,50</text>
+<rect x="20" y="216" width="50" height="26" rx="3" class="c-tra"/>
+<text x="45.0" y="233.0" class="t t-xs t-mono" text-anchor="middle">1008</text>
+<rect x="70" y="216" width="80" height="26" rx="3" class="c-tra"/>
+<text x="110.0" y="233.0" class="t t-xs t-mono" text-anchor="middle">Mirador</text>
+<rect x="150" y="216" width="60" height="26" rx="3" class="c-tra"/>
+<text x="180.0" y="233.0" class="t t-xs t-mono" text-anchor="middle">5,75</text>
+<rect x="20" y="242" width="50" height="26" rx="3" class="c-tra"/>
+<text x="45.0" y="259.0" class="t t-xs t-mono" text-anchor="middle">1009</text>
+<rect x="70" y="242" width="80" height="26" rx="3" class="c-tra"/>
+<text x="110.0" y="259.0" class="t t-xs t-mono" text-anchor="middle">Mirador</text>
+<rect x="150" y="242" width="60" height="26" rx="3" class="c-tra"/>
+<text x="180.0" y="259.0" class="t t-xs t-mono" text-anchor="middle">1,25</text>
+<text x="250" y="52" class="t t-xs t-b t-m" text-anchor="start">2. GROUP BY sucursal</text>
+<rect x="250" y="60" width="200" height="94" rx="8" class="c-red"/>
+<text x="262" y="76" class="t t-s t-b" text-anchor="start">Centro</text>
+<text x="262" y="90" class="t t-xs t-mono" text-anchor="start">1001   4,50</text>
+<text x="262" y="112" class="t t-xs t-mono" text-anchor="start">1002   12,25</text>
+<text x="262" y="134" class="t t-xs t-mono" text-anchor="start">1003   8,25</text>
+<line x1="212" y1="99" x2="248" y2="86" class="ln" marker-end="url(#s044-m)"/>
+<line x1="212" y1="125" x2="248" y2="108" class="ln" marker-end="url(#s044-m)"/>
+<line x1="212" y1="151" x2="248" y2="130" class="ln" marker-end="url(#s044-m)"/>
+<rect x="250" y="168" width="200" height="50" rx="8" class="c-enl"/>
+<text x="262" y="184" class="t t-s t-b" text-anchor="start">Puerto</text>
+<text x="262" y="198" class="t t-xs t-mono" text-anchor="start">1006   6,75</text>
+<line x1="212" y1="177" x2="248" y2="194" class="ln" marker-end="url(#s044-m)"/>
+<rect x="250" y="232" width="200" height="94" rx="8" class="c-tra"/>
+<text x="262" y="248" class="t t-s t-b" text-anchor="start">Mirador</text>
+<text x="262" y="262" class="t t-xs t-mono" text-anchor="start">1007   10,50</text>
+<text x="262" y="284" class="t t-xs t-mono" text-anchor="start">1008   5,75</text>
+<text x="262" y="306" class="t t-xs t-mono" text-anchor="start">1009   1,25</text>
+<line x1="212" y1="203" x2="248" y2="258" class="ln" marker-end="url(#s044-m)"/>
+<line x1="212" y1="229" x2="248" y2="280" class="ln" marker-end="url(#s044-m)"/>
+<line x1="212" y1="255" x2="248" y2="302" class="ln" marker-end="url(#s044-m)"/>
+<text x="490" y="52" class="t t-xs t-b t-m" text-anchor="start">3. SUM(importe)</text>
+<line x1="452" y1="107.0" x2="488" y2="107.0" class="ln" marker-end="url(#s044-m)"/>
+<rect x="490" y="92.0" width="120" height="30" rx="6" class="c-red"/>
+<text x="500" y="111.0" class="t t-xs t-b t-mono" text-anchor="start">Centro  25,00</text>
+<line x1="452" y1="193.0" x2="488" y2="193.0" class="ln" marker-end="url(#s044-m)"/>
+<rect x="490" y="178.0" width="120" height="30" rx="6" class="c-enl"/>
+<text x="500" y="197.0" class="t t-xs t-b t-mono" text-anchor="start">Puerto  6,75</text>
+<line x1="452" y1="279.0" x2="488" y2="279.0" class="ln" marker-end="url(#s044-m)"/>
+<rect x="490" y="264.0" width="120" height="30" rx="6" class="c-tra"/>
+<text x="500" y="283.0" class="t t-xs t-b t-mono" text-anchor="start">Mirador  17,50</text>
+<text x="650" y="52" class="t t-xs t-b t-m" text-anchor="start">4. HAVING SUM(importe) &gt; 10</text>
+<line x1="612" y1="107.0" x2="648" y2="107.0" class="ln" marker-end="url(#s044-m)"/>
+<rect x="650" y="92.0" width="190" height="30" rx="6" class="c-fis"/>
+<text x="660" y="111.0" class="t t-xs t-b t-mono" text-anchor="start">Centro  25,00  pasa</text>
+<line x1="612" y1="193.0" x2="648" y2="193.0" class="ln" marker-end="url(#s044-m)"/>
+<rect x="650" y="178.0" width="190" height="30" rx="6" class="caja" style="opacity:.5"/>
+<text x="660" y="197.0" class="t t-xs t-mono" text-anchor="start">Puerto  6,75  se descarta</text>
+<line x1="612" y1="279.0" x2="648" y2="279.0" class="ln" marker-end="url(#s044-m)"/>
+<rect x="650" y="264.0" width="190" height="30" rx="6" class="c-fis"/>
+<text x="660" y="283.0" class="t t-xs t-b t-mono" text-anchor="start">Mirador  17,50  pasa</text>
+<rect x="20" y="408" width="820" height="48" rx="6" class="caja"/>
+<text x="36" y="428" class="t t-s" text-anchor="start">Reunir multiplica filas; agrupar las colapsa. Tras el GROUP BY ya no existen los pedidos sueltos, solo una fila por grupo.</text>
+<text x="36" y="446" class="t t-s" text-anchor="start">Por eso WHERE (filas, antes de agrupar) y HAVING (grupos, después) no son intercambiables.</text>
+</svg></div><figcaption><b>Repartir, colapsar y filtrar.</b> Siete pedidos pagados de ejemplo, con su sucursal y su importe. <code>GROUP BY sucursal</code> los reparte en tres cajas (Centro, Puerto, Mirador). <code>SUM(importe)</code> colapsa cada caja en una sola fila: 25,00, 6,75 y 17,50. <code>HAVING SUM(importe) &gt; 10</code> descarta el grupo de Puerto, porque 6,75 no supera 10. Tras el <code>GROUP BY</code>, los pedidos sueltos ya no existen.</figcaption></figure><div class="prose"><p>Para agrupar por <b>mes</b> hay que sacarlo de la fecha. En SQLite se hace con <code>strftime('%Y-%m', p.fecha)</code>; en PostgreSQL, con <code>to_char(p.fecha, 'YYYY-MM')</code> o <code>date_trunc('month', p.fecha)</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT strftime('%Y-%m', p.fecha) AS mes,</span>
+<span class="ln">       COUNT(DISTINCT p.id) AS pedidos,</span>
+<span class="ln">       SUM(d.cantidad * d.precio_unitario) AS ventas</span>
+<span class="ln">FROM pedidos p</span>
+<span class="ln">JOIN detalle_pedido d ON d.pedido_id = p.id</span>
+<span class="ln">WHERE p.estado = 'pagado'</span>
+<span class="ln">GROUP BY mes</span>
+<span class="ln">ORDER BY mes;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Da enero con 601 pedidos y 3.477,50 USD; febrero con 513 pedidos y 2.739,75; y marzo con 651 pedidos y 3.715,75 (febrero es el mes corto, y baja). Se pueden agrupar por <b>dos claves</b> a la vez (<code>GROUP BY s.id, mes</code> da una fila por sucursal y mes: 15 filas, ya que Los Cedros no vendió). Y con <code>GROUP BY</code> el cinco más vendido sale con <code>ORDER BY unidades DESC LIMIT 5</code> sobre <code>SUM(d.cantidad)</code> agrupado por producto: Capuchino con 424, Americano con 351, Latte con 321, Croissant con 296 y Espresso con 268.</p><p>La regla del <code>SELECT</code> con <code>GROUP BY</code>: <b>cada columna que aparece sin agregado debe estar en el <code>GROUP BY</code></b>, porque después de agrupar hay una fila por grupo y una columna que no es ni clave ni agregado no tiene un valor único. PostgreSQL, SQL Server y MySQL moderno rechazan la consulta que la rompe. SQLite, más permisivo, la acepta y devuelve el valor de <i>alguna</i> fila del grupo, sin avisar: es un error que no se ve.</p><p><code>WHERE</code> y <code>HAVING</code> filtran, pero en momentos distintos: <code>WHERE</code> descarta <b>filas</b> antes de agrupar y no puede usar agregados; <code>HAVING</code> descarta <b>grupos</b> después de agregar y sí puede. «Las sucursales con ventas superiores a 2.000» es <code>HAVING SUM(d.cantidad * d.precio_unitario) &gt; 2000</code> y deja Centro y Puerto. «Las ventas de los pedidos de más de 5 USD» es un <code>WHERE</code>. Si una condición se puede escribir antes de agrupar, escríbela en <code>WHERE</code>: descarta antes, y el motor trabaja menos. Y en <code>HAVING</code> repite el agregado completo, porque PostgreSQL no admite ahí el alias del <code>SELECT</code>.</p></div><div class="lab" id="04-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Agrupar en cámara lenta: mira las filas repartirse en grupos, colapsar en una fila y pasar o no el <code>HAVING</code></h3></div><p class="hint">Avanza paso a paso con «Siguiente paso»: las 18 filas, el <code>WHERE</code>, el reparto en cajas, el colapso en una fila por grupo y el <code>HAVING</code>. Cambia la clave de agrupación (sucursal, mes o ambas) y el agregado (suma, cuenta, promedio o máximo), y mueve los controles de <code>WHERE</code> y de <code>HAVING</code> para ver la diferencia: el primero tacha filas, el segundo tacha grupos enteros.</p><style>
+[id="04-lab-2"] .c4l2-fila{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+[id="04-lab-2"] .c4l2-fila label{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="04-lab-2"] .c4l2-fila select{width:auto;min-width:9rem}
+[id="04-lab-2"] .c4l2-sql{font:500 .88rem var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+[id="04-lab-2"] .c4l2-pasos{display:flex;flex-wrap:wrap;gap:6px}
+[id="04-lab-2"] .c4l2-pasos span{font:600 .76rem var(--f-display);padding:3px 9px;border-radius:99px;border:1.5px solid var(--line);color:var(--muted)}
+[id="04-lab-2"] .c4l2-pasos span.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+[id="04-lab-2"] .c4l2-pasos span.ya{border-color:var(--good);color:var(--good)}
+[id="04-lab-2"] .c4l2-esc{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px;align-items:start}
+[id="04-lab-2"] .c4l2-g{border:1.5px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--card);min-width:0}
+[id="04-lab-2"] .c4l2-g h4{margin:0 0 4px;font:700 .78rem var(--f-mono);color:var(--ink)}
+[id="04-lab-2"] .c4l2-g.out{opacity:.4;border-style:dashed}
+[id="04-lab-2"] .c4l2-g.pasa{border-color:var(--good);background:var(--good-soft)}
+[id="04-lab-2"] .c4l2-g.cae{border-color:var(--warm);background:var(--warm-soft);opacity:.7}
+[id="04-lab-2"] .c4l2-g.cae h4{text-decoration:line-through}
+[id="04-lab-2"] .c4l2-f{display:grid;grid-template-columns:1fr auto auto;gap:6px;font:500 .78rem var(--f-mono);padding:1px 4px;border-radius:4px}
+[id="04-lab-2"] .c4l2-f.fuera{opacity:.3;text-decoration:line-through}
+[id="04-lab-2"] .c4l2-f.col{background:var(--paper)}
+[id="04-lab-2"] .c4l2-agg{font:700 .95rem var(--f-mono);color:var(--accent);margin-top:4px}
+[id="04-lab-2"] .c4l2-resumen{display:grid;gap:3px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--card);font:500 .84rem var(--f-mono)}
+[id="04-lab-2"] .c4l2-resumen div{display:grid;grid-template-columns:1fr auto auto;gap:10px;padding:1px 0}
+[id="04-lab-2"] .c4l2-resumen div.cae{opacity:.4;text-decoration:line-through}
+[id="04-lab-2"] .c4l2-resumen div.cab{font-weight:700;color:var(--muted);border-bottom:1px solid var(--line)}
+</style>
+<div class="c4l2-fila">
+  <label>Agrupar por
+    <select id="c4l2-g"><option value="s" selected>sucursal</option><option value="m">mes</option><option value="sm">sucursal y mes</option></select>
+  </label>
+  <label>Agregado
+    <select id="c4l2-a"><option value="SUM" selected>SUM(importe)</option><option value="COUNT">COUNT(*)</option><option value="AVG">AVG(importe)</option><option value="MAX">MAX(importe)</option></select>
+  </label>
+</div>
+<div class="ctls">
+  <div class="ctl"><label for="c4l2-w">WHERE: solo pedidos de al menos</label><output id="c4l2-w-o"></output><input type="range" id="c4l2-w" min="0" max="10" step="0.25" value="0"></div>
+  <div class="ctl"><label for="c4l2-h">HAVING: solo grupos con el agregado mayor que</label><output id="c4l2-h-o"></output><input type="range" id="c4l2-h" min="0" max="60" step="0.5" value="0"></div>
+</div>
+<pre class="c4l2-sql" id="c4l2-sql"></pre>
+<div class="c4l2-pasos" id="c4l2-pasos" aria-hidden="true"></div>
+<div class="btns"><button type="button" id="c4l2-ant">Paso anterior</button><button type="button" class="primary" id="c4l2-sig">Siguiente paso</button><button type="button" id="c4l2-rs">Reiniciar</button></div>
+<div class="c4l2-esc" id="c4l2-esc"></div>
+<div class="c4l2-resumen" id="c4l2-res" hidden></div>
+<div class="readout texto" id="c4l2-out" aria-live="polite"></div>
+<p class="hint">Son 18 pedidos pagados reales de Café Ejemplo (dos por sucursal y mes, de las sucursales Centro, Puerto y Mirador). «importe» es la suma de <code>cantidad * precio_unitario</code> de cada pedido. El filtro de WHERE actúa sobre filas antes de agrupar; el de HAVING, sobre grupos ya calculados. Con los filtros en 0 no se descarta nada.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Reproduce el reporte de ventas y compara con 9.933,00</h3></div><p>Vas a calcular las ventas del trimestre y por sucursal con la fórmula del curso y a comprobar que cuadran. Necesitas la base <code>cafeteria.db</code> de la práctica del capítulo 1, en la carpeta <code>bd</code>. Solo lee datos.</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>sqlite3 -header -column cafeteria.db "SELECT SUM(d.cantidad * d.precio_unitario) AS ventas FROM detalle_pedido d JOIN pedidos p ON p.id = d.pedido_id WHERE p.estado = 'pagado';"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 -header -column cafeteria.db "SELECT s.nombre, COUNT(DISTINCT p.id) AS pedidos, SUM(d.cantidad * d.precio_unitario) AS ventas FROM sucursales s LEFT JOIN pedidos p ON p.sucursal_id = s.id AND p.estado = 'pagado' LEFT JOIN detalle_pedido d ON d.pedido_id = p.id GROUP BY s.id, s.nombre ORDER BY ventas DESC;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 -header -column cafeteria.db "SELECT strftime('%Y-%m', p.fecha) AS mes, COUNT(DISTINCT p.id) AS pedidos, SUM(d.cantidad * d.precio_unitario) AS ventas FROM pedidos p JOIN detalle_pedido d ON d.pedido_id = p.id WHERE p.estado = 'pagado' GROUP BY mes ORDER BY mes;"</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Con solo Python, guarda esto como <code>ventas.py</code> en la carpeta <code>bd</code> y córrelo (<code>python ventas.py</code>, o <code>python3 ventas.py</code> en macOS y Linux):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect("cafeteria.db")</span>
+<span class="ln">total = db.execute("""SELECT SUM(d.cantidad * d.precio_unitario)</span>
+<span class="ln">                      FROM detalle_pedido d JOIN pedidos p ON p.id = d.pedido_id</span>
+<span class="ln">                      WHERE p.estado = 'pagado'""").fetchone()[0]</span>
+<span class="ln">print("ventas del trimestre:", total)</span>
+<span class="ln">por_sucursal = db.execute("""SELECT s.nombre, COUNT(DISTINCT p.id), SUM(d.cantidad * d.precio_unitario)</span>
+<span class="ln">                             FROM sucursales s</span>
+<span class="ln">                             LEFT JOIN pedidos p ON p.sucursal_id = s.id AND p.estado = 'pagado'</span>
+<span class="ln">                             LEFT JOIN detalle_pedido d ON d.pedido_id = p.id</span>
+<span class="ln">                             GROUP BY s.id, s.nombre ORDER BY 3 DESC""").fetchall()</span>
+<span class="ln">for fila in por_sucursal:</span>
+<span class="ln">    print(fila)</span>
+<span class="ln">print("suma por sucursal:", sum(f[2] or 0 for f in por_sucursal))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Qué observar:</b> que el total es 9.933,00 y que la suma de las seis sucursales da lo mismo (Los Cedros aparece con NULL, que el programa trata como cero); que el reporte por mes da 601, 513 y 651 pedidos; y, si quitas <code>AND p.estado = 'pagado'</code> de la primera consulta, que el total sube a 10.120,75. Después prueba mover <code>AND p.estado = 'pagado'</code> de la reunión a un <code>WHERE</code> y mira cuántas sucursales quedan.</p></div></section>
+<section><h2>Subconsultas escalares, con <code>IN</code>, con <code>EXISTS</code> y correlacionadas</h2><div class="prose"><p>Una <b>subconsulta</b> (<i>subquery</i>) es un <code>SELECT</code> escrito dentro de otro, entre paréntesis. Sirve cuando una pregunta depende de la respuesta a otra: «¿qué productos cuestan más que el promedio?». Primero hay que saber el promedio, y después comparar. Hay cuatro formas, que se distinguen por <b>qué devuelve</b> la consulta de adentro.</p></div><figure class="fig fig-esquema" id="04-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:720px" role="img" aria-label="Cuatro clases de subconsulta. Escalar: devuelve un solo valor, por ejemplo el precio promedio de los productos, 2,67, y sirve de comparación en WHERE. Con IN: devuelve una lista, por ejemplo los 46 clientes que compraron en la sucursal 3, y se pregunta si un valor está en ella. Con EXISTS: devuelve sí o no para cada fila de afuera, según si la consulta de adentro encuentra al menos una fila. Correlacionada: usa una columna de la consulta de afuera y por eso se evalúa una vez por cada fila de afuera, por ejemplo el precio promedio de la categoría de cada producto." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s045-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s045-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s045-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s045-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s045-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s045-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CUATRO FORMAS DE SUBCONSULTA: QUÉ DEVUELVE LA DE ADENTRO</text>
+<rect x="20" y="50" width="400" height="176" rx="8" class="c-fis"/>
+<text x="34" y="74" class="t t-b" text-anchor="start">Escalar</text>
+<rect x="32" y="86" width="376" height="48" rx="4" class="caja"/>
+<text x="40" y="104" class="t t-xs t-mono" text-anchor="start">WHERE precio &gt; (SELECT AVG(precio)</text>
+<text x="40" y="120" class="t t-xs t-mono" text-anchor="start">               FROM productos)</text>
+<text x="34" y="162" class="t t-s t-b" text-anchor="start">Adentro devuelve UN valor: 2,67.</text>
+<text x="34" y="184" class="t t-s" text-anchor="start">Se calcula una vez; afuera es una comparación: 10</text>
+<text x="34" y="200" class="t t-s" text-anchor="start">productos.</text>
+<rect x="440" y="50" width="400" height="176" rx="8" class="c-red"/>
+<text x="454" y="74" class="t t-b" text-anchor="start">Con IN</text>
+<rect x="452" y="86" width="376" height="48" rx="4" class="caja"/>
+<text x="460" y="104" class="t t-xs t-mono" text-anchor="start">WHERE id IN (SELECT cliente_id FROM pedidos</text>
+<text x="460" y="120" class="t t-xs t-mono" text-anchor="start">            WHERE sucursal_id = 3)</text>
+<text x="454" y="162" class="t t-s t-b" text-anchor="start">Adentro devuelve una LISTA de ids.</text>
+<text x="454" y="184" class="t t-s" text-anchor="start">46 clientes compraron en Mirador; IN pregunta «¿está en la</text>
+<text x="454" y="200" class="t t-s" text-anchor="start">lista?».</text>
+<rect x="20" y="240" width="400" height="176" rx="8" class="c-tra"/>
+<text x="34" y="264" class="t t-b" text-anchor="start">Con EXISTS</text>
+<rect x="32" y="276" width="376" height="48" rx="4" class="caja"/>
+<text x="40" y="294" class="t t-xs t-mono" text-anchor="start">WHERE EXISTS (SELECT 1 FROM detalle_pedido d</text>
+<text x="40" y="310" class="t t-xs t-mono" text-anchor="start">               WHERE d.producto_id = p.id)</text>
+<text x="34" y="352" class="t t-s t-b" text-anchor="start">Adentro: ¿encontró al menos una fila?</text>
+<text x="34" y="374" class="t t-s" text-anchor="start">Devuelve SÍ o NO para cada producto de afuera; no importa</text>
+<text x="34" y="390" class="t t-s" text-anchor="start">qué columnas traiga.</text>
+<rect x="440" y="240" width="400" height="176" rx="8" class="c-apl"/>
+<text x="454" y="264" class="t t-b" text-anchor="start">Correlacionada</text>
+<rect x="452" y="276" width="376" height="48" rx="4" class="caja"/>
+<text x="460" y="294" class="t t-xs t-mono" text-anchor="start">WHERE precio &gt; (SELECT AVG(p2.precio)</text>
+<text x="460" y="310" class="t t-xs t-mono" text-anchor="start">   FROM productos p2 WHERE p2.categoria_id = p.categoria_id)</text>
+<text x="454" y="352" class="t t-s t-b" text-anchor="start">Adentro usa p.categoria_id, de afuera.</text>
+<text x="454" y="374" class="t t-s" text-anchor="start">Un valor distinto por cada fila de afuera: el promedio de</text>
+<text x="454" y="390" class="t t-s" text-anchor="start">SU categoría.</text>
+</svg></div><figcaption><b>Cuatro formas de subconsulta.</b> Escalar: la de adentro devuelve un valor. Con <code>IN</code>: devuelve una lista. Con <code>EXISTS</code>: se pregunta si devuelve al menos una fila. Correlacionada: usa una columna de la consulta de afuera, así que se evalúa una vez por cada fila de afuera.</figcaption></figure><div class="prose"><p><b>Escalar</b> (<i>scalar subquery</i>): devuelve <b>una fila con una columna</b>, un solo valor, y se puede usar donde iría un número.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT nombre, precio</span>
+<span class="ln">FROM productos</span>
+<span class="ln">WHERE precio &gt; (SELECT AVG(precio) FROM productos);   -- 10 productos</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El promedio de los precios es 2,67, y 10 de los 21 productos superan ese valor. Si la subconsulta devolviera más de una fila, PostgreSQL daría un error («más de una fila devuelta por una subconsulta usada como expresión»); SQLite, más tolerante, toma la primera sin avisar.</p><p><b>Con <code>IN</code></b>: devuelve una <b>lista</b> de valores, y se pregunta si el valor de afuera está en ella.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT id, nombre</span>
+<span class="ln">FROM clientes</span>
+<span class="ln">WHERE id IN (SELECT cliente_id FROM pedidos WHERE sucursal_id = 3);   -- 46 clientes</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Son los 46 clientes que alguna vez compraron en Mirador. (Un <code>JOIN</code> daría lo mismo, pero repetiría al cliente por cada pedido; <code>IN</code> lo devuelve una sola vez.) Su versión negativa, <code>NOT IN</code>, tiene una trampa que es pura lógica de NULL, explicada en el <a href="02-modelo-relacional.html">capítulo 2</a>: si la lista de adentro contiene un NULL, no devuelve <b>ninguna fila</b>. Como <code>pedidos.cliente_id</code> tiene 982 NULL (los pedidos de mostrador), buscar con <code>NOT IN</code> a los clientes que nunca compraron da 0 filas en vez de 2. Se arregla excluyendo los NULL de la lista (<code>WHERE cliente_id IS NOT NULL</code>) o, mejor, con <code>NOT EXISTS</code>, que sigue.</p><p><b>Con <code>EXISTS</code></b>: ya no importa qué devuelve la de adentro, sino <b>si devuelve algo</b>. La subconsulta se evalúa para cada fila de afuera y la fila pasa si encuentra al menos una.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT c.id, c.nombre</span>
+<span class="ln">FROM clientes c</span>
+<span class="ln">WHERE NOT EXISTS (SELECT 1 FROM pedidos p WHERE p.cliente_id = c.id);   -- los clientes 51 y 60</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El <code>SELECT 1</code> es costumbre: lo que se selecciona no importa. <code>EXISTS</code> es el cuantificador existencial de la lógica de predicados («existe un pedido tal que…»; ver <a href="https://aaramirez.github.io/logica-simbolica/04-predicados-y-cuantificadores.html" target="_blank" rel="noopener">Lógica simbólica, predicados y cuantificadores</a>) y <code>NOT EXISTS</code> es su negación, que no tiene el problema de los NULL: es la forma segura de decir «los que no tienen ninguno».</p><p><b>Correlacionada</b> (<i>correlated subquery</i>): la de adentro <b>usa una columna de la de afuera</b>, así que no se puede evaluar sola. Es una pregunta con «de su propio grupo»:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT p.nombre, p.precio</span>
+<span class="ln">FROM productos p</span>
+<span class="ln">WHERE p.precio &gt; (SELECT AVG(p2.precio)</span>
+<span class="ln">                  FROM productos p2</span>
+<span class="ln">                  WHERE p2.categoria_id = p.categoria_id);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>«Los productos que cuestan más que el promedio de <b>su</b> categoría» devuelve 10 productos, entre ellos el Capuchino (2,75, contra un promedio de 2,55 en la categoría Café). Conceptualmente la subconsulta se ejecuta <b>una vez por cada fila de afuera</b>, como un ciclo dentro de otro; los motores modernos suelen reescribirla como una reunión con una agrupación, de modo que no siempre es lenta (el <a href="10-ejecucion-de-consultas.html">capítulo 10</a> lo muestra con el plan). Esa forma de «una consulta por fila» es la misma que, a nivel de aplicación, produce el problema N+1 de los ORM (<i>Object-Relational Mapping</i>, herramientas que traducen objetos del programa a filas de la base): <a href="https://aaramirez.github.io/backend/09-persistencia.html" target="_blank" rel="noopener">Backend, persistencia</a>.</p><p>Una subconsulta también puede ir en el <code>FROM</code>, como una <b>tabla derivada</b> (<i>derived table</i>), que se trata como si fuera una tabla con nombre. Así se saca, por ejemplo, el promedio <b>de los totales por pedido</b>, que es otra vez el ticket promedio de 5,63:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT AVG(total) AS ticket_promedio</span>
+<span class="ln">FROM (SELECT SUM(d.cantidad * d.precio_unitario) AS total</span>
+<span class="ln">      FROM detalle_pedido d</span>
+<span class="ln">      JOIN pedidos p ON p.id = d.pedido_id</span>
+<span class="ln">      WHERE p.estado = 'pagado'</span>
+<span class="ln">      GROUP BY d.pedido_id) AS por_pedido;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Primero se calcula la suma de cada pedido (una agrupación), y encima se promedia (otra). Cuando las subconsultas se anidan tanto que cuesta leerlas, se reescriben con <code>WITH</code>, las <b>expresiones de tabla comunes</b> (<i>common table expressions</i>, CTE) del <a href="05-sql-avanzado.html">capítulo 5</a>, que dan nombre a cada paso y se leen de arriba abajo.</p></div></section>
+<section><h2>Errores típicos: el producto cartesiano accidental y el agregado que se multiplica</h2><div class="prose"><p>Los errores más serios de SQL no producen un mensaje: producen un número equivocado, de aspecto razonable. Son tres, todos relacionados con reuniones, y conviene reconocerlos.</p></div><figure class="fig fig-comparacion" id="04-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:720px" role="img" aria-label="Tres errores típicos con cifras reales de Café Ejemplo. Primero, el producto cartesiano accidental: pedidos, 1800 filas, con sucursales, 6 filas, sin condición de reunión da 10800 filas. Segundo, el agregado que se multiplica: unir sucursales con empleados y con pedidos, y contar, da para Centro 1976 filas, que es 4 empleados por 494 pedidos, en vez de 494. Tercero, el INNER JOIN que pierde filas: unir pedidos con clientes deja 818 de los 1800 pedidos, y las ventas pagadas pasan de 9933,00 a 4504,00 USD." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s046-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="s046-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s046-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="s046-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s046-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="s046-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TRES ERRORES TÍPICOS: LA CONSULTA CORRE, EL RESULTADO ES OTRO</text>
+<rect x="20" y="50" width="262" height="330" rx="8" class="caja"/>
+<text x="32" y="74" class="t t-s t-b" text-anchor="start">1. Sin condición</text>
+<rect x="30" y="86" width="242" height="52" rx="4" class="c-fis"/>
+<text x="38" y="108" class="t t-xs t-mono" text-anchor="start">FROM pedidos, sucursales</text>
+<text x="38" y="172" class="t" text-anchor="start">1.800 pedidos</text>
+<text x="38" y="198" class="t" text-anchor="start">×  6 sucursales</text>
+<text x="38" y="224" class="t t-b" text-anchor="start">=  10.800 filas</text>
+<line x1="30" y1="154" x2="272" y2="154" class="ln ln-d"/>
+<text x="32" y="268" class="t t-s" text-anchor="start">Cada pedido con cada sucursal.</text>
+<text x="32" y="286" class="t t-s t-b k-apl" text-anchor="start">Debían ser 1.800.</text>
+<rect x="300" y="50" width="262" height="330" rx="8" class="caja"/>
+<text x="312" y="74" class="t t-s t-b" text-anchor="start">2. El agregado que se multiplica</text>
+<rect x="310" y="86" width="242" height="52" rx="4" class="c-fis"/>
+<text x="318" y="108" class="t t-xs t-mono" text-anchor="start">sucursales JOIN empleados</text>
+<text x="318" y="124" class="t t-xs t-mono" text-anchor="start">JOIN pedidos</text>
+<text x="318" y="172" class="t" text-anchor="start">4 empleados</text>
+<text x="318" y="198" class="t" text-anchor="start">×  494 pedidos</text>
+<text x="318" y="224" class="t t-b" text-anchor="start">=  1.976 filas</text>
+<line x1="310" y1="154" x2="552" y2="154" class="ln ln-d"/>
+<text x="312" y="268" class="t t-s" text-anchor="start">COUNT(*) da 1.976 para Centro.</text>
+<text x="312" y="286" class="t t-s t-b k-apl" text-anchor="start">Debían ser 494 pedidos.</text>
+<rect x="580" y="50" width="262" height="330" rx="8" class="caja"/>
+<text x="592" y="74" class="t t-s t-b" text-anchor="start">3. El INNER que pierde filas</text>
+<rect x="590" y="86" width="242" height="52" rx="4" class="c-fis"/>
+<text x="598" y="108" class="t t-xs t-mono" text-anchor="start">pedidos JOIN clientes</text>
+<text x="598" y="172" class="t" text-anchor="start">1.800 pedidos</text>
+<text x="598" y="198" class="t" text-anchor="start">→  818 con cliente</text>
+<text x="598" y="224" class="t t-b" text-anchor="start">982 de mostrador se pierden</text>
+<line x1="590" y1="154" x2="832" y2="154" class="ln ln-d"/>
+<text x="592" y="268" class="t t-s" text-anchor="start">Las ventas pagadas pasan de</text>
+<text x="592" y="286" class="t t-s t-b k-apl" text-anchor="start">9.933,00 a 4.504,00 USD.</text>
+<text x="32" y="330" class="t t-xs t-m" text-anchor="start">Arreglo: ON con la columna</text>
+<text x="32" y="345" class="t t-xs t-m" text-anchor="start">que relaciona las dos tablas.</text>
+<text x="312" y="330" class="t t-xs t-m" text-anchor="start">Arreglo: agregar cada tabla por</text>
+<text x="312" y="345" class="t t-xs t-m" text-anchor="start">separado, o COUNT(DISTINCT p.id).</text>
+<text x="592" y="330" class="t t-xs t-m" text-anchor="start">Arreglo: LEFT JOIN, o no reunir</text>
+<text x="592" y="345" class="t t-xs t-m" text-anchor="start">con clientes si no hace falta.</text>
+</svg></div><figcaption><b>Tres errores con cifras reales.</b> Sin condición de reunión: 1.800 pedidos por 6 sucursales dan 10.800 filas. Reunir tablas de «uno a muchos» (<i>one-to-many</i>: una fila de una tabla tiene muchas en la otra) dos veces y contar: 4 empleados por 494 pedidos dan 1.976 filas en vez de 494. <code>INNER JOIN</code> con <code>clientes</code>: los 982 pedidos de mostrador se pierden y las ventas bajan de 9.933,00 a 4.504,00 USD.</figcaption></figure><div class="prose"><p><b>Primero, el producto cartesiano accidental.</b> Si en una reunión olvidas la condición, el motor no se queja: devuelve <b>todas las parejas posibles</b>, el producto cartesiano. <code>SELECT COUNT(*) FROM pedidos, sucursales</code> (la sintaxis con coma, sin <code>WHERE</code>) o <code>FROM pedidos CROSS JOIN sucursales</code> devuelve 1.800 × 6 = <b>10.800</b> filas. Con dos tablas pequeñas es una molestia; con dos tablas de millones, una consulta que no termina y que se come la memoria del servidor. La señal de alarma es un resultado con muchísimas más filas que cualquiera de las tablas. Con <code>JOIN … ON</code> el error es más difícil de cometer, porque la sintaxis te obliga a escribir la condición (aunque se pueda escribir una condición equivocada, como en el laboratorio de la sección 2).</p><p><b>Segundo, el agregado que se multiplica.</b> Quieres, por sucursal, cuántos empleados y cuántos pedidos tiene. La reunión parece obvia: sucursales, con empleados, con pedidos.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT s.nombre, COUNT(*) AS filas</span>
+<span class="ln">FROM sucursales s</span>
+<span class="ln">JOIN empleados e ON e.sucursal_id = s.id</span>
+<span class="ln">JOIN pedidos p   ON p.sucursal_id = s.id</span>
+<span class="ln">GROUP BY s.id, s.nombre;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Para Centro devuelve <b>1.976</b>, y no 494 ni 4. Cada uno de los 4 empleados de Centro se empareja con cada uno de sus 494 pedidos: 4 × 494 = 1.976 filas, y <code>COUNT(*)</code> cuenta esas filas. La reunión de dos relaciones «uno a muchos» desde la misma sucursal produce un producto, no una suma. Si en vez de contar se sumara una columna, el número saldría multiplicado: un salario sumado 494 veces. La detección es sencilla: <b>antes de agregar, cuenta las filas</b> que da la reunión y compáralas con lo que esperabas. Y el arreglo, o bien contar valores distintos (<code>COUNT(DISTINCT e.id)</code> y <code>COUNT(DISTINCT p.id)</code>, que dan 4 y 494), o bien, mejor, <b>agregar cada tabla por separado</b> y unir los resultados, por ejemplo con dos subconsultas escalares en el <code>SELECT</code> (una para cada conteo). <code>COUNT(DISTINCT)</code> arregla los conteos pero no una suma, porque <code>SUM(DISTINCT x)</code> también descartaría valores repetidos legítimos.</p><p><b>Tercero, el <code>INNER JOIN</code> que pierde filas.</b> Para mostrar las ventas junto al nombre del cliente, se reúne <code>pedidos</code> con <code>clientes</code> en una reunión interna. El resultado parece bien, pero se perdieron los pedidos sin cliente, 982 de 1.800, porque no tienen pareja: las ventas pagadas pasan de 9.933,00 a <b>4.504,00</b> USD, menos de la mitad. Si necesitas el nombre cuando exista y conservar el resto, es un <code>LEFT JOIN</code> desde <code>pedidos</code> hacia <code>clientes</code>.</p><p>Y un cuarto, que combina los anteriores: <b><code>DISTINCT</code> como curita</b>. Cuando una reunión devuelve filas repetidas, escribir <code>DISTINCT</code> las esconde sin arreglar la causa. La reunión está mal escrita o multiplica filas, y quitar los duplicados puede además quitar filas que son legítimas y producir otro número equivocado. <b>El hábito que protege de todos:</b> reconciliar cada cifra con un total que conozcas. Si el trimestre vendió 9.933,00 y tu reporte suma otra cosa, hay un error, aunque el reporte «se vea bien». Así se encuentran, antes de enviarlos, los errores que ninguna herramienta señala.</p></div><div class="caso"><b>Un caso real</b><p>Es un tropiezo muy común en equipos de finanzas y de ventas: un reporte reúne ventas, vendedores y metas mensuales en una sola consulta, y el total sale varias veces mayor que el del sistema contable. Nadie lo nota al principio, porque cada sucursal «tiene cifras razonables». La causa es la reunión con la tabla de metas: cada venta se repite una vez por cada meta del vendedor. La corrección es agregar las ventas por su lado y las metas por el suyo, y recién entonces unirlas. El control que previene el error es una línea de cuadre: la suma del reporte debe coincidir con el total del sistema contable antes de enviarse.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Provoca los tres errores y mide cuánto se equivocan</h3></div><p>Vas a ejecutar las tres consultas erróneas de esta sección, a ver sus cifras y a compararlas con las correctas. Necesitas la base <code>cafeteria.db</code> de la práctica del capítulo 1, en la carpeta <code>bd</code>. No modifica nada. Guarda esto como <code>errores.py</code> en la carpeta <code>bd</code> y córrelo (<code>python errores.py</code>, o <code>python3 errores.py</code> en macOS y Linux):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect("cafeteria.db")</span>
+<span class="ln"></span>
+<span class="ln">def uno(sql):</span>
+<span class="ln">    return db.execute(sql).fetchone()[0]</span>
+<span class="ln"></span>
+<span class="ln">print("1. cartesiano:", uno("SELECT COUNT(*) FROM pedidos, sucursales"), "(esperado: 1800 pedidos)")</span>
+<span class="ln"></span>
+<span class="ln">malo = db.execute("""SELECT s.nombre, COUNT(*) FROM sucursales s</span>
+<span class="ln">                     JOIN empleados e ON e.sucursal_id = s.id</span>
+<span class="ln">                     JOIN pedidos p ON p.sucursal_id = s.id</span>
+<span class="ln">                     WHERE s.id = 1 GROUP BY s.id""").fetchone()</span>
+<span class="ln">print("2. agregado multiplicado:", malo, "(esperado: 494 pedidos y 4 empleados)")</span>
+<span class="ln">bien = db.execute("""SELECT COUNT(DISTINCT e.id), COUNT(DISTINCT p.id) FROM sucursales s</span>
+<span class="ln">                     JOIN empleados e ON e.sucursal_id = s.id</span>
+<span class="ln">                     JOIN pedidos p ON p.sucursal_id = s.id WHERE s.id = 1""").fetchone()</span>
+<span class="ln">print("   con COUNT(DISTINCT):", bien)</span>
+<span class="ln"></span>
+<span class="ln">ventas = "SUM(d.cantidad * d.precio_unitario)"</span>
+<span class="ln">total = uno(f"SELECT {ventas} FROM detalle_pedido d JOIN pedidos p ON p.id = d.pedido_id WHERE p.estado = 'pagado'")</span>
+<span class="ln">con_cliente = uno(f"SELECT {ventas} FROM detalle_pedido d JOIN pedidos p ON p.id = d.pedido_id JOIN clientes c ON c.id = p.cliente_id WHERE p.estado = 'pagado'")</span>
+<span class="ln">print("3. ventas pagadas:", total, "contra", con_cliente, "con INNER JOIN a clientes")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 23 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Qué observar:</b> que el primer error da 10.800 filas, el segundo da 1.976 en vez de 494 y el tercero 4.504,00 en vez de 9.933,00; que ninguna de las tres consultas lanza un error; y que <code>COUNT(DISTINCT)</code> devuelve 4 y 494, las cifras verdaderas. Después cambia el <code>JOIN clientes</code> del tercer error por un <code>LEFT JOIN</code> y comprueba que la suma vuelve a 9.933,00.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Una <b>reunión</b> pega filas de tablas distintas con una condición, normalmente clave foránea contra clave primaria. <code>INNER JOIN</code> conserva solo las parejas; <code>LEFT</code>, <code>RIGHT</code> y <code>FULL</code> conservan además las filas sin pareja, rellenadas con <b>NULL</b>, y los filtros de la tabla derecha de un <code>LEFT JOIN</code> van en el <code>ON</code>. Una autorreunión pega una tabla consigo misma con dos alias. Los <b>agregados</b> (<code>COUNT</code>, <code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code>) colapsan muchas filas en un valor e ignoran los NULL; <code>GROUP BY</code> reparte las filas en grupos y los colapsa a una fila por grupo, <code>WHERE</code> filtra filas antes de agrupar y <code>HAVING</code> filtra grupos después. Las subconsultas (escalares, con <code>IN</code>, con <code>EXISTS</code> y correlacionadas) responden preguntas que dependen de otra respuesta, y <code>NOT EXISTS</code> es la manera segura de pedir «los que no tienen ninguno». Los peores errores no fallan: el producto cartesiano, el agregado que se multiplica y el <code>INNER JOIN</code> que pierde filas dan números plausibles y equivocados, y se detectan cuadrando cada cifra con un total conocido. Reunir multiplica filas y agrupar las colapsa: casi todo reporte es una reunión seguida de una agrupación.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué un <code>INNER JOIN</code> entre <code>sucursales</code> y <code>pedidos</code> no muestra a Los Cedros, y cómo se logra que aparezca con 0?</summary><p>Porque Los Cedros no tiene ningún pedido y, sin pareja, la fila desaparece. Con un <code>LEFT JOIN</code> desde <code>sucursales</code> se conserva con NULL en las columnas de <code>pedidos</code>, y <code>COUNT(p.id)</code> (no <code>COUNT(*)</code>) cuenta 0.</p></details><details><summary>¿Qué diferencia hay entre poner <code>p.estado = 'pagado'</code> en el <code>ON</code> y en el <code>WHERE</code> de un <code>LEFT JOIN</code>?</summary><p>En el <code>ON</code> se filtran los pedidos al formar las parejas y las sucursales sin pedidos pagados se conservan (6 filas); en el <code>WHERE</code> se filtra después de la reunión, y las filas con NULL se descartan: Los Cedros desaparece (5 filas) y el <code>LEFT JOIN</code> actúa como interno.</p></details><details><summary>¿Para qué se necesita un alias distinto en una autorreunión y por qué el empleado sin jefe exige <code>LEFT JOIN</code>?</summary><p>Para distinguir las dos copias de la misma tabla (<code>e</code> y <code>j</code>). La directora general tiene <code>jefe_id</code> NULL, sin pareja; con <code>INNER JOIN</code> salen 20 filas y ella falta, con <code>LEFT JOIN</code> salen las 21.</p></details><details><summary>¿Qué diferencia hay entre <code>WHERE</code> y <code>HAVING</code>?</summary><p><code>WHERE</code> descarta filas antes de agrupar y no puede usar agregados; <code>HAVING</code> descarta grupos después de agregar y sí puede. «Sucursales con ventas mayores que 2.000» necesita <code>HAVING</code>.</p></details><details><summary>¿Por qué <code>WHERE id NOT IN (SELECT cliente_id FROM pedidos)</code> devuelve 0 filas en lugar de los 2 clientes que nunca compraron?</summary><p>Porque <code>pedidos.cliente_id</code> tiene NULL (982 pedidos de mostrador), <code>id &lt;&gt; NULL</code> es desconocido para todas las filas y <code>NOT IN</code> no devuelve nada. Se arregla con <code>NOT EXISTS</code> o excluyendo los NULL de la lista.</p></details><details><summary>Reúnes <code>sucursales</code> con <code>empleados</code> y con <code>pedidos</code> y cuentas con <code>COUNT(*)</code>: Centro da 1.976. ¿Qué pasó y cómo se corrige?</summary><p>Los 4 empleados se emparejan con cada uno de los 494 pedidos (4 × 494 = 1.976). Se corrige contando valores distintos (<code>COUNT(DISTINCT ...)</code>) o agregando cada tabla por separado antes de unirlas.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué algoritmos usa un motor para ejecutar un <code>JOIN</code> (ciclos anidados, tabla hash y mezcla), y cómo elige entre ellos?<small>Pista: busca «nested loop join hash join merge join PostgreSQL EXPLAIN».</small></li><li>¿Qué es un <code>LATERAL JOIN</code> (o <code>CROSS APPLY</code> en SQL Server) y qué problema resuelve frente a una subconsulta correlacionada?<small>Pista: busca «LATERAL join PostgreSQL top N per group».</small></li><li>¿Cómo ejecuta el optimizador un <code>SEMI JOIN</code> (lo que hay detrás de <code>EXISTS</code> e <code>IN</code>) y por qué, a diferencia de un <code>JOIN</code>, no multiplica las filas?<small>Pista: busca «semi join anti join EXISTS optimizer».</small></li><li>¿Qué hace <code>GROUPING SETS</code>, <code>ROLLUP</code> y <code>CUBE</code>, y para qué sirven en un reporte con subtotales?<small>Pista: busca «GROUP BY ROLLUP CUBE GROUPING SETS PostgreSQL».</small></li><li>¿Por qué PostgreSQL permite seleccionar una columna no agrupada si el <code>GROUP BY</code> incluye la clave primaria de su tabla?<small>Pista: busca «functional dependency GROUP BY primary key PostgreSQL».</small></li><li>¿Para qué sirve la cláusula <code>FILTER (WHERE ...)</code> de un agregado frente a un <code>CASE</code> dentro del <code>SUM</code>?<small>Pista: busca «PostgreSQL aggregate FILTER clause vs CASE».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.postgresql.org/docs/current/tutorial-join.html" target="_blank" rel="noopener">PostgreSQL: tutorial de reuniones entre tablas <small><code>INNER</code>, <code>LEFT</code>, <code>RIGHT</code> y autorreunión con ejemplos, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/tutorial-agg.html" target="_blank" rel="noopener">PostgreSQL: tutorial de funciones de agregación <small><code>GROUP BY</code> y <code>HAVING</code> explicados paso a paso, en inglés</small></a><a class="vid" href="https://sqlbolt.com/lesson/select_queries_with_joins" target="_blank" rel="noopener">SQLBolt: consultas con reuniones <small>lección interactiva de <code>INNER JOIN</code> en el navegador, en inglés</small></a><a class="vid" href="https://mode.com/sql-tutorial/sql-joins" target="_blank" rel="noopener">Mode: tutorial de reuniones en SQL <small>los tipos de reunión con diagramas y ejemplos, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/functions-subquery.html" target="_blank" rel="noopener">PostgreSQL: expresiones de subconsulta <small><code>EXISTS</code>, <code>IN</code>, <code>ANY</code> y <code>ALL</code>, en inglés</small></a><a class="vid" href="https://www.sqlite.org/lang_aggfunc.html" target="_blank" rel="noopener">SQLite: funciones de agregación <small><code>COUNT</code>, <code>SUM</code>, <code>AVG</code>, <code>GROUP_CONCAT</code> y sus reglas con NULL, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="04-lab-1"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const $=s=>raiz.querySelector(s);
+  const NS='http://www.w3.org/2000/svg';
+  const C=[[2,'Simón Ríos'],[10,'Mauricio Tapia'],[15,'Cecilia Salazar'],[51,'Benjamín Montes'],[60,'Arturo Cárdenas']];
+  const P=[[1004,1,null],[1008,3,null],[1025,2,15],[1038,2,10],[1061,1,15],[1098,1,2]];
+  const COND={ok:{t:'p.cliente_id = c.id',f:(c,p)=>p[2]!==null&&p[2]===c[0]},mal1:{t:'p.sucursal_id = c.id',f:(c,p)=>p[1]===c[0]},mal2:{t:'p.id = c.id',f:(c,p)=>p[0]===c[0]}};
+  let db=null;
+  function decir(t){const o=$('#c4l1-out');o.innerHTML='';const s=document.createElement('span');s.textContent=t;o.appendChild(s);}
+  function el(n,a,txt){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;return e;}
+  function calcular(){
+    const tipo=$('#c4l1-tipo').value,cd=COND[$('#c4l1-cond').value];
+    const pares=[];C.forEach((c,i)=>P.forEach((p,j)=>{if(tipo==='CROSS'||cd.f(c,p))pares.push([i,j]);}));
+    const usaI=new Set(pares.map(x=>x[0])),usaJ=new Set(pares.map(x=>x[1]));
+    const filas=[];
+    C.forEach((c,i)=>{
+      const mios=pares.filter(x=>x[0]===i);
+      mios.forEach(x=>filas.push({l:C[i],r:P[x[1]]}));
+      if(!mios.length&&(tipo==='LEFT'||tipo==='FULL'))filas.push({l:C[i],r:null});
+    });
+    if(tipo==='RIGHT'||tipo==='FULL')P.forEach((p,j)=>{if(!usaJ.has(j))filas.push({l:null,r:p});});
+    if(tipo==='RIGHT'){ /* RIGHT ordena por pedido */ filas.sort((a,b)=>(a.r?a.r[0]:0)-(b.r?b.r[0]:0)); }
+    const vivoL=new Set(),vivoR=new Set();
+    filas.forEach(f=>{if(f.l)vivoL.add(f.l[0]);if(f.r)vivoR.add(f.r[0]);});
+    return {tipo,cd,pares,filas,vivoL,vivoR};
+  }
+  function sqlTxt(R){
+    const base='SELECT c.id, c.nombre, p.id AS pedido\nFROM clientes c\n';
+    return base+(R.tipo==='CROSS'?'CROSS JOIN pedidos p;':R.tipo+' JOIN pedidos p\n  ON '+R.cd.t+';');
+  }
+  function dibujar(R){
+    const W=640,rh=30,gap=8,top=30,n=Math.max(C.length,P.length),H=top+n*(rh+gap)+6;
+    const s=el('svg',{viewBox:'0 0 '+W+' '+H});
+    s.appendChild(el('text',{x:10,y:16,class:'cab'},'CLIENTES c'));
+    s.appendChild(el('text',{x:W-10,y:16,class:'cab','text-anchor':'end'},'PEDIDOS p'));
+    const yL=i=>top+i*(rh+gap),yR=j=>top+j*(rh+gap);
+    R.pares.forEach(x=>{
+      const y1=yL(x[0])+rh/2,y2=yR(x[1])+rh/2;
+      s.appendChild(el('path',{d:'M230 '+y1+' C 320 '+y1+' 320 '+y2+' 410 '+y2,class:'par'+(R.tipo==='CROSS'?' leve':'')}));
+    });
+    C.forEach((c,i)=>{
+      const vive=R.vivoL.has(c[0]);
+      const g=el('g',{class:vive?'':'muere'});
+      const solo=vive&&!R.pares.some(x=>x[0]===i);
+      g.appendChild(el('rect',{x:10,y:yL(i),width:220,height:rh,rx:6,class:'fila '+(vive?(solo?'nul':'vive'):'')}));
+      g.appendChild(el('text',{x:20,y:yL(i)+19},c[0]+'  '+c[1]));
+      s.appendChild(g);
+    });
+    P.forEach((p,j)=>{
+      const vive=R.vivoR.has(p[0]);
+      const g=el('g',{class:vive?'':'muere'});
+      const solo=vive&&!R.pares.some(x=>x[1]===j);
+      g.appendChild(el('rect',{x:410,y:yR(j),width:220,height:rh,rx:6,class:'fila '+(vive?(solo?'nul':'vive'):'')}));
+      g.appendChild(el('text',{x:420,y:yR(j)+19},p[0]+'  cliente '+(p[2]===null?'NULL':p[2])+', suc. '+p[1]));
+      s.appendChild(g);
+    });
+    const f=$('#c4l1-fig');f.innerHTML='';f.appendChild(s);
+  }
+  function tabla(R){
+    const caja=$('#c4l1-res');caja.innerHTML='';
+    const t=document.createElement('table');
+    const h=document.createElement('tr');['c.id','c.nombre','p.id'].forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th);});t.appendChild(h);
+    R.filas.forEach(f=>{
+      const tr=document.createElement('tr');
+      [f.l?f.l[0]:null,f.l?f.l[1]:null,f.r?f.r[0]:null].forEach(v=>{const td=document.createElement('td');if(v===null){td.textContent='NULL';td.className='n';}else td.textContent=v;tr.appendChild(td);});
+      t.appendChild(tr);
+    });
+    if(!R.filas.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=3;td.textContent='(ninguna fila)';tr.appendChild(td);t.appendChild(tr);}
+    caja.appendChild(t);
+  }
+  function explicar(R){
+    const nIzq=C.filter(c=>!R.pares.some(x=>C[x[0]]===c)).length,nDer=P.filter(p=>!R.pares.some(x=>P[x[1]]===p)).length;
+    let t;
+    if(R.tipo==='CROSS')t='CROSS JOIN: cada cliente con cada pedido, 5 × 6 = '+R.filas.length+' filas. No hay condición: es el producto cartesiano.';
+    else{
+      const base=R.pares.length+' pareja'+(R.pares.length===1?'':'s')+' cumple'+(R.pares.length===1?'':'n')+' la condición.';
+      const q={INNER:' INNER JOIN deja solo esas parejas: se pierden '+nIzq+' clientes y '+nDer+' pedidos sin pareja.',
+        LEFT:' LEFT JOIN conserva además los '+nIzq+' clientes sin pareja, con NULL en el pedido: '+R.filas.length+' filas.',
+        RIGHT:' RIGHT JOIN conserva además los '+nDer+' pedidos sin pareja, con NULL en el cliente: '+R.filas.length+' filas.',
+        FULL:' FULL JOIN conserva todo: '+nIzq+' clientes sin pareja y '+nDer+' pedidos sin pareja: '+R.filas.length+' filas.'}[R.tipo];
+      t=base+q;
+      if(R.cd!==COND.ok)t+=' Ojo: esa condición no relaciona un pedido con su cliente; la consulta corre, pero las parejas no significan nada.';
+    }
+    decir(t);
+  }
+  function todo(){
+    const R=calcular();
+    $('#c4l1-sql').textContent=sqlTxt(R);
+    dibujar(R);tabla(R);explicar(R);
+  }
+  async function real(){
+    try{
+      decir('Descargando SQLite…');
+      const bd=await bdListo();
+      if(!db)db=await bd.sqlite();
+      const res=[];
+      for(const t of ['INNER','LEFT','RIGHT','FULL']){
+        const r=bd.correr(db,'SELECT COUNT(*) FROM clientes c '+t+' JOIN pedidos p ON p.cliente_id = c.id');
+        if(r.error)throw new Error(t+' JOIN: '+r.error);
+        res.push(t+' = '+r.resultados[0].filas[0][0].toLocaleString('es'));
+      }
+      decir('Con los 60 clientes y los 1.800 pedidos, las filas del resultado son: '+res.join(', ')+'. La diferencia entre INNER y LEFT son los 2 clientes sin pedidos; entre INNER y RIGHT, los 982 pedidos de mostrador.');
+    }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  ['#c4l1-tipo','#c4l1-cond'].forEach(s=>$(s).addEventListener('change',todo));
+  $('#c4l1-real').addEventListener('click',real);
+  todo();
+})();
+</script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="04-lab-2"]');
+  const $=s=>raiz.querySelector(s);
+  /* [pedido, sucursal_id, mes, importe] */
+  const D=[[1001,1,1,4.5],[1002,1,1,12.25],[1006,2,1,6.75],[1007,3,1,10.5],[1008,3,1,5.75],[1022,2,1,2.5],[1614,1,2,6.25],[1615,1,2,2.25],[1616,2,2,2],[1617,2,2,5.75],[1622,3,2,11.5],[1623,3,2,5],[2134,1,3,2.75],[2135,1,3,6],[2138,2,3,2.75],[2139,3,3,3],[2140,3,3,9.5],[2162,2,3,2.75]];
+  const SUC={1:'Centro',2:'Puerto',3:'Mirador'},MES={1:'enero',2:'febrero',3:'marzo'};
+  const PASOS=['1. Las filas','2. WHERE','3. Repartir en grupos','4. Colapsar (agregar)','5. HAVING'];
+  let k=0;
+  function f2(x){return (Math.round(x*100)/100).toFixed(2).replace('.',',');}
+  function conf(){return {g:$('#c4l2-g').value,a:$('#c4l2-a').value,w:+$('#c4l2-w').value,h:+$('#c4l2-h').value};}
+  function clave(c,r){return c.g==='s'?SUC[r[1]]:(c.g==='m'?MES[r[2]]:SUC[r[1]]+' · '+MES[r[2]]);}
+  function agg(a,xs){
+    if(!xs.length)return null;
+    if(a==='COUNT')return xs.length;
+    if(a==='SUM')return xs.reduce((s,x)=>s+x,0);
+    if(a==='AVG')return xs.reduce((s,x)=>s+x,0)/xs.length;
+    return Math.max(...xs);
+  }
+  const ETQ=a=>a==='COUNT'?'COUNT(*)':a+'(importe)';
+  function fmt(a,v){return a==='COUNT'?String(v):f2(v);}
+  function sqlTxt(c){
+    const gc=c.g==='s'?'sucursal':(c.g==='m'?'mes':'sucursal, mes');
+    let s='SELECT '+gc+', '+ETQ(c.a)+' AS valor\nFROM pedidos_pagados';
+    if(c.w>0)s+='\nWHERE importe >= '+String(c.w);
+    s+='\nGROUP BY '+gc;
+    if(c.h>0)s+='\nHAVING '+ETQ(c.a)+' > '+String(c.h);
+    return s+';';
+  }
+  function modelo(c){
+    const filas=D.map(r=>({r,pasa:r[3]>=c.w,k:clave(c,r)}));
+    const grupos=new Map();
+    filas.forEach(f=>{if(!grupos.has(f.k))grupos.set(f.k,[]);grupos.get(f.k).push(f);});
+    const G=[...grupos.entries()].map(([k2,fs])=>{
+      const ok=fs.filter(f=>f.pasa).map(f=>f.r[3]);
+      const v=agg(c.a,ok);
+      return {k:k2,fs,v,pasaH:v!==null&&(c.h<=0||v>c.h)};
+    });
+    return {filas,G};
+  }
+  function dibujar(){
+    const c=conf(),M=modelo(c);
+    $('#c4l2-w-o').textContent=f2(c.w);$('#c4l2-h-o').textContent=f2(c.h);
+    $('#c4l2-sql').textContent=sqlTxt(c);
+    const pasos=$('#c4l2-pasos');pasos.innerHTML='';
+    PASOS.forEach((p,i)=>{const s=document.createElement('span');s.textContent=p;if(i===k)s.className='on';else if(i<k)s.className='ya';pasos.appendChild(s);});
+    const esc=$('#c4l2-esc'),res=$('#c4l2-res');esc.innerHTML='';res.hidden=true;res.innerHTML='';
+    const fila=(f,mostrarW)=>{const d=document.createElement('div');d.className='c4l2-f'+(mostrarW&&!f.pasa?' fuera':'');
+      [f.r[0],clave({g:'s'},f.r)+' · '+MES[f.r[2]].slice(0,3),f2(f.r[3])].forEach(t=>{const s=document.createElement('span');s.textContent=t;d.appendChild(s);});return d;};
+    if(k<=1){
+      const g=document.createElement('div');g.className='c4l2-g';g.style.gridColumn='1/-1';
+      const h=document.createElement('h4');h.textContent='pedidos_pagados: pedido · sucursal · mes · importe';g.appendChild(h);
+      const cols=document.createElement('div');cols.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:2px 12px';
+      M.filas.forEach(f=>cols.appendChild(fila(f,k===1)));
+      g.appendChild(cols);esc.appendChild(g);
+    }else{
+      M.G.forEach(G=>{
+        const g=document.createElement('div');g.className='c4l2-g'+(k===4?(G.pasaH?' pasa':' cae'):'');
+        const h=document.createElement('h4');h.textContent=G.k;g.appendChild(h);
+        if(k===2||k===3)G.fs.forEach(f=>{if(f.pasa||k===2)g.appendChild(fila(f,true));});
+        if(k>=3){
+          const a=document.createElement('div');a.className='c4l2-agg';
+          a.textContent=G.v===null?ETQ(c.a)+' = NULL':ETQ(c.a)+' = '+fmt(c.a,G.v);g.appendChild(a);
+        }
+        esc.appendChild(g);
+      });
+    }
+    if(k===4){
+      res.hidden=false;
+      const cab=document.createElement('div');cab.className='cab';['resultado',ETQ(c.a),''].forEach(t=>{const s=document.createElement('span');s.textContent=t;cab.appendChild(s);});res.appendChild(cab);
+      M.G.forEach(G=>{
+        if(G.v===null)return;
+        const d=document.createElement('div');if(!G.pasaH)d.className='cae';
+        [G.k,fmt(c.a,G.v),G.pasaH?'pasa':'descartado'].forEach(t=>{const s=document.createElement('span');s.textContent=t;d.appendChild(s);});res.appendChild(d);
+      });
+    }
+    texto(c,M);
+  }
+  function texto(c,M){
+    const nFil=M.filas.length,nPas=M.filas.filter(f=>f.pasa).length,nG=M.G.filter(g=>g.v!==null).length,nGH=M.G.filter(g=>g.pasaH).length;
+    let t;
+    if(k===0)t='Hay '+nFil+' pedidos. Todavía no se ha hecho nada: el motor empieza por leer las filas (FROM).';
+    else if(k===1)t=c.w>0?('WHERE se aplica fila por fila, antes de agrupar: quedan '+nPas+' de '+nFil+' pedidos (los tachados se descartan).'):'Sin filtro en WHERE, pasan los '+nFil+' pedidos.';
+    else if(k===2)t='GROUP BY reparte las filas en '+M.G.length+' grupo'+(M.G.length===1?'':'s')+', una caja por cada valor de la clave. Cada fila va a una sola caja.';
+    else if(k===3)t='Cada caja colapsa en una sola fila con '+ETQ(c.a)+'. '+(nG<M.G.length?'Un grupo se quedó sin filas tras el WHERE: no aparece. ':'')+'Ahora hay '+nG+' fila'+(nG===1?'':'s')+', y ya no se ven los pedidos sueltos.';
+    else t=c.h>0?('HAVING mira el resultado de cada grupo: pasan '+nGH+' de '+nG+' (los que tienen '+ETQ(c.a)+' mayor que '+f2(c.h)+'). WHERE no habría podido hacerlo: el agregado todavía no existía.'):'Sin condición en HAVING, pasan los '+nG+' grupos. Sube el control de HAVING para descartar grupos.';
+    const o=$('#c4l2-out');o.innerHTML='';const s=document.createElement('span');s.textContent=t;o.appendChild(s);
+  }
+  $('#c4l2-sig').addEventListener('click',()=>{k=Math.min(4,k+1);dibujar();});
+  $('#c4l2-ant').addEventListener('click',()=>{k=Math.max(0,k-1);dibujar();});
+  $('#c4l2-rs').addEventListener('click',()=>{k=0;dibujar();});
+  function ajustar(){
+    const h=$('#c4l2-h'),mx={SUM:50,COUNT:6,AVG:12,MAX:12}[$('#c4l2-a').value];
+    h.max=String(mx);h.step=$('#c4l2-a').value==='COUNT'?'1':'0.5';h.value='0';
+  }
+  ['#c4l2-g','#c4l2-w','#c4l2-h'].forEach(s=>$(s).addEventListener('input',dibujar));
+  $('#c4l2-a').addEventListener('input',()=>{ajustar();dibujar();});
+  ajustar();
+  dibujar();
+})();
+</script>
+</body>
+</html>

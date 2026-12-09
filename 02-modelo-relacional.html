@@ -1,0 +1,1389 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>El modelo relacional · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="modelo-relacional">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 02 DE 14</span><h1>El modelo relacional y el álgebra relacional</h1><p class="lede">Detrás de cada tabla de una base de datos hay una idea matemática simple: un conjunto de filas que dicen cosas verdaderas con la misma plantilla. Este capítulo la nombra con precisión (relaciones, tuplas, atributos, dominios y claves), explica por qué una base de datos no puede apuntar a algo que no existe, qué es exactamente el NULL, y presenta las pocas operaciones del álgebra relacional con las que se puede construir cualquier consulta. Al final se ve por qué SQL describe lo que quieres y deja al motor decidir cómo obtenerlo.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Una tabla es una relación: tuplas, atributos y dominios</h2><div class="prose"><p>En el <a href="01-por-que-una-base-de-datos.html">capítulo anterior</a> guardamos los datos de Café Ejemplo en ocho tablas sin preguntarnos qué es, exactamente, una tabla. Edgar Codd, en 1970, la definió con una palabra tomada de las matemáticas: una <b>relación</b> (<i>relation</i>).</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en la lista de asistencia de un curso. Cada renglón dice un hecho verdadero («esta persona asistió») con la misma plantilla: nombre, fecha, firma. El orden de los renglones no cambia lo que la lista significa, y escribir dos veces exactamente el mismo renglón no agrega información. Esa lista, con su plantilla fija y sus renglones sin orden ni repetición, es una relación.</p></div><div class="prose"><p>Mira la tabla de sucursales de Café Ejemplo:</p><div class="tbl"><table><thead><tr><th>id</th><th>nombre</th><th>barrio</th><th>apertura</th></tr></thead><tbody><tr><td>1</td><td>Café Ejemplo Centro</td><td>Centro</td><td>2019-03-01</td></tr><tr><td>2</td><td>Café Ejemplo Puerto</td><td>Puerto</td><td>2020-06-15</td></tr><tr><td>3</td><td>Café Ejemplo Mirador</td><td>Mirador</td><td>2021-02-01</td></tr><tr><td>4</td><td>Café Ejemplo San Rafael</td><td>San Rafael</td><td>2022-09-01</td></tr><tr><td>5</td><td>Café Ejemplo Bellavista</td><td>Bellavista</td><td>2024-04-10</td></tr><tr><td>6</td><td>Café Ejemplo Los Cedros</td><td>Los Cedros</td><td>2026-04-15</td></tr></tbody></table></div><p>Cada columna es un <b>atributo</b> (<i>attribute</i>): tiene un nombre y un <b>dominio</b> (<i>domain</i>), el conjunto de valores que puede tomar. El dominio de <code>apertura</code> son las fechas; el de <code>id</code>, los enteros. Cada fila es una <b>tupla</b> (<i>tuple</i>): una lista de un valor por atributo, por ejemplo <code>(1, 'Café Ejemplo Centro', 'Centro', '2019-03-01')</code>. La lista de atributos con sus dominios es el <b>esquema de la relación</b> (<i>relation schema</i>), y el conjunto de tuplas que hay en un momento dado es la <b>instancia</b> (<i>instance</i>).</p></div><div class="enunciado enunciado-definicion" id="c2-relacion"><p class="enunciado-t"><b>Definición 2.1</b> <span class="nombre">(relación)</span></p><p>Un <b>esquema de relación</b> <span class="math">R(A_1\!:\!D_1, \dots, A_n\!:\!D_n)</span> es una lista de atributos <span class="math">A_i</span> con sus dominios <span class="math">D_i</span>. Una <b>relación</b> <span class="math">r</span> sobre ese esquema es un <b>conjunto</b> finito de tuplas <span class="math">(v_1, \dots, v_n)</span> con <span class="math">v_i \in D_i</span>; es decir, un subconjunto del producto cartesiano <span class="math">D_1 \times \dots \times D_n</span>. El <b>grado</b> (<i>degree</i>) de <span class="math">r</span> es <span class="math">n</span>, y su <b>cardinalidad</b> (<i>cardinality</i>) es el número de tuplas <span class="math">|r|</span>.</p></div><div class="prose"><p>La tabla de sucursales tiene grado 4 y cardinalidad 6; la de clientes, grado 7 y cardinalidad 60. Que una relación sea un <b>conjunto</b> tiene tres consecuencias que se olvidan con facilidad:</p><ul><li><b>Las filas no tienen orden.</b> «La primera fila» no significa nada en el modelo. Si necesitas un orden, lo pides al consultar (<code>ORDER BY</code>), y el resultado, que ya no es un conjunto, está ordenado solo para quien lo lee.</li><li><b>No hay filas repetidas.</b> Dos tuplas iguales serían la misma tupla. SQL se aparta aquí del modelo: una tabla de SQL admite filas repetidas si no tiene una clave que lo impida, y por eso decimos que SQL trabaja con <b>multiconjuntos</b> (<i>bags</i>), no con conjuntos. Más adelante, <code>DISTINCT</code> los vuelve conjuntos.</li><li><b>Cada valor es atómico.</b> Cada celda guarda un solo valor, no una lista. Guardar «Capuchino, Croissant» en una celda de <code>pedidos</code> rompería esto, y el <a href="08-normalizacion.html">capítulo 8</a> lo convierte en la primera forma normal.</li></ul><p>Los atributos tampoco tienen orden en el modelo: lo que cuenta es su nombre. En la práctica, SQL sí recuerda el orden de las columnas, y por eso conviene escribir <code>SELECT nombre, precio</code> en lugar de <code>SELECT *</code> en el código de una aplicación.</p><p>Los <b>dominios</b> se materializan en SQL como <b>tipos de datos</b> (<i>data types</i>) y <b>restricciones</b> (<i>constraints</i>). Una columna <code>precio NUMERIC(8,2) CHECK (precio &gt; 0)</code> dice: números con hasta ocho cifras y dos decimales, y siempre positivos; <code>puntos INTEGER CHECK (puntos &gt;= 0)</code> dice que un cliente nunca tiene puntos negativos. Cuánto defiende el tipo depende del motor: PostgreSQL rechaza <code>INSERT ... precio = 'barato'</code> con el error «invalid input syntax for type numeric», pero <b>SQLite lo acepta</b>, porque sus tipos son flexibles (el capítulo anterior lo anticipó) y compara cualquier texto como mayor que cualquier número, así que <code>'barato' &gt; 0</code> pasa el <code>CHECK</code>. Moraleja: el dominio que importa es el que escribes en las restricciones, no el que la columna parece sugerir.</p><p>Las relaciones de más de dos atributos (las <i>relaciones n-arias</i>) son un objeto matemático que se estudia con calma en <a href="https://aaramirez.github.io/matematicas-discretas/06-relaciones.html" target="_blank" rel="noopener">Matemáticas discretas</a>; aquí nos quedamos con su cara de tabla.</p></div><figure class="fig fig-esquema" id="02-diagrama-1"><div class="lienzo"><svg viewBox="0 0 940 392" style="min-width:860px" role="img" aria-label="Anatomía de una relación, con la tabla de sucursales de Café Ejemplo. La cabecera tiene cuatro atributos con su dominio: id (entero), nombre (texto), barrio (texto) y apertura (fecha); el número de atributos es el grado, 4. Las seis filas son las tuplas y su número es la cardinalidad, 6. Una celda guarda un valor atómico. Debajo, la equivalencia de vocabulario: relación es tabla, atributo es columna, tupla es fila y dominio es tipo de dato más restricciones." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s02d1-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="s02d1-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="s02d1-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">ANATOMÍA DE UNA RELACIÓN: LA TABLA DE SUCURSALES</text>
+<text x="150" y="54" class="t t-b t-mono" text-anchor="start">sucursales</text>
+<text x="250" y="54" class="t t-s t-m" text-anchor="start">(la relación)</text>
+<path d="M 150 84 v -8 H 630 v 8" class="ln s-tra" style="stroke-width:1.6;fill:none"/>
+<text x="390.0" y="70" class="t t-s t-b k-tra" text-anchor="middle">grado: 4 atributos</text>
+<rect x="150" y="100" width="50" height="40" rx="3" class="c-red"/>
+<text x="175.0" y="117" class="t t-s t-b t-mono" text-anchor="middle">id</text>
+<text x="175.0" y="132" class="t t-xs t-m" text-anchor="middle">(entero)</text>
+<rect x="200" y="100" width="210" height="40" rx="3" class="c-red"/>
+<text x="305.0" y="117" class="t t-s t-b t-mono" text-anchor="middle">nombre</text>
+<text x="305.0" y="132" class="t t-xs t-m" text-anchor="middle">(texto)</text>
+<rect x="410" y="100" width="110" height="40" rx="3" class="c-red"/>
+<text x="465.0" y="117" class="t t-s t-b t-mono" text-anchor="middle">barrio</text>
+<text x="465.0" y="132" class="t t-xs t-m" text-anchor="middle">(texto)</text>
+<rect x="520" y="100" width="110" height="40" rx="3" class="c-red"/>
+<text x="575.0" y="117" class="t t-s t-b t-mono" text-anchor="middle">apertura</text>
+<text x="575.0" y="132" class="t t-xs t-m" text-anchor="middle">(fecha)</text>
+<rect x="150" y="140" width="50" height="28" rx="3" class="caja"/>
+<text x="175.0" y="158" class="t t-s" text-anchor="middle">1</text>
+<rect x="200" y="140" width="210" height="28" rx="3" class="caja"/>
+<text x="305.0" y="158" class="t t-s" text-anchor="middle">Café Ejemplo Centro</text>
+<rect x="410" y="140" width="110" height="28" rx="3" class="caja"/>
+<text x="465.0" y="158" class="t t-s" text-anchor="middle">Centro</text>
+<rect x="520" y="140" width="110" height="28" rx="3" class="caja"/>
+<text x="575.0" y="158" class="t t-s" text-anchor="middle">2019-03-01</text>
+<rect x="150" y="168" width="50" height="28" rx="3" class="caja"/>
+<text x="175.0" y="186" class="t t-s" text-anchor="middle">2</text>
+<rect x="200" y="168" width="210" height="28" rx="3" class="caja"/>
+<text x="305.0" y="186" class="t t-s" text-anchor="middle">Café Ejemplo Puerto</text>
+<rect x="410" y="168" width="110" height="28" rx="3" class="caja"/>
+<text x="465.0" y="186" class="t t-s" text-anchor="middle">Puerto</text>
+<rect x="520" y="168" width="110" height="28" rx="3" class="caja"/>
+<text x="575.0" y="186" class="t t-s" text-anchor="middle">2020-06-15</text>
+<rect x="150" y="196" width="50" height="28" rx="3" class="c-fis"/>
+<text x="175.0" y="214" class="t t-s" text-anchor="middle">3</text>
+<rect x="200" y="196" width="210" height="28" rx="3" class="c-fis"/>
+<text x="305.0" y="214" class="t t-s" text-anchor="middle">Café Ejemplo Mirador</text>
+<rect x="410" y="196" width="110" height="28" rx="3" class="c-fis"/>
+<text x="465.0" y="214" class="t t-s" text-anchor="middle">Mirador</text>
+<rect x="520" y="196" width="110" height="28" rx="3" class="c-fis"/>
+<text x="575.0" y="214" class="t t-s" text-anchor="middle">2021-02-01</text>
+<rect x="150" y="224" width="50" height="28" rx="3" class="caja"/>
+<text x="175.0" y="242" class="t t-s" text-anchor="middle">4</text>
+<rect x="200" y="224" width="210" height="28" rx="3" class="caja"/>
+<text x="305.0" y="242" class="t t-s" text-anchor="middle">Café Ejemplo San Rafael</text>
+<rect x="410" y="224" width="110" height="28" rx="3" class="caja"/>
+<text x="465.0" y="242" class="t t-s" text-anchor="middle">San Rafael</text>
+<rect x="520" y="224" width="110" height="28" rx="3" class="caja"/>
+<text x="575.0" y="242" class="t t-s" text-anchor="middle">2022-09-01</text>
+<rect x="150" y="252" width="50" height="28" rx="3" class="c-enl"/>
+<text x="175.0" y="270" class="t t-s" text-anchor="middle">5</text>
+<rect x="200" y="252" width="210" height="28" rx="3" class="caja"/>
+<text x="305.0" y="270" class="t t-s" text-anchor="middle">Café Ejemplo Bellavista</text>
+<rect x="410" y="252" width="110" height="28" rx="3" class="caja"/>
+<text x="465.0" y="270" class="t t-s" text-anchor="middle">Bellavista</text>
+<rect x="520" y="252" width="110" height="28" rx="3" class="caja"/>
+<text x="575.0" y="270" class="t t-s" text-anchor="middle">2024-04-10</text>
+<rect x="150" y="280" width="50" height="28" rx="3" class="caja"/>
+<text x="175.0" y="298" class="t t-s" text-anchor="middle">6</text>
+<rect x="200" y="280" width="210" height="28" rx="3" class="caja"/>
+<text x="305.0" y="298" class="t t-s" text-anchor="middle">Café Ejemplo Los Cedros</text>
+<rect x="410" y="280" width="110" height="28" rx="3" class="caja"/>
+<text x="465.0" y="298" class="t t-s" text-anchor="middle">Los Cedros</text>
+<rect x="520" y="280" width="110" height="28" rx="3" class="caja"/>
+<text x="575.0" y="298" class="t t-s" text-anchor="middle">2026-04-15</text>
+<path d="M 640 140 h 8 V 308 h -8" class="ln s-tra" style="stroke-width:1.6;fill:none"/>
+<text x="658" y="220" class="t t-s t-b k-tra" text-anchor="start">cardinalidad:</text>
+<text x="658" y="236" class="t t-s t-b k-tra" text-anchor="start">6 tuplas</text>
+<text x="138" y="117" class="t t-s t-b k-red" text-anchor="end">atributos con dominio</text>
+<line x1="142" y1="113" x2="148" y2="113" class="ln s-red" marker-end="url(#s02d1-red)" style="stroke-width:1.4"/>
+<text x="138" y="214" class="t t-s t-b k-fis" text-anchor="end">una tupla (fila)</text>
+<line x1="142" y1="210" x2="148" y2="210" class="ln s-fis" marker-end="url(#s02d1-fis)" style="stroke-width:1.4"/>
+<text x="138" y="270" class="t t-s t-b k-enl" text-anchor="end">un valor atómico</text>
+<line x1="142" y1="266" x2="148" y2="266" class="ln s-enl" marker-end="url(#s02d1-enl)" style="stroke-width:1.4"/>
+<rect x="20" y="330" width="900" height="46" rx="8" class="caja"/>
+<text x="36" y="350" class="t t-s t-b" text-anchor="start">Los mismos conceptos con otro nombre:</text>
+<text x="36" y="367" class="t t-s t-m" text-anchor="start">relación = tabla  ·  atributo = columna  ·  tupla = fila  ·  dominio = tipo de dato + restricciones (CHECK)  ·  esquema = definición de la tabla</text>
+</svg></div><figcaption><b>Anatomía de una relación.</b> La tabla de sucursales de Café Ejemplo con sus partes rotuladas: el nombre de la relación, los atributos con su dominio (la cabecera), una tupla (una fila), un valor atómico (una celda), el grado (4 columnas) y la cardinalidad (6 filas). A la derecha, la traducción al vocabulario de las hojas de cálculo y de SQL: relación es tabla, atributo es columna y tupla es fila.</figcaption></figure></section>
+<section><h2>Claves: superclave, candidata, primaria y foránea</h2><div class="prose"><p>Si la relación es un conjunto, ¿cómo distingue el sistema una tupla de otra y cómo señala una fila concreta desde otra tabla? Con las <b>claves</b>.</p></div><div class="enunciado enunciado-definicion" id="c2-claves"><p class="enunciado-t"><b>Definición 2.2</b> <span class="nombre">(superclave, clave candidata, primaria y foránea)</span></p><p>Sea <span class="math">R</span> un esquema con atributos <span class="math">U</span>.</p><ul><li>Un conjunto de atributos <span class="math">K \subseteq U</span> es una <b>superclave</b> (<i>superkey</i>) si en toda instancia legal de <span class="math">R</span> no hay dos tuplas distintas que coincidan en todos los atributos de <span class="math">K</span>.</li><li><span class="math">K</span> es una <b>clave candidata</b> (<i>candidate key</i>) si es una superclave <b>mínima</b>: ningún subconjunto propio de <span class="math">K</span> es superclave.</li><li>La <b>clave primaria</b> (<i>primary key</i>) es la clave candidata que se elige para identificar las tuplas. Las demás candidatas se llaman <b>claves alternas</b> (<i>alternate keys</i>).</li><li>Un conjunto de atributos <span class="math">F</span> de <span class="math">R_1</span> es una <b>clave foránea</b> (<i>foreign key</i>) que referencia a <span class="math">R_2</span> si, en toda instancia, el valor de <span class="math">F</span> en cada tupla de <span class="math">R_1</span> es nulo o coincide con el valor de una clave candidata de alguna tupla de <span class="math">R_2</span>.</li></ul></div><div class="prose"><p>Con la tabla de sucursales todo se ve en concreto. El atributo <code>id</code> identifica cada sucursal, así que <span class="math">\{id\}</span> es una superclave; y como es de un solo atributo, es mínima: una <b>clave candidata</b>. El <code>nombre</code> también es único por diseño (<code>UNIQUE</code>), así que <span class="math">\{nombre\}</span> es <b>otra</b> candidata. El conjunto <span class="math">\{id, nombre\}</span> también identifica, pero no es mínimo (basta con <code>id</code>): es una superclave que <b>no</b> es candidata. De los 15 subconjuntos no vacíos de los cuatro atributos, 12 son superclaves (todos los que contienen <code>id</code> o <code>nombre</code>) y solo 2 son candidatas.</p><p>Hay una trampa fina: <b>las claves son una propiedad del esquema, no de los datos de hoy</b>. En la instancia actual, <code>barrio</code> tampoco se repite entre las seis sucursales, pero eso es casualidad: mañana la cadena puede abrir una segunda cafetería en El Prado. Por eso <span class="math">\{barrio\}</span> <b>no</b> es una clave, aunque hoy no haya repetidos. Decidir qué es una clave es una decisión sobre las reglas del negocio («¿puede haber dos sucursales con el mismo barrio?»), no un descubrimiento al mirar la tabla. Lo mismo pasa con el <code>nombre</code> de un cliente: los 60 de hoy son distintos, pero mañana llega un segundo «Simón Ríos».</p></div><figure class="fig fig-esquema" id="02-diagrama-2"><div class="lienzo"><svg viewBox="0 0 940 444" style="min-width:880px" role="img" aria-label="Diagrama de los quince subconjuntos no vacíos de atributos de la tabla sucursales (id, nombre, barrio, apertura), por niveles de tamaño. Son superclaves los doce que contienen id o nombre; son claves candidatas, por ser mínimas, solo id y nombre por separado. No identifican y por tanto no son superclaves barrio, apertura y barrio con apertura." xmlns="http://www.w3.org/2000/svg">
+<defs></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LOS 15 SUBCONJUNTOS DE ATRIBUTOS DE SUCURSALES Y SUS CLAVES</text>
+<line x1="159.5" y1="338" x2="95.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="159.5" y1="338" x2="245.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="159.5" y1="338" x2="395.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="366.5" y1="338" x2="95.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="366.5" y1="338" x2="545.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="366.5" y1="338" x2="695.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="573.5" y1="338" x2="245.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="573.5" y1="338" x2="545.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="573.5" y1="338" x2="845.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="780.5" y1="338" x2="395.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="780.5" y1="338" x2="695.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="780.5" y1="338" x2="845.0" y2="258" class="ln" style="stroke-width:1"/>
+<line x1="95.0" y1="228" x2="159.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="95.0" y1="228" x2="366.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="245.0" y1="228" x2="159.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="245.0" y1="228" x2="573.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="395.0" y1="228" x2="366.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="395.0" y1="228" x2="573.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="545.0" y1="228" x2="159.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="545.0" y1="228" x2="780.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="695.0" y1="228" x2="366.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="695.0" y1="228" x2="780.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="845.0" y1="228" x2="573.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="845.0" y1="228" x2="780.5" y2="158" class="ln" style="stroke-width:1"/>
+<line x1="159.5" y1="128" x2="470.0" y2="78" class="ln" style="stroke-width:1"/>
+<line x1="366.5" y1="128" x2="470.0" y2="78" class="ln" style="stroke-width:1"/>
+<line x1="573.5" y1="128" x2="470.0" y2="78" class="ln" style="stroke-width:1"/>
+<line x1="780.5" y1="128" x2="470.0" y2="78" class="ln" style="stroke-width:1"/>
+<rect x="109.5" y="338" width="100" height="30" rx="5" class="c-enl"/>
+<text x="159.5" y="357" class="t t-s t-b" text-anchor="middle">{id}</text>
+<rect x="316.5" y="338" width="100" height="30" rx="5" class="c-enl"/>
+<text x="366.5" y="357" class="t t-s t-b" text-anchor="middle">{nombre}</text>
+<rect x="523.5" y="338" width="100" height="30" rx="5" class="caja"/>
+<text x="573.5" y="357" class="t t-s" text-anchor="middle">{barrio}</text>
+<rect x="730.5" y="338" width="100" height="30" rx="5" class="caja"/>
+<text x="780.5" y="357" class="t t-s" text-anchor="middle">{apertura}</text>
+<rect x="30.0" y="228" width="130" height="30" rx="5" class="c-red"/>
+<text x="95.0" y="247" class="t t-s" text-anchor="middle">{id, nombre}</text>
+<rect x="180.0" y="228" width="130" height="30" rx="5" class="c-red"/>
+<text x="245.0" y="247" class="t t-s" text-anchor="middle">{id, barrio}</text>
+<rect x="330.0" y="228" width="130" height="30" rx="5" class="c-red"/>
+<text x="395.0" y="247" class="t t-s" text-anchor="middle">{id, apertura}</text>
+<rect x="480.0" y="228" width="130" height="30" rx="5" class="c-red"/>
+<text x="545.0" y="247" class="t t-s" text-anchor="middle">{nombre, barrio}</text>
+<rect x="630.0" y="228" width="130" height="30" rx="5" class="c-red"/>
+<text x="695.0" y="247" class="t t-s" text-anchor="middle">{nombre, apertura}</text>
+<rect x="780.0" y="228" width="130" height="30" rx="5" class="caja"/>
+<text x="845.0" y="247" class="t t-s" text-anchor="middle">{barrio, apertura}</text>
+<rect x="84.5" y="128" width="150" height="30" rx="5" class="c-red"/>
+<text x="159.5" y="147" class="t t-s" text-anchor="middle">{id, nombre, barrio}</text>
+<rect x="291.5" y="128" width="150" height="30" rx="5" class="c-red"/>
+<text x="366.5" y="147" class="t t-s" text-anchor="middle">{id, nombre, apertura}</text>
+<rect x="498.5" y="128" width="150" height="30" rx="5" class="c-red"/>
+<text x="573.5" y="147" class="t t-s" text-anchor="middle">{id, barrio, apertura}</text>
+<rect x="705.5" y="128" width="150" height="30" rx="5" class="c-red"/>
+<text x="780.5" y="147" class="t t-s" text-anchor="middle">{nombre, barrio, apertura}</text>
+<rect x="360.0" y="48" width="220" height="30" rx="5" class="c-red"/>
+<text x="470.0" y="67" class="t t-s" text-anchor="middle">{id, nombre, barrio, apertura}</text>
+<rect x="150" y="394" width="18" height="14" rx="3" class="c-enl"/>
+<text x="176" y="405" class="t t-s" text-anchor="start">clave candidata (superclave mínima)</text>
+<rect x="450" y="394" width="18" height="14" rx="3" class="c-red"/>
+<text x="476" y="405" class="t t-s" text-anchor="start">superclave</text>
+<rect x="590" y="394" width="18" height="14" rx="3" class="caja"/>
+<text x="616" y="405" class="t t-s" text-anchor="start">no identifica</text>
+<text x="150" y="428" class="t t-s t-m" text-anchor="start">Se eligió {id} como clave primaria; {nombre} queda como clave alterna (UNIQUE).</text>
+</svg></div><figcaption><b>Los 15 subconjuntos de atributos de <code>sucursales</code>.</b> Un diagrama por niveles: arriba el conjunto completo de cuatro atributos y abajo los de uno solo. Cada recuadro es un subconjunto de {id, nombre, barrio, apertura}; una línea une cada subconjunto con los que le añaden un atributo. En azul, las superclaves (12); en verde, las claves candidatas, que son las superclaves mínimas: {id} y {nombre}; en gris, los subconjuntos que no identifican (3: {barrio}, {apertura} y {barrio, apertura}).</figcaption></figure><div class="prose"><p>Otros casos de Café Ejemplo:</p><ul><li><b><code>clientes</code></b>: <code>id</code> y <code>correo</code> son candidatas. Se eligió <code>id</code> como primaria, y <code>correo</code> queda como clave alterna (<code>UNIQUE</code>).</li><li><b><code>detalle_pedido</code></b>: ni <code>pedido_id</code> ni <code>producto_id</code> bastan solos (un pedido tiene varias líneas y un producto aparece en muchos pedidos), pero juntos sí: la clave primaria es <b>compuesta</b> (<i>composite key</i>), <span class="math">\{pedido\_id, producto\_id\}</span>.</li><li><b><code>inventario</code></b>: también compuesta, <span class="math">\{sucursal\_id, producto\_id\}</span>: una fila por producto y sucursal.</li></ul><p>En el esquema, esto se escribe así (recortado de <code>cafeteria.sql</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE pedidos (</span>
+<span class="ln">  id           INTEGER PRIMARY KEY,</span>
+<span class="ln">  sucursal_id  INTEGER NOT NULL REFERENCES sucursales (id),</span>
+<span class="ln">  cliente_id   INTEGER REFERENCES clientes (id),</span>
+<span class="ln">  fecha        TIMESTAMP NOT NULL</span>
+<span class="ln">  -- ...</span>
+<span class="ln">);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>PRIMARY KEY</code> declara la clave primaria, <code>UNIQUE</code> una alterna y <code>REFERENCES</code> una clave foránea. Observa que <code>cliente_id</code> no es <code>NOT NULL</code>: los 982 pedidos de mostrador no apuntan a ningún cliente, y eso está permitido por la definición de clave foránea (nulo o coincide).</p><p><b>Natural o sustituta.</b> Una clave <b>natural</b> (<i>natural key</i>) sale de los datos: el correo, el número de documento. Una clave <b>sustituta</b> (<i>surrogate key</i>) es un número sin significado que el sistema asigna, como el <code>id</code> de cada tabla. Las sustitutas son estables (un cliente puede cambiar de correo; su <code>id</code> no cambia) y compactas, y por eso casi todas las tablas de Café Ejemplo las usan, dejando la natural como <code>UNIQUE</code>. El <a href="07-modelo-entidad-relacion.html">capítulo 7</a> vuelve sobre esta decisión de diseño.</p></div></section>
+<section><h2>Integridad de entidad e integridad referencial</h2><div class="prose"><p>El modelo relacional pide dos reglas que el sistema debe hacer cumplir <b>siempre</b>, sin que cada programa las recuerde:</p><ul><li><b>Integridad de entidad</b> (<i>entity integrity</i>): ninguna parte de la clave primaria puede ser nula, y no puede repetirse. Si <code>id</code> pudiera ser vacío, no habría forma de señalar esa fila.</li><li><b>Integridad referencial</b> (<i>referential integrity</i>): toda clave foránea es nula o apunta a una fila que existe. Un pedido no puede decir «se cobró en la sucursal 99» si la sucursal 99 no existe.</li></ul><p>Las llamamos reglas de <b>integridad</b> (<i>integrity</i>), y se suman a la de dominio (el valor está en el tipo y cumple su <code>CHECK</code>) y a las que define el negocio. La integridad referencial es la que más trabajo hace: es lo que convierte un conjunto de tablas sueltas en una base <b>coherente</b>.</p><p>El sistema las cumple rechazando cualquier sentencia que las rompa. Hay tres maneras de romper la integridad referencial, y cada una se comprueba al ejecutarla:</p><ol class="steps"><li><span><b>Insertar</b> una fila con una clave foránea que no existe (el pedido para la sucursal 99).</span></li><li><span><b>Borrar</b> una fila a la que otras apuntan (la sucursal 1, que tiene pedidos, empleados e inventario).</span></li><li><span><b>Cambiar la clave</b> de una fila a la que otras apuntan (cambiar el <code>id</code> de una sucursal).</span></li></ol><p>Para los casos 2 y 3, SQL permite elegir qué hacer con las filas que apuntan, con la cláusula <code>ON DELETE</code> (y su pareja, <code>ON UPDATE</code>):</p><div class="tbl"><table><thead><tr><th>Acción</th><th>Qué ocurre al borrar la fila referenciada</th><th>Ejemplo en Café Ejemplo</th></tr></thead><tbody><tr><td><code>NO ACTION</code> o <code>RESTRICT</code></td><td>Se rechaza el borrado mientras haya filas que apuntan (es lo normal)</td><td>No se puede borrar una sucursal con pedidos</td></tr><tr><td><code>CASCADE</code></td><td>Se borran también las filas que apuntan</td><td>Borrar un pedido borra sus líneas de detalle</td></tr><tr><td><code>SET NULL</code></td><td>La clave foránea de las que apuntan pasa a nulo</td><td>Borrar un cliente deja sus pedidos «sin cliente»</td></tr><tr><td><code>SET DEFAULT</code></td><td>Pasa a su valor por omisión</td><td>Poco usada</td></tr></tbody></table></div><p>La diferencia entre <code>NO ACTION</code> y <code>RESTRICT</code> es sutil (cuándo se comprueba, si al final de la sentencia o de inmediato) y casi nunca importa; PostgreSQL la explica en su documentación. Lo que sí importa es elegir con cuidado: <code>CASCADE</code> es cómodo, pero un solo <code>DELETE</code> puede arrastrar miles de filas. En <code>cafeteria.sql</code> no se usó nada de esto: todas las claves foráneas rechazan, que es la opción más segura.</p></div><div class="lab" id="02-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Integridad referencial: intenta borrar una sucursal con pedidos y mira qué lo impide</h3></div><p class="hint">Primero prueba sentencias sobre la base real de Café Ejemplo (con las claves foráneas activadas): borra la sucursal 1, inserta un pedido para una sucursal que no existe y mira por qué la sucursal 6, que no tiene pedidos, tampoco se deja borrar de golpe. Después, en un mundo de juguete, cambia la acción de la clave foránea (<code>NO ACTION</code>, <code>CASCADE</code> o <code>SET NULL</code>) y mira qué le pasa a los pedidos cuando se borra una sucursal.</p><style>
+[id="02-lab-2"] .c2l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:12px 0 6px}
+[id="02-lab-2"] .c2l2-ej{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+[id="02-lab-2"] .c2l2-ej button{font:500 .78rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="02-lab-2"] .c2l2-ej button:hover,[id="02-lab-2"] .c2l2-ej button:focus-visible{border-color:var(--accent)}
+[id="02-lab-2"] .c2l2-fila{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:6px 0}
+[id="02-lab-2"] .c2l2-fila label{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="02-lab-2"] .c2l2-par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin:8px 0}
+[id="02-lab-2"] .c2l2-pan{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);min-width:0}
+[id="02-lab-2"] .c2l2-pan h4{margin:0 0 4px;font:700 .78rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="02-lab-2"] .c2l2-pan h5{margin:6px 0 0;font:600 .8rem var(--f-mono);color:var(--ink)}
+[id="02-lab-2"] .c2l2-pan.dsp{border-color:var(--accent)}
+</style>
+<span class="c2l2-rot">A. Prueba una sentencia sobre la base real (SQLite con las claves foráneas activadas)</span>
+<textarea class="bd-editor" id="c2l2-sql" spellcheck="false" aria-label="Sentencia SQL">DELETE FROM sucursales WHERE id = 1;</textarea>
+<div class="c2l2-ej" role="group" aria-label="Sentencias de ejemplo">
+  <button type="button" data-sql="DELETE FROM sucursales WHERE id = 1;">borrar la sucursal 1 (Centro)</button>
+  <button type="button" data-sql="INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado) VALUES (9999, 99, NULL, 11, '2026-04-01 10:00:00', 'pagado');">un pedido para la sucursal 99</button>
+  <button type="button" data-sql="UPDATE sucursales SET id = 10 WHERE id = 6;">cambiar el id de Los Cedros</button>
+  <button type="button" data-sql="DELETE FROM sucursales WHERE id = 6;">borrar Los Cedros (6)</button>
+  <button type="button" data-sql="DELETE FROM inventario WHERE sucursal_id = 6; DELETE FROM empleados WHERE sucursal_id = 6; DELETE FROM sucursales WHERE id = 6;">primero lo que apunta, luego Los Cedros</button>
+  <button type="button" data-sql="INSERT INTO pedidos (id, sucursal_id, cliente_id, empleado_id, fecha, estado) VALUES (9999, 1, NULL, 11, '2026-04-01 10:00:00', 'pagado');">pedido de mostrador (cliente NULL)</button>
+  <button type="button" data-sql="INSERT INTO sucursales (id, nombre, barrio, apertura) VALUES (1, 'Café Ejemplo Norte', 'Norte', '2026-05-01');">repetir la clave primaria</button>
+  <button type="button" data-sql="UPDATE clientes SET puntos = -5 WHERE id = 2;">puntos negativos (CHECK)</button>
+</div>
+<div class="btns"><button type="button" class="primary" id="c2l2-correr">Ejecutar</button><button type="button" id="c2l2-restaurar">Restaurar la base</button></div>
+<div class="c2l2-fila">
+  <label>¿Quién apunta a la sucursal…
+    <select id="c2l2-quien" aria-label="Sucursal a revisar"><option value="1">1 · Centro</option><option value="2">2 · Puerto</option><option value="3">3 · Mirador</option><option value="4">4 · San Rafael</option><option value="5">5 · Bellavista</option><option value="6" selected>6 · Los Cedros</option></select>
+  </label>
+  <button type="button" id="c2l2-ver">Contar filas que la referencian</button>
+</div>
+<div id="c2l2-res"></div>
+<div class="readout texto" id="c2l2-out" aria-live="polite"><span>Pulsa «Ejecutar»: la primera vez se descarga SQLite (unos 700 KB).</span></div>
+
+<span class="c2l2-rot">B. ¿Y si la regla fuera otra? El mismo borrado en un mundo de juguete</span>
+<div class="opciones">
+  <label>Acción de la clave foránea al borrar
+    <select id="c2l2-acc" aria-label="Acción ON DELETE">
+      <option value="NO ACTION" selected>NO ACTION (rechazar)</option>
+      <option value="CASCADE">CASCADE (borrar sus pedidos)</option>
+      <option value="SET NULL">SET NULL (pedidos sin sucursal)</option>
+    </select>
+  </label>
+  <label>Sucursal que se borra
+    <select id="c2l2-suc" aria-label="Sucursal que se borra">
+      <option value="1" selected>1 · Centro (2 pedidos)</option>
+      <option value="2">2 · Puerto (1 pedido)</option>
+      <option value="6">6 · Los Cedros (sin pedidos)</option>
+    </select>
+  </label>
+</div>
+<div class="btns"><button type="button" class="primary" id="c2l2-borrar">Borrar la sucursal</button></div>
+<div class="c2l2-par">
+  <div class="c2l2-pan"><h4>Antes</h4><h5>sucursales_m</h5><div id="c2l2-a1"></div><h5>pedidos_m</h5><div id="c2l2-a2"></div></div>
+  <div class="c2l2-pan dsp"><h4>Después</h4><h5>sucursales_m</h5><div id="c2l2-d1"></div><h5>pedidos_m</h5><div id="c2l2-d2"></div></div>
+</div>
+<div class="readout texto" id="c2l2-out2" aria-live="polite"><span>Elige una acción y una sucursal y pulsa «Borrar la sucursal».</span></div>
+<p class="hint">Las dos partes ejecutan SQLite de verdad en tu navegador. La parte A usa las tablas reales de Café Ejemplo, donde ninguna clave foránea tiene acción (todas rechazan). La parte B crea dos tablas pequeñas con tres sucursales y tres pedidos reales (1001, 1002 y 1006) para que veas qué cambia con cada acción.</p></div><div class="prose"><p>Hay un detalle práctico que ahorra sustos: <b>SQLite no hace cumplir las claves foráneas a menos que se lo pidas</b> con <code>PRAGMA foreign_keys = ON;</code> en cada conexión (un <b>pragma</b> es una orden propia de SQLite que cambia su configuración) (viene apagado por compatibilidad con versiones antiguas). PostgreSQL, MySQL con el motor InnoDB, SQL Server y Oracle las comprueban siempre. En los laboratorios del curso ya está encendido; en la práctica siguiente lo comprobarás con tus manos.</p><p>Una nota sobre la integridad de entidad en SQLite: según su documentación, por un error de las primeras versiones una columna <code>PRIMARY KEY</code> que no sea de tipo <code>INTEGER</code> puede aceptar valores nulos, algo que la norma SQL no permite. En PostgreSQL, toda clave primaria es <code>NOT NULL</code>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Prueba la integridad referencial con y sin el pragma de las claves foráneas</h3></div><p>Vas a trabajar sobre una <b>copia</b> de la base de la práctica del capítulo anterior (<code>cafeteria.db</code>, dentro de la carpeta <code>bd</code>), porque el primer borrado, con las claves apagadas, sí se ejecuta y deja la base incoherente. Si no tienes <code>sqlite3</code>, usa las órdenes de Python.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>copy cafeteria.db prueba.db</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 prueba.db "DELETE FROM sucursales WHERE id = 1; SELECT COUNT(*) FROM sucursales;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 prueba.db "PRAGMA foreign_keys = ON; DELETE FROM sucursales WHERE id = 2;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 prueba.db "PRAGMA foreign_keys = ON; INSERT INTO pedidos (id, sucursal_id, empleado_id, fecha, estado) VALUES (9999, 99, 11, '2026-04-01 10:00:00', 'pagado');"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 prueba.db "PRAGMA foreign_keys = ON; INSERT INTO sucursales (id, nombre, barrio, apertura) VALUES (3, 'Café Ejemplo Norte', 'Norte', '2026-05-01');"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-c"># Sin sqlite3, solo con Python:</div><div class="cmd-l"><code>python -c "import sqlite3; c = sqlite3.connect('prueba.db'); c.execute('PRAGMA foreign_keys = ON'); c.execute('DELETE FROM sucursales WHERE id = 2')"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cp cafeteria.db prueba.db</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 prueba.db "DELETE FROM sucursales WHERE id = 1; SELECT COUNT(*) FROM sucursales;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 prueba.db "PRAGMA foreign_keys = ON; DELETE FROM sucursales WHERE id = 2;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 prueba.db "PRAGMA foreign_keys = ON; INSERT INTO pedidos (id, sucursal_id, empleado_id, fecha, estado) VALUES (9999, 99, 11, '2026-04-01 10:00:00', 'pagado');"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 prueba.db "PRAGMA foreign_keys = ON; INSERT INTO sucursales (id, nombre, barrio, apertura) VALUES (3, 'Café Ejemplo Norte', 'Norte', '2026-05-01');"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-c"># Sin sqlite3, solo con Python:</div><div class="cmd-l"><code>python3 -c "import sqlite3; c = sqlite3.connect('prueba.db'); c.execute('PRAGMA foreign_keys = ON'); c.execute('DELETE FROM sucursales WHERE id = 2')"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Anota qué respondió cada sentencia. La primera no devuelve error. Con Python, un rechazo aparece como un error <code>sqlite3.IntegrityError</code>.</span></li><li><span>Cuando termines, borra la copia (<code>del prueba.db</code> en Windows, <code>rm prueba.db</code> en macOS y Linux): la base original quedó intacta.</span></li></ol><p><b>Qué observar:</b> con el pragma apagado, SQLite borró la sucursal 1 aunque tenía pedidos (ahora hay 5 sucursales y los pedidos de Centro apuntan a la nada: datos huérfanos). Con el pragma encendido, el borrado de la sucursal 2 se rechaza con <code>FOREIGN KEY constraint failed</code>, el pedido a la sucursal 99 también, y repetir el <code>id</code> 3 dispara <code>UNIQUE constraint failed: sucursales.id</code> (la integridad de entidad). Los tres mensajes cuentan lo mismo: el motor hace cumplir las reglas, <b>si</b> están activas.</p></div></section>
+<section><h2>NULL: el valor que no es un valor</h2><div class="prose"><p>Falta una pieza que ya apareció dos veces: el vacío. Catorce de los 60 clientes no dejaron teléfono, y 982 de los 1.800 pedidos no tienen cliente. En SQL esa ausencia se escribe <code>NULL</code>, y es lo que más confunde a quien llega, porque <b><code>NULL</code> no es un valor: es la marca de que falta un valor</b>.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una casilla en blanco de un formulario puede significar cosas distintas: «no tengo teléfono», «no quise decirlo», «se me olvidó» o «esta pregunta no aplica a mi caso». El formulario, en blanco, no dice cuál. Si dos personas dejan el teléfono en blanco, ¿tienen el mismo teléfono? No se puede saber. De ahí sale toda la lógica de NULL: una comparación con algo desconocido tiene un resultado desconocido.</p></div><div class="prose"><p>En el modelo hay un detalle que importa: <code>NULL</code> puede significar al menos dos cosas distintas, <b>desconocido</b> (el cliente tiene teléfono, pero no lo sabemos) y <b>no aplica</b> (el pedido fue de mostrador y no hay cliente). Codd mismo propuso más tarde distinguir ambos casos con dos marcas; SQL, en cambio, tiene un solo <code>NULL</code>, y es responsabilidad de quien diseña la base saber qué significa en cada columna.</p><p>Como <code>NULL</code> es «desconocido», casi cualquier comparación con él da desconocido. Esto lleva a una lógica de <b>tres valores</b> (<i>three-valued logic</i>): verdadero, falso y desconocido (<code>UNKNOWN</code>), y a reglas que sorprenden:</p><ul><li><code>NULL = NULL</code> <b>no</b> es verdadero: es desconocido (¿dos casillas en blanco son iguales? No se sabe). Tampoco lo es <code>NULL &lt;&gt; NULL</code>.</li><li>Un <code>WHERE</code> deja pasar <b>solo</b> las filas cuya condición da verdadero: las que dan falso <b>y las que dan desconocido</b> se descartan.</li><li><code>AND</code>, <code>OR</code> y <code>NOT</code> también trabajan con los tres valores. Cómo se pregunta por una ausencia sin tropezar con esto es tema del <a href="03-consultas-sql.html">capítulo 3</a>.</li></ul><p>La figura resume cómo se combinan los tres valores con <code>AND</code>, <code>OR</code> y <code>NOT</code>.</p></div><figure class="fig fig-comparacion" id="02-diagrama-3"><div class="lienzo"><svg viewBox="0 0 940 350" style="min-width:860px" role="img" aria-label="Tres tablas de verdad de la lógica de tres valores de SQL, con verdadero (V), falso (F) y desconocido (D, el resultado de comparar con NULL). AND: V con V es V; F con cualquier valor es F, incluso con D; D con V o D es D. OR: V con cualquier valor es V, incluso con D; F con F es F; D con F o D es D. NOT: V da F, F da V y D da D. Una fila pasa un WHERE solo si el resultado es V." xmlns="http://www.w3.org/2000/svg">
+<defs></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA LÓGICA DE TRES VALORES: VERDADERO, FALSO Y DESCONOCIDO</text>
+<rect x="40" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="67.0" y="93" class="t t-b" text-anchor="middle">AND</text>
+<rect x="94" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="121.0" y="93" class="t t-b" text-anchor="middle">V</text>
+<rect x="40" y="106" width="54" height="36" rx="3" class="c-tra"/>
+<text x="67.0" y="129" class="t t-b" text-anchor="middle">V</text>
+<rect x="148" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="175.0" y="93" class="t t-b" text-anchor="middle">F</text>
+<rect x="40" y="142" width="54" height="36" rx="3" class="c-tra"/>
+<text x="67.0" y="165" class="t t-b" text-anchor="middle">F</text>
+<rect x="202" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="229.0" y="93" class="t t-b" text-anchor="middle">D</text>
+<rect x="40" y="178" width="54" height="36" rx="3" class="c-tra"/>
+<text x="67.0" y="201" class="t t-b" text-anchor="middle">D</text>
+<rect x="94" y="106" width="54" height="36" rx="3" class="c-enl"/>
+<text x="121.0" y="129" class="t t-b" text-anchor="middle">V</text>
+<rect x="148" y="106" width="54" height="36" rx="3" class="caja"/>
+<text x="175.0" y="129" class="t t-b" text-anchor="middle">F</text>
+<rect x="202" y="106" width="54" height="36" rx="3" class="caja"/>
+<text x="229.0" y="129" class="t t-b t-m" text-anchor="middle">D</text>
+<rect x="94" y="142" width="54" height="36" rx="3" class="caja"/>
+<text x="121.0" y="165" class="t t-b" text-anchor="middle">F</text>
+<rect x="148" y="142" width="54" height="36" rx="3" class="caja"/>
+<text x="175.0" y="165" class="t t-b" text-anchor="middle">F</text>
+<rect x="202" y="142" width="54" height="36" rx="3" class="c-fis"/>
+<text x="229.0" y="165" class="t t-b" text-anchor="middle">F</text>
+<rect x="94" y="178" width="54" height="36" rx="3" class="caja"/>
+<text x="121.0" y="201" class="t t-b t-m" text-anchor="middle">D</text>
+<rect x="148" y="178" width="54" height="36" rx="3" class="c-fis"/>
+<text x="175.0" y="201" class="t t-b" text-anchor="middle">F</text>
+<rect x="202" y="178" width="54" height="36" rx="3" class="caja"/>
+<text x="229.0" y="201" class="t t-b t-m" text-anchor="middle">D</text>
+<rect x="330" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="357.0" y="93" class="t t-b" text-anchor="middle">OR</text>
+<rect x="384" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="411.0" y="93" class="t t-b" text-anchor="middle">V</text>
+<rect x="330" y="106" width="54" height="36" rx="3" class="c-tra"/>
+<text x="357.0" y="129" class="t t-b" text-anchor="middle">V</text>
+<rect x="438" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="465.0" y="93" class="t t-b" text-anchor="middle">F</text>
+<rect x="330" y="142" width="54" height="36" rx="3" class="c-tra"/>
+<text x="357.0" y="165" class="t t-b" text-anchor="middle">F</text>
+<rect x="492" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="519.0" y="93" class="t t-b" text-anchor="middle">D</text>
+<rect x="330" y="178" width="54" height="36" rx="3" class="c-tra"/>
+<text x="357.0" y="201" class="t t-b" text-anchor="middle">D</text>
+<rect x="384" y="106" width="54" height="36" rx="3" class="c-enl"/>
+<text x="411.0" y="129" class="t t-b" text-anchor="middle">V</text>
+<rect x="438" y="106" width="54" height="36" rx="3" class="c-enl"/>
+<text x="465.0" y="129" class="t t-b" text-anchor="middle">V</text>
+<rect x="492" y="106" width="54" height="36" rx="3" class="c-fis"/>
+<text x="519.0" y="129" class="t t-b" text-anchor="middle">V</text>
+<rect x="384" y="142" width="54" height="36" rx="3" class="c-enl"/>
+<text x="411.0" y="165" class="t t-b" text-anchor="middle">V</text>
+<rect x="438" y="142" width="54" height="36" rx="3" class="caja"/>
+<text x="465.0" y="165" class="t t-b" text-anchor="middle">F</text>
+<rect x="492" y="142" width="54" height="36" rx="3" class="caja"/>
+<text x="519.0" y="165" class="t t-b t-m" text-anchor="middle">D</text>
+<rect x="384" y="178" width="54" height="36" rx="3" class="c-fis"/>
+<text x="411.0" y="201" class="t t-b" text-anchor="middle">V</text>
+<rect x="438" y="178" width="54" height="36" rx="3" class="caja"/>
+<text x="465.0" y="201" class="t t-b t-m" text-anchor="middle">D</text>
+<rect x="492" y="178" width="54" height="36" rx="3" class="caja"/>
+<text x="519.0" y="201" class="t t-b t-m" text-anchor="middle">D</text>
+<rect x="640" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="667" y="93" class="t t-b" text-anchor="middle">NOT</text>
+<rect x="694" y="70" width="54" height="36" rx="3" class="c-tra"/>
+<text x="721" y="93" class="t t-xs t-b" text-anchor="middle">resultado</text>
+<rect x="640" y="106" width="54" height="36" rx="3" class="c-tra"/>
+<text x="667" y="129" class="t t-b" text-anchor="middle">V</text>
+<rect x="694" y="106" width="54" height="36" rx="3" class="caja"/>
+<text x="721" y="129" class="t t-b" text-anchor="middle">F</text>
+<rect x="640" y="142" width="54" height="36" rx="3" class="c-tra"/>
+<text x="667" y="165" class="t t-b" text-anchor="middle">F</text>
+<rect x="694" y="142" width="54" height="36" rx="3" class="c-enl"/>
+<text x="721" y="165" class="t t-b" text-anchor="middle">V</text>
+<rect x="640" y="178" width="54" height="36" rx="3" class="c-tra"/>
+<text x="667" y="201" class="t t-b" text-anchor="middle">D</text>
+<rect x="694" y="178" width="54" height="36" rx="3" class="caja"/>
+<text x="721" y="201" class="t t-b t-m" text-anchor="middle">D</text>
+<rect x="40" y="239" width="18" height="14" rx="3" class="c-enl"/>
+<text x="66" y="250" class="t t-s" text-anchor="start">V: la fila pasa el WHERE</text>
+<rect x="270" y="239" width="18" height="14" rx="3" class="c-fis"/>
+<text x="296" y="250" class="t t-s" text-anchor="start">el desconocido no se propaga</text>
+<rect x="540" y="239" width="18" height="14" rx="3" class="caja"/>
+<text x="566" y="250" class="t t-s" text-anchor="start">F o D: la fila se descarta</text>
+<text x="40" y="284" class="t t-s t-m" text-anchor="start">V = verdadero · F = falso · D = desconocido (lo que da comparar con NULL).</text>
+<text x="40" y="304" class="t t-s t-m" text-anchor="start">Ejemplos: NULL = NULL es D; telefono = '555-1' con telefono NULL es D; F AND D es F; V OR D es V.</text>
+<text x="40" y="324" class="t t-s t-m" text-anchor="start">En un WHERE, los resultados F y D se descartan por igual; por eso cliente_id &lt;&gt; 15 pierde los pedidos con cliente_id NULL.</text>
+</svg></div><figcaption><b>La lógica de tres valores.</b> Tres tablas de verdad, para <code>AND</code>, <code>OR</code> y <code>NOT</code>, con los valores verdadero (V), falso (F) y desconocido (D). Se resaltan los casos en que el desconocido no se propaga: <code>F AND D</code> es falso (con un falso, el resultado ya no depende del otro) y <code>V OR D</code> es verdadero. El resto de las combinaciones con D dan D.</figcaption></figure><div class="prose"><p>La consecuencia más cara de esta lógica, con los datos de la cadena:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT COUNT(*) FROM pedidos WHERE cliente_id &lt;&gt; 15;                         -- 774, no 1756</span>
+<span class="ln">SELECT COUNT(*) FROM pedidos WHERE cliente_id &lt;&gt; 15 OR cliente_id IS NULL;   -- 1756</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Los pedidos «de otro cliente que no es el 15» son 1.756 (1.800 menos los 44 del cliente 15), pero la condición <code>cliente_id &lt;&gt; 15</code> solo devuelve 774: para los 982 pedidos sin cliente la comparación es <code>NULL &lt;&gt; 15</code>, desconocido, y se descartan (44 + 774 + 982 = 1.800). Es la causa de errores de reportes más común del lenguaje.</p><p>Existe una trampa más, que es la misma lógica en otro disfraz: <code>NOT IN</code> con una lista que contiene un <code>NULL</code> no devuelve <b>nada</b>. Para encontrar los clientes que nunca compraron, <code>WHERE id NOT IN (SELECT cliente_id FROM pedidos)</code> da 0 filas, porque la lista incluye el <code>NULL</code> de los pedidos de mostrador y <code>id &lt;&gt; NULL</code> es desconocido para todos. La forma segura, <code>NOT EXISTS</code> o excluir los nulos de la lista, está en el <a href="04-reunir-y-agrupar.html">capítulo 4</a>; con cualquiera de las dos aparecen los dos clientes (51 y 60) que nunca compraron.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Descubre qué hace NULL con tres consultas</h3></div><p>Vas a ejecutar las consultas anteriores sobre <code>cafeteria.db</code> y comprobar las cuentas. Son de solo lectura.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM pedidos WHERE cliente_id &lt;&gt; 15;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM pedidos WHERE cliente_id &lt;&gt; 15 OR cliente_id IS NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE id NOT IN (SELECT cliente_id FROM pedidos);"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-c"># Sin sqlite3, solo con Python:</div><div class="cmd-l"><code>python -c "import sqlite3; print(sqlite3.connect('cafeteria.db').execute('SELECT COUNT(*) FROM pedidos WHERE cliente_id &lt;&gt; 15').fetchone())"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM pedidos WHERE cliente_id &lt;&gt; 15;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM pedidos WHERE cliente_id &lt;&gt; 15 OR cliente_id IS NULL;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM clientes WHERE id NOT IN (SELECT cliente_id FROM pedidos);"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-c"># Sin sqlite3, solo con Python:</div><div class="cmd-l"><code>python3 -c "import sqlite3; print(sqlite3.connect('cafeteria.db').execute('SELECT COUNT(*) FROM pedidos WHERE cliente_id &lt;&gt; 15').fetchone())"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Anota las tres cuentas.</span></li><li><span>Cambia <code>cliente_id &lt;&gt; 15</code> por <code>telefono &lt;&gt; '555-9385'</code> sobre la tabla <code>clientes</code> (la que tiene 14 teléfonos vacíos) y compara con lo que esperabas.</span></li></ol><p><b>Qué observar:</b> las cuentas son 774, 1756 y 0. La primera pierde los 982 pedidos sin cliente hasta que se agrega <code>IS NULL</code> (segunda); la tercera, que <code>NOT IN</code> contra una lista con un <code>NULL</code> no devuelve ni una fila, aunque hay dos clientes que nunca compraron. En el paso 2, los 14 clientes sin teléfono tampoco aparecen: el desconocido nunca pasa el <code>WHERE</code>.</p></div></section>
+<section><h2>Álgebra relacional: selección, proyección, producto, unión, diferencia y renombre</h2><div class="prose"><p>Para hablar de consultas, Codd definió un <b>álgebra relacional</b> (<i>relational algebra</i>): un conjunto de operaciones que <b>reciben relaciones y devuelven relaciones</b>. Como el resultado de una operación es otra relación, las operaciones se pueden encadenar, igual que las de la aritmética. Es el lenguaje matemático detrás de cada consulta SQL.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en una cadena de montaje con estaciones: a una le llega una bandeja de piezas y la siguiente la recorta, la completa o la combina con otra bandeja. Cada estación recibe bandejas y entrega bandejas, así que las estaciones se pueden conectar en el orden que quieras. Las operaciones del álgebra son esas estaciones y las tablas son las bandejas.</p></div><div class="prose"><p>Bastan seis operaciones para construir todas las demás. Los ejemplos usan las tablas de Café Ejemplo.</p><p><b>Selección</b> (<i>selection</i>), <span class="math">\sigma</span>: se queda con las <b>filas</b> que cumplen una condición. <span class="math">\sigma_{\text{precio} &gt; 3}(\text{productos})</span> devuelve los 8 productos de más de 3 USD. En SQL es el <code>WHERE</code>.</p><p><b>Proyección</b> (<i>projection</i>), <span class="math">\pi</span>: se queda con ciertas <b>columnas</b>, y como el resultado es un conjunto, elimina las filas repetidas. <span class="math">\pi_{\text{cargo}}(\text{empleados})</span> devuelve 7 cargos distintos aunque haya 21 empleados. En SQL es la lista del <code>SELECT</code>, <b>más</b> <code>DISTINCT</code> para eliminar duplicados (sin <code>DISTINCT</code>, SQL los conserva).</p><p><b>Producto cartesiano</b> (<i>Cartesian product</i>), <span class="math">\times</span>: combina <b>cada</b> fila de la primera relación con <b>cada</b> fila de la segunda. <span class="math">\text{sucursales} \times \text{categorias}</span> tiene <span class="math">6 \times 8 = 48</span> filas. Casi nunca es lo que quieres solo: se usa como paso previo a una selección, y lo veremos con la reunión.</p><p><b>Unión</b> (<i>union</i>), <span class="math">\cup</span>, y <b>diferencia</b> (<i>set difference</i>), <span class="math">-</span>: combinan relaciones <b>compatibles</b>, las que tienen los mismos atributos. <span class="math">\pi_{\text{barrio}}(\text{clientes}) - \pi_{\text{barrio}}(\text{sucursales})</span> da los barrios donde hay clientes pero no hay cafetería: El Prado y La Vega. En SQL son <code>UNION</code> y <code>EXCEPT</code>. La <b>intersección</b> <span class="math">\cap</span> se deriva: <span class="math">R \cap S = R - (R - S)</span>.</p><p><b>Renombre</b> (<i>rename</i>), <span class="math">\rho</span>: cambia el nombre de una relación o de un atributo. <span class="math">\rho_{\text{cat\_id} \leftarrow \text{id}}(\text{categorias})</span> renombra la columna <code>id</code> a <code>cat_id</code>. Parece un detalle, pero es lo que permite combinar una tabla consigo misma o con otra que repite los nombres. En SQL es <code>AS</code>.</p><div class="tbl"><table><thead><tr><th>Operación</th><th>Símbolo</th><th>Qué hace</th><th>SQL</th></tr></thead><tbody><tr><td>Selección</td><td><span class="math">\sigma_{\text{cond}}(R)</span></td><td>Filtra filas</td><td><code>WHERE</code></td></tr><tr><td>Proyección</td><td><span class="math">\pi_{A,B}(R)</span></td><td>Elige columnas, sin repetidas</td><td><code>SELECT DISTINCT A, B</code></td></tr><tr><td>Producto</td><td><span class="math">R \times S</span></td><td>Todas las parejas de filas</td><td><code>CROSS JOIN</code></td></tr><tr><td>Unión</td><td><span class="math">R \cup S</span></td><td>Filas de una o de otra</td><td><code>UNION</code></td></tr><tr><td>Diferencia</td><td><span class="math">R - S</span></td><td>Filas de <span class="math">R</span> que no están en <span class="math">S</span></td><td><code>EXCEPT</code></td></tr><tr><td>Renombre</td><td><span class="math">\rho_{B \leftarrow A}(R)</span></td><td>Cambia un nombre</td><td><code>AS</code></td></tr></tbody></table></div><p>Dos consultas completas con las seis, sobre la base de Café Ejemplo. Los nombres de los atributos van en el subíndice, y el resultado de cada una es una relación:</p><div class="math-display">\pi_{\text{nombre},\ \text{precio}}\bigl(\sigma_{\text{precio} &gt; 3}(\text{productos})\bigr)</div><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT DISTINCT nombre, precio FROM productos WHERE precio &gt; 3;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="math-display">\pi_{\text{id}}(\text{clientes}) \;-\; \rho_{\text{id} \leftarrow \text{cliente\_id}}\bigl(\pi_{\text{cliente\_id}}(\text{pedidos})\bigr)</div><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT id FROM clientes EXCEPT SELECT cliente_id FROM pedidos;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La segunda devuelve los clientes 51 y 60, los que nunca compraron. Observa que el <code>NULL</code> de los pedidos de mostrador no estorba aquí: <code>EXCEPT</code>, como <code>UNION</code> y <code>DISTINCT</code>, trata dos <code>NULL</code> como iguales, a diferencia de <code>=</code>.</p></div><figure class="fig fig-esquema" id="02-diagrama-4"><div class="lienzo"><svg viewBox="0 0 940 560" style="min-width:900px" role="img" aria-label="Las seis operaciones del álgebra relacional sobre tablas pequeñas de Café Ejemplo. Selección: de las seis sucursales, las dos con apertura desde 2024 (Bellavista y Los Cedros). Proyección: de cinco empleados, la columna cargo queda con tres valores distintos (Barista, Cajera, Cajero). Producto: dos barrios por dos categorías raíz dan cuatro filas. Unión: los barrios Centro y Puerto con Puerto y Mirador dan Centro, Puerto y Mirador. Diferencia: los ocho barrios de clientes menos los seis con sucursal dan El Prado y La Vega. Renombre: la columna id de categorías pasa a llamarse cat_id." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s02d4-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LAS SEIS OPERACIONES SOBRE TABLAS PEQUEÑAS</text>
+<rect x="15" y="40" width="300" height="244" rx="10" class="caja"/>
+<text x="27" y="62" class="t t-b" text-anchor="start">Selección σ</text>
+<text x="27" y="78" class="t t-xs t-mono t-m" text-anchor="start">σ apertura ≥ 2024-01-01 (sucursales)</text>
+<rect x="23" y="96" width="62" height="20" rx="3" class="c-red"/>
+<text x="54.0" y="110.0" class="t t-xs t-b" text-anchor="middle">barrio</text>
+<rect x="85" y="96" width="64" height="20" rx="3" class="c-red"/>
+<text x="117.0" y="110.0" class="t t-xs t-b" text-anchor="middle">apertura</text>
+<rect x="23" y="116" width="62" height="20" rx="3" class="caja"/>
+<text x="54.0" y="130.0" class="t t-xs" text-anchor="middle">Centro</text>
+<rect x="85" y="116" width="64" height="20" rx="3" class="caja"/>
+<text x="117.0" y="130.0" class="t t-xs" text-anchor="middle">2019-03-01</text>
+<rect x="23" y="136" width="62" height="20" rx="3" class="caja"/>
+<text x="54.0" y="150.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<rect x="85" y="136" width="64" height="20" rx="3" class="caja"/>
+<text x="117.0" y="150.0" class="t t-xs" text-anchor="middle">2020-06-15</text>
+<rect x="23" y="156" width="62" height="20" rx="3" class="caja"/>
+<text x="54.0" y="170.0" class="t t-xs" text-anchor="middle">Mirador</text>
+<rect x="85" y="156" width="64" height="20" rx="3" class="caja"/>
+<text x="117.0" y="170.0" class="t t-xs" text-anchor="middle">2021-02-01</text>
+<rect x="23" y="176" width="62" height="20" rx="3" class="caja"/>
+<text x="54.0" y="190.0" class="t t-xs" text-anchor="middle">San Rafael</text>
+<rect x="85" y="176" width="64" height="20" rx="3" class="caja"/>
+<text x="117.0" y="190.0" class="t t-xs" text-anchor="middle">2022-09-01</text>
+<rect x="23" y="196" width="62" height="20" rx="3" class="c-fis"/>
+<text x="54.0" y="210.0" class="t t-xs" text-anchor="middle">Bellavista</text>
+<rect x="85" y="196" width="64" height="20" rx="3" class="c-fis"/>
+<text x="117.0" y="210.0" class="t t-xs" text-anchor="middle">2024-04-10</text>
+<rect x="23" y="216" width="62" height="20" rx="3" class="c-fis"/>
+<text x="54.0" y="230.0" class="t t-xs" text-anchor="middle">Los Cedros</text>
+<rect x="85" y="216" width="64" height="20" rx="3" class="c-fis"/>
+<text x="117.0" y="230.0" class="t t-xs" text-anchor="middle">2026-04-15</text>
+<line x1="157" y1="160" x2="173" y2="160" class="ln s-tra" marker-end="url(#s02d4-tra)" style="stroke-width:1.6"/>
+<rect x="179" y="96" width="62" height="20" rx="3" class="c-red"/>
+<text x="210.0" y="110.0" class="t t-xs t-b" text-anchor="middle">barrio</text>
+<rect x="241" y="96" width="64" height="20" rx="3" class="c-red"/>
+<text x="273.0" y="110.0" class="t t-xs t-b" text-anchor="middle">apertura</text>
+<rect x="179" y="116" width="62" height="20" rx="3" class="caja"/>
+<text x="210.0" y="130.0" class="t t-xs" text-anchor="middle">Bellavista</text>
+<rect x="241" y="116" width="64" height="20" rx="3" class="caja"/>
+<text x="273.0" y="130.0" class="t t-xs" text-anchor="middle">2024-04-10</text>
+<rect x="179" y="136" width="62" height="20" rx="3" class="caja"/>
+<text x="210.0" y="150.0" class="t t-xs" text-anchor="middle">Los Cedros</text>
+<rect x="241" y="136" width="64" height="20" rx="3" class="caja"/>
+<text x="273.0" y="150.0" class="t t-xs" text-anchor="middle">2026-04-15</text>
+<rect x="320" y="40" width="300" height="244" rx="10" class="caja"/>
+<text x="332" y="62" class="t t-b" text-anchor="start">Proyección π</text>
+<text x="332" y="78" class="t t-xs t-mono t-m" text-anchor="start">π cargo (empleados)</text>
+<rect x="330" y="96" width="92" height="22" rx="3" class="c-red"/>
+<text x="376.0" y="111.0" class="t t-xs t-b" text-anchor="middle">nombre</text>
+<rect x="422" y="96" width="56" height="22" rx="3" class="c-red"/>
+<text x="450.0" y="111.0" class="t t-xs t-b" text-anchor="middle">cargo</text>
+<rect x="330" y="118" width="92" height="22" rx="3" class="caja"/>
+<text x="376.0" y="133.0" class="t t-xs" text-anchor="middle">Daniel Soto</text>
+<rect x="422" y="118" width="56" height="22" rx="3" class="c-fis"/>
+<text x="450.0" y="133.0" class="t t-xs" text-anchor="middle">Barista</text>
+<rect x="330" y="140" width="92" height="22" rx="3" class="caja"/>
+<text x="376.0" y="155.0" class="t t-xs" text-anchor="middle">Laura Campos</text>
+<rect x="422" y="140" width="56" height="22" rx="3" class="c-fis"/>
+<text x="450.0" y="155.0" class="t t-xs" text-anchor="middle">Cajera</text>
+<rect x="330" y="162" width="92" height="22" rx="3" class="caja"/>
+<text x="376.0" y="177.0" class="t t-xs" text-anchor="middle">Mateo Prieto</text>
+<rect x="422" y="162" width="56" height="22" rx="3" class="c-fis"/>
+<text x="450.0" y="177.0" class="t t-xs" text-anchor="middle">Barista</text>
+<rect x="330" y="184" width="92" height="22" rx="3" class="caja"/>
+<text x="376.0" y="199.0" class="t t-xs" text-anchor="middle">Rosa Medina</text>
+<rect x="422" y="184" width="56" height="22" rx="3" class="c-fis"/>
+<text x="450.0" y="199.0" class="t t-xs" text-anchor="middle">Barista</text>
+<rect x="330" y="206" width="92" height="22" rx="3" class="caja"/>
+<text x="376.0" y="221.0" class="t t-xs" text-anchor="middle">Felipe Cortés</text>
+<rect x="422" y="206" width="56" height="22" rx="3" class="c-fis"/>
+<text x="450.0" y="221.0" class="t t-xs" text-anchor="middle">Cajero</text>
+<line x1="484" y1="160" x2="500" y2="160" class="ln s-tra" marker-end="url(#s02d4-tra)" style="stroke-width:1.6"/>
+<rect x="510" y="96" width="60" height="22" rx="3" class="c-red"/>
+<text x="540.0" y="111.0" class="t t-xs t-b" text-anchor="middle">cargo</text>
+<rect x="510" y="118" width="60" height="22" rx="3" class="caja"/>
+<text x="540.0" y="133.0" class="t t-xs" text-anchor="middle">Barista</text>
+<rect x="510" y="140" width="60" height="22" rx="3" class="caja"/>
+<text x="540.0" y="155.0" class="t t-xs" text-anchor="middle">Cajera</text>
+<rect x="510" y="162" width="60" height="22" rx="3" class="caja"/>
+<text x="540.0" y="177.0" class="t t-xs" text-anchor="middle">Cajero</text>
+<text x="510" y="190" class="t t-xs t-m" text-anchor="start">sin repetidos</text>
+<rect x="625" y="40" width="300" height="244" rx="10" class="caja"/>
+<text x="637" y="62" class="t t-b" text-anchor="start">Producto ×</text>
+<text x="637" y="78" class="t t-xs t-mono t-m" text-anchor="start">sucursales × categorías raíz</text>
+<rect x="633" y="96" width="58" height="22" rx="3" class="c-red"/>
+<text x="662.0" y="111.0" class="t t-xs t-b" text-anchor="middle">barrio</text>
+<rect x="633" y="118" width="58" height="22" rx="3" class="caja"/>
+<text x="662.0" y="133.0" class="t t-xs" text-anchor="middle">Centro</text>
+<rect x="633" y="140" width="58" height="22" rx="3" class="caja"/>
+<text x="662.0" y="155.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<text x="701" y="140" class="t t-b" text-anchor="middle">×</text>
+<rect x="711" y="96" width="62" height="22" rx="3" class="c-red"/>
+<text x="742.0" y="111.0" class="t t-xs t-b" text-anchor="middle">categoría</text>
+<rect x="711" y="118" width="62" height="22" rx="3" class="caja"/>
+<text x="742.0" y="133.0" class="t t-xs" text-anchor="middle">Bebidas</text>
+<rect x="711" y="140" width="62" height="22" rx="3" class="caja"/>
+<text x="742.0" y="155.0" class="t t-xs" text-anchor="middle">Comida</text>
+<line x1="781" y1="140" x2="797" y2="140" class="ln s-tra" marker-end="url(#s02d4-tra)" style="stroke-width:1.6"/>
+<rect x="801" y="96" width="50" height="22" rx="3" class="c-red"/>
+<text x="826.0" y="111.0" class="t t-xs t-b" text-anchor="middle">barrio</text>
+<rect x="851" y="96" width="62" height="22" rx="3" class="c-red"/>
+<text x="882.0" y="111.0" class="t t-xs t-b" text-anchor="middle">categoría</text>
+<rect x="801" y="118" width="50" height="22" rx="3" class="caja"/>
+<text x="826.0" y="133.0" class="t t-xs" text-anchor="middle">Centro</text>
+<rect x="851" y="118" width="62" height="22" rx="3" class="caja"/>
+<text x="882.0" y="133.0" class="t t-xs" text-anchor="middle">Bebidas</text>
+<rect x="801" y="140" width="50" height="22" rx="3" class="caja"/>
+<text x="826.0" y="155.0" class="t t-xs" text-anchor="middle">Centro</text>
+<rect x="851" y="140" width="62" height="22" rx="3" class="caja"/>
+<text x="882.0" y="155.0" class="t t-xs" text-anchor="middle">Comida</text>
+<rect x="801" y="162" width="50" height="22" rx="3" class="caja"/>
+<text x="826.0" y="177.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<rect x="851" y="162" width="62" height="22" rx="3" class="caja"/>
+<text x="882.0" y="177.0" class="t t-xs" text-anchor="middle">Bebidas</text>
+<rect x="801" y="184" width="50" height="22" rx="3" class="caja"/>
+<text x="826.0" y="199.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<rect x="851" y="184" width="62" height="22" rx="3" class="caja"/>
+<text x="882.0" y="199.0" class="t t-xs" text-anchor="middle">Comida</text>
+<text x="635" y="228" class="t t-xs t-m" text-anchor="start">2 × 2 = 4 filas (6 × 8 = 48 con todas)</text>
+<rect x="15" y="300" width="300" height="244" rx="10" class="caja"/>
+<text x="27" y="322" class="t t-b" text-anchor="start">Unión ∪</text>
+<text x="27" y="338" class="t t-xs t-mono t-m" text-anchor="start">π barrio(suc. 1 y 2) ∪ π barrio(suc. 2 y 3)</text>
+<rect x="25" y="356" width="70" height="22" rx="3" class="c-red"/>
+<text x="60.0" y="371.0" class="t t-xs t-b" text-anchor="middle">barrio</text>
+<rect x="25" y="378" width="70" height="22" rx="3" class="caja"/>
+<text x="60.0" y="393.0" class="t t-xs" text-anchor="middle">Centro</text>
+<rect x="25" y="400" width="70" height="22" rx="3" class="caja"/>
+<text x="60.0" y="415.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<text x="105" y="400" class="t t-b" text-anchor="middle">∪</text>
+<rect x="115" y="356" width="70" height="22" rx="3" class="c-red"/>
+<text x="150.0" y="371.0" class="t t-xs t-b" text-anchor="middle">barrio</text>
+<rect x="115" y="378" width="70" height="22" rx="3" class="c-fis"/>
+<text x="150.0" y="393.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<rect x="115" y="400" width="70" height="22" rx="3" class="caja"/>
+<text x="150.0" y="415.0" class="t t-xs" text-anchor="middle">Mirador</text>
+<line x1="193" y1="400" x2="209" y2="400" class="ln s-tra" marker-end="url(#s02d4-tra)" style="stroke-width:1.6"/>
+<rect x="213" y="356" width="70" height="22" rx="3" class="c-red"/>
+<text x="248.0" y="371.0" class="t t-xs t-b" text-anchor="middle">barrio</text>
+<rect x="213" y="378" width="70" height="22" rx="3" class="caja"/>
+<text x="248.0" y="393.0" class="t t-xs" text-anchor="middle">Centro</text>
+<rect x="213" y="400" width="70" height="22" rx="3" class="caja"/>
+<text x="248.0" y="415.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<rect x="213" y="422" width="70" height="22" rx="3" class="caja"/>
+<text x="248.0" y="437.0" class="t t-xs" text-anchor="middle">Mirador</text>
+<text x="25" y="488" class="t t-xs t-m" text-anchor="start">Puerto aparece una sola vez</text>
+<rect x="320" y="300" width="300" height="244" rx="10" class="caja"/>
+<text x="332" y="322" class="t t-b" text-anchor="start">Diferencia −</text>
+<text x="332" y="338" class="t t-xs t-mono t-m" text-anchor="start">π barrio(clientes) − π barrio(sucursales)</text>
+<rect x="328" y="352" width="84" height="20" rx="3" class="c-red"/>
+<text x="370.0" y="366.0" class="t t-xs t-b" text-anchor="middle">clientes</text>
+<rect x="328" y="372" width="84" height="20" rx="3" class="caja"/>
+<text x="370.0" y="386.0" class="t t-xs" text-anchor="middle">Bellavista</text>
+<rect x="328" y="392" width="84" height="20" rx="3" class="caja"/>
+<text x="370.0" y="406.0" class="t t-xs" text-anchor="middle">Centro</text>
+<rect x="328" y="412" width="84" height="20" rx="3" class="c-fis"/>
+<text x="370.0" y="426.0" class="t t-xs" text-anchor="middle">El Prado</text>
+<rect x="328" y="432" width="84" height="20" rx="3" class="c-fis"/>
+<text x="370.0" y="446.0" class="t t-xs" text-anchor="middle">La Vega</text>
+<rect x="328" y="452" width="84" height="20" rx="3" class="caja"/>
+<text x="370.0" y="466.0" class="t t-xs" text-anchor="middle">Los Cedros</text>
+<rect x="328" y="472" width="84" height="20" rx="3" class="caja"/>
+<text x="370.0" y="486.0" class="t t-xs" text-anchor="middle">Mirador</text>
+<rect x="328" y="492" width="84" height="20" rx="3" class="caja"/>
+<text x="370.0" y="506.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<rect x="328" y="512" width="84" height="20" rx="3" class="caja"/>
+<text x="370.0" y="526.0" class="t t-xs" text-anchor="middle">San Rafael</text>
+<text x="418" y="420" class="t t-b" text-anchor="middle">−</text>
+<rect x="426" y="352" width="84" height="20" rx="3" class="c-red"/>
+<text x="468.0" y="366.0" class="t t-xs t-b" text-anchor="middle">sucursales</text>
+<rect x="426" y="372" width="84" height="20" rx="3" class="caja"/>
+<text x="468.0" y="386.0" class="t t-xs" text-anchor="middle">Bellavista</text>
+<rect x="426" y="392" width="84" height="20" rx="3" class="caja"/>
+<text x="468.0" y="406.0" class="t t-xs" text-anchor="middle">Centro</text>
+<rect x="426" y="412" width="84" height="20" rx="3" class="caja"/>
+<text x="468.0" y="426.0" class="t t-xs" text-anchor="middle">Los Cedros</text>
+<rect x="426" y="432" width="84" height="20" rx="3" class="caja"/>
+<text x="468.0" y="446.0" class="t t-xs" text-anchor="middle">Mirador</text>
+<rect x="426" y="452" width="84" height="20" rx="3" class="caja"/>
+<text x="468.0" y="466.0" class="t t-xs" text-anchor="middle">Puerto</text>
+<rect x="426" y="472" width="84" height="20" rx="3" class="caja"/>
+<text x="468.0" y="486.0" class="t t-xs" text-anchor="middle">San Rafael</text>
+<line x1="516" y1="420" x2="532" y2="420" class="ln s-tra" marker-end="url(#s02d4-tra)" style="stroke-width:1.6"/>
+<rect x="536" y="352" width="74" height="20" rx="3" class="c-red"/>
+<text x="573.0" y="366.0" class="t t-xs t-b" text-anchor="middle">barrio</text>
+<rect x="536" y="372" width="74" height="20" rx="3" class="caja"/>
+<text x="573.0" y="386.0" class="t t-xs" text-anchor="middle">El Prado</text>
+<rect x="536" y="392" width="74" height="20" rx="3" class="caja"/>
+<text x="573.0" y="406.0" class="t t-xs" text-anchor="middle">La Vega</text>
+<rect x="625" y="300" width="300" height="244" rx="10" class="caja"/>
+<text x="637" y="322" class="t t-b" text-anchor="start">Renombre ρ</text>
+<text x="637" y="338" class="t t-xs t-mono t-m" text-anchor="start">ρ cat_id ← id (categorias)</text>
+<rect x="635" y="356" width="30" height="22" rx="3" class="c-red"/>
+<text x="650.0" y="371.0" class="t t-xs t-b" text-anchor="middle">id</text>
+<rect x="665" y="356" width="100" height="22" rx="3" class="c-red"/>
+<text x="715.0" y="371.0" class="t t-xs t-b" text-anchor="middle">nombre</text>
+<rect x="635" y="378" width="30" height="22" rx="3" class="c-fis"/>
+<text x="650.0" y="393.0" class="t t-xs" text-anchor="middle">1</text>
+<rect x="665" y="378" width="100" height="22" rx="3" class="caja"/>
+<text x="715.0" y="393.0" class="t t-xs" text-anchor="middle">Bebidas</text>
+<rect x="635" y="400" width="30" height="22" rx="3" class="c-fis"/>
+<text x="650.0" y="415.0" class="t t-xs" text-anchor="middle">2</text>
+<rect x="665" y="400" width="100" height="22" rx="3" class="caja"/>
+<text x="715.0" y="415.0" class="t t-xs" text-anchor="middle">Comida</text>
+<rect x="635" y="422" width="30" height="22" rx="3" class="c-fis"/>
+<text x="650.0" y="437.0" class="t t-xs" text-anchor="middle">3</text>
+<rect x="665" y="422" width="100" height="22" rx="3" class="caja"/>
+<text x="715.0" y="437.0" class="t t-xs" text-anchor="middle">Bebidas calientes</text>
+<line x1="773" y1="400" x2="789" y2="400" class="ln s-tra" marker-end="url(#s02d4-tra)" style="stroke-width:1.6"/>
+<rect x="793" y="356" width="44" height="22" rx="3" class="c-red"/>
+<text x="815.0" y="371.0" class="t t-xs t-b" text-anchor="middle">cat_id</text>
+<rect x="837" y="356" width="80" height="22" rx="3" class="c-red"/>
+<text x="877.0" y="371.0" class="t t-xs t-b" text-anchor="middle">nombre</text>
+<rect x="793" y="378" width="44" height="22" rx="3" class="caja"/>
+<text x="815.0" y="393.0" class="t t-xs" text-anchor="middle">1</text>
+<rect x="837" y="378" width="80" height="22" rx="3" class="caja"/>
+<text x="877.0" y="393.0" class="t t-xs" text-anchor="middle">Bebidas</text>
+<rect x="793" y="400" width="44" height="22" rx="3" class="caja"/>
+<text x="815.0" y="415.0" class="t t-xs" text-anchor="middle">2</text>
+<rect x="837" y="400" width="80" height="22" rx="3" class="caja"/>
+<text x="877.0" y="415.0" class="t t-xs" text-anchor="middle">Comida</text>
+<rect x="793" y="422" width="44" height="22" rx="3" class="caja"/>
+<text x="815.0" y="437.0" class="t t-xs" text-anchor="middle">3</text>
+<rect x="837" y="422" width="80" height="22" rx="3" class="caja"/>
+<text x="877.0" y="437.0" class="t t-xs" text-anchor="middle">Bebidas cal.</text>
+<text x="635" y="460" class="t t-xs t-m" text-anchor="start">mismos datos, otro nombre de columna</text>
+</svg></div><figcaption><b>Las seis operaciones sobre tablas pequeñas.</b> Seis recuadros, cada uno con las tablas de entrada y la de salida. Selección: de las 6 sucursales, las 2 abiertas desde 2024. Proyección: de 5 empleados, solo la columna cargo, que queda con tres valores distintos. Producto: dos sucursales por dos categorías raíz dan cuatro filas. Unión: dos listas de barrios que comparten Puerto dan su unión sin repetidos. Diferencia: los barrios de clientes menos los barrios con sucursal dan El Prado y La Vega. Renombre: la columna id de categorías pasa a llamarse cat_id.</figcaption></figure><div class="prose"><p>Se consideran las operaciones <b>fundamentales</b>: ninguna se puede expresar con las otras cinco, y todo lo demás, incluso la reunión, se deriva de ellas.</p></div><div class="lab" id="02-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Álgebra en bloques: arma una consulta con operadores y mira la tabla intermedia de cada paso</h3></div><p class="hint">Parte de una relación, agrega bloques (selección, proyección, renombre, producto, reunión, unión y diferencia) arrastrándolos o con un clic, y reordénalos. Cada bloque muestra la tabla que produce, y abajo ves la expresión en álgebra y su SQL, que puedes ejecutar en SQLite para comprobar que da el mismo resultado. Prueba las recetas: la reunión de productos con categorías te obliga a usar un renombre.</p><style>
+[id="02-lab-1"] .c2l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:12px 0 6px}
+[id="02-lab-1"] .c2l1-pal{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+[id="02-lab-1"] .c2l1-pal button{font:600 .82rem var(--f-display);padding:5px 9px;border:1.5px dashed var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:grab}
+[id="02-lab-1"] .c2l1-pal button:hover,[id="02-lab-1"] .c2l1-pal button:focus-visible{border-color:var(--accent)}
+[id="02-lab-1"] .c2l1-pal b{font-family:var(--f-mono);color:var(--accent)}
+[id="02-lab-1"] .c2l1-fuente,[id="02-lab-1"] .c2l1-rec{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:6px 0}
+[id="02-lab-1"] .c2l1-fuente label,[id="02-lab-1"] .c2l1-rec label{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted);min-width:0}
+[id="02-lab-1"] .c2l1-zona{border:1.5px dashed var(--line);border-radius:10px;padding:8px;min-height:44px;display:grid;gap:8px}
+[id="02-lab-1"] .c2l1-zona.sobre{border-color:var(--accent);background:var(--accent-soft)}
+[id="02-lab-1"] .c2l1-vacio{font:500 .85rem var(--f-display);color:var(--muted);margin:0}
+[id="02-lab-1"] .c2l1-paso{border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:8px 10px;min-width:0}
+[id="02-lab-1"] .c2l1-paso.mal{border-color:var(--warm)}
+[id="02-lab-1"] .c2l1-cab{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+[id="02-lab-1"] .c2l1-asa{cursor:grab;font:700 1rem var(--f-mono);color:var(--muted);user-select:none}
+[id="02-lab-1"] .c2l1-nom{font:700 .9rem var(--f-display)}
+[id="02-lab-1"] .c2l1-nom b{font:700 1.15rem var(--f-mono);color:var(--accent);margin-right:4px}
+[id="02-lab-1"] .c2l1-cab select,[id="02-lab-1"] .c2l1-cab input[type=text]{font:500 .85rem var(--f-mono);padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);max-width:100%;width:auto}
+[id="02-lab-1"] .c2l1-cab input[type=text]{width:9em}
+[id="02-lab-1"] .c2l1-acc{margin-left:auto;display:flex;gap:4px}
+[id="02-lab-1"] .c2l1-acc button{font:600 .8rem var(--f-mono);padding:2px 7px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="02-lab-1"] .c2l1-acc button:hover,[id="02-lab-1"] .c2l1-acc button:focus-visible{border-color:var(--accent)}
+[id="02-lab-1"] .c2l1-chk{display:flex;flex-wrap:wrap;gap:4px 10px;font:500 .82rem var(--f-mono)}
+[id="02-lab-1"] .c2l1-chk label{display:flex;gap:4px;align-items:center;cursor:pointer}
+[id="02-lab-1"] .c2l1-inf{font:500 .8rem var(--f-display);color:var(--muted);margin:6px 0 0}
+[id="02-lab-1"] .c2l1-err{font:600 .84rem var(--f-display);color:var(--warm);margin:6px 0 0}
+[id="02-lab-1"] .c2l1-tb .bd-tabla-caja{max-height:11rem;margin:4px 0 0}
+[id="02-lab-1"] .c2l1-expr{font:500 .85rem var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
+[id="02-lab-1"] details{border:1.5px solid var(--line);border-radius:10px;padding:6px 10px;margin:8px 0;background:var(--card)}
+[id="02-lab-1"] summary{font:700 .85rem var(--f-display);cursor:pointer}
+</style>
+<span class="c2l1-rot">Receta (opcional)</span>
+<div class="c2l1-rec">
+  <label>Empieza desde una consulta armada
+    <select id="c2l1-rec" aria-label="Receta"></select>
+  </label>
+  <button type="button" id="c2l1-cargar">Cargar la receta</button>
+  <button type="button" id="c2l1-borrar">Vaciar todo</button>
+</div>
+<span class="c2l1-rot">Expresión A: la consulta principal</span>
+<div class="c2l1-fuente"><label>Relación de partida
+  <select id="c2l1-relA" aria-label="Relación de partida de A"></select></label></div>
+<div class="c2l1-pal" id="c2l1-palA" role="group" aria-label="Bloques para agregar a la expresión A. Se pueden arrastrar o activar con Enter."></div>
+<div class="c2l1-zona" id="c2l1-zonaA" data-zona data-p="A"></div>
+<details id="c2l1-detB">
+  <summary>Expresión B: la segunda entrada de los bloques ×, ⋈, ∪ y −</summary>
+  <div class="c2l1-fuente"><label>Relación de partida
+    <select id="c2l1-relB" aria-label="Relación de partida de B"></select></label></div>
+  <div class="c2l1-pal" id="c2l1-palB" role="group" aria-label="Bloques para agregar a la expresión B"></div>
+  <div class="c2l1-zona" id="c2l1-zonaB" data-zona data-p="B"></div>
+</details>
+<span class="c2l1-rot">Resultado de A</span>
+<div class="c2l1-tb" id="c2l1-fin"></div>
+<span class="c2l1-rot">La misma consulta, escrita en álgebra y en SQL</span>
+<div class="c2l1-expr" id="c2l1-alg" aria-label="Expresión en álgebra relacional"></div>
+<div class="c2l1-expr" id="c2l1-sql" aria-label="SQL equivalente"></div>
+<div class="btns"><button type="button" class="primary" id="c2l1-comp">Ejecutar el SQL en SQLite y comparar</button></div>
+<div class="readout texto" id="c2l1-out" aria-live="polite"><span></span></div>
+<p class="hint">Las relaciones de partida son las tablas pequeñas de Café Ejemplo (sucursales, categorías, productos, empleados y clientes). Los bloques usan semántica de conjuntos: la proyección, la unión y la diferencia eliminan filas repetidas, y el orden de las filas no importa. Las comparaciones con NULL dan desconocido y descartan la fila, como en SQL.</p></div></section>
+<section><h2>Reunión natural, reunión theta y división</h2><div class="prose"><p>Combinar dos tablas es la operación más frecuente de toda base de datos, y se obtiene con las seis anteriores. Si quieres cada producto con el nombre de su categoría, el primer intento es el producto cartesiano: <span class="math">\text{productos} \times \text{categorias}</span> tiene <span class="math">21 \times 8 = 168</span> filas, y solo 21 son sensatas: aquellas en que la <code>categoria_id</code> del producto coincide con el <code>id</code> de la categoría. Una <b>selección</b> sobre el producto se queda con ellas. Esa pareja, producto seguido de selección, se usa tanto que tiene nombre propio.</p></div><div class="enunciado enunciado-definicion" id="c2-reunion"><p class="enunciado-t"><b>Definición 2.3</b> <span class="nombre">(reunión theta y reunión natural)</span></p><p>La <b>reunión theta</b> (<i>theta join</i>) de <span class="math">R</span> y <span class="math">S</span> con la condición <span class="math">\theta</span> es <span class="math">R \bowtie_\theta S = \sigma_\theta(R \times S)</span>. Si <span class="math">\theta</span> solo usa igualdades entre atributos de <span class="math">R</span> y de <span class="math">S</span>, se llama <b>equirreunión</b> (<i>equijoin</i>). La <b>reunión natural</b> (<i>natural join</i>) <span class="math">R \bowtie S</span> es la equirreunión sobre <b>todos los atributos que tienen el mismo nombre</b> en ambas relaciones, y los deja una sola vez en el resultado.</p></div><div class="prose"><p>En SQL, la reunión theta es <code>JOIN … ON condición</code>. Con la selección escrita aparte o con <code>ON</code>, el resultado es el mismo:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT * FROM productos, categorias WHERE productos.categoria_id = categorias.id;</span>
+<span class="ln">SELECT * FROM productos JOIN categorias ON productos.categoria_id = categorias.id;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Ambas devuelven las 21 filas. La condición <span class="math">\theta</span> no tiene que ser una igualdad: cualquier comparación sirve (<code>&lt;</code>, <code>&gt;=</code>, <code>&lt;&gt;</code>), pero en la vida real casi todas las reuniones son equirreuniones por clave foránea.</p><p>La <b>reunión natural</b> parece más elegante, pero tiene una trampa que justifica que casi no se use. Las tablas <code>productos</code> y <code>categorias</code> comparten <b>dos</b> nombres de atributo: <code>id</code> y <code>nombre</code>. Una reunión natural exigiría que coincidan los dos, y el <code>id</code> de un producto casi nunca es el <code>id</code> de una categoría. El resultado, <code>SELECT * FROM productos NATURAL JOIN categorias</code>, es una tabla <b>vacía</b>, sin ningún error. Por eso, en SQL se prefiere la reunión con <code>ON</code>, que dice qué columnas se comparan, y en el álgebra se usa el renombre para evitar los choques de nombres.</p><p>Los tamaños muestran por qué la reunión importa más que el producto. <span class="math">\text{pedidos} \times \text{detalle\_pedido}</span> tendría <span class="math">1.800 \times 3.237 = 5.826.600</span> filas; <span class="math">\text{pedidos} \bowtie_{\text{id} = \text{pedido\_id}} \text{detalle\_pedido}</span> tiene 3.237, una por línea de detalle. El motor <b>nunca</b> construye el producto para después filtrarlo: la sentencia se parece, pero el plan que ejecuta no. El <a href="04-reunir-y-agrupar.html">capítulo 4</a> enseña a escribir reuniones y el <a href="10-ejecucion-de-consultas.html">capítulo 10</a> muestra cómo las ejecuta el motor.</p></div><figure class="fig fig-esquema" id="02-diagrama-5"><div class="lienzo"><svg viewBox="0 0 940 448" style="min-width:900px" role="img" aria-label="Del producto cartesiano a la reunión. Una cuadrícula de 21 filas (los productos) por 8 columnas (las categorías) con las 168 combinaciones del producto cartesiano; se resaltan 21, una por fila, las que cumplen productos.categoria_id = categorias.id. A la derecha, tres tamaños: producto cartesiano, 168 filas; reunión con ON por la clave foránea, 21 filas; reunión natural, 0 filas, porque exige que coincidan además id y nombre." xmlns="http://www.w3.org/2000/svg">
+<defs></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DEL PRODUCTO A LA REUNIÓN: 168 COMBINACIONES, 21 VÁLIDAS</text>
+<text x="326" y="52" class="t t-xs t-b t-m" text-anchor="middle">categorias.id</text>
+<text x="207.0" y="82" class="t t-xs t-b" text-anchor="middle">1</text>
+<text x="241.0" y="82" class="t t-xs t-b" text-anchor="middle">2</text>
+<text x="275.0" y="82" class="t t-xs t-b" text-anchor="middle">3</text>
+<text x="309.0" y="82" class="t t-xs t-b" text-anchor="middle">4</text>
+<text x="343.0" y="82" class="t t-xs t-b" text-anchor="middle">5</text>
+<text x="377.0" y="82" class="t t-xs t-b" text-anchor="middle">6</text>
+<text x="411.0" y="82" class="t t-xs t-b" text-anchor="middle">7</text>
+<text x="445.0" y="82" class="t t-xs t-b" text-anchor="middle">8</text>
+<text x="182" y="82" class="t t-xs t-m" text-anchor="end">productos.categoria_id</text>
+<text x="182" y="66" class="t t-xs t-m" text-anchor="end">(fila = producto)</text>
+<text x="182" y="103" class="t t-xs" text-anchor="end">1  Espresso</text>
+<rect x="190" y="92" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="92" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="92" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="92" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="92" width="34" height="15" rx="2" class="c-fis"/>
+<text x="343.0" y="103" class="t t-xs t-b" text-anchor="middle">5</text>
+<rect x="360" y="92" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="92" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="92" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="118" class="t t-xs" text-anchor="end">2  Americano</text>
+<rect x="190" y="107" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="107" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="107" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="107" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="107" width="34" height="15" rx="2" class="c-fis"/>
+<text x="343.0" y="118" class="t t-xs t-b" text-anchor="middle">5</text>
+<rect x="360" y="107" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="107" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="107" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="133" class="t t-xs" text-anchor="end">3  Capuchino</text>
+<rect x="190" y="122" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="122" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="122" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="122" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="122" width="34" height="15" rx="2" class="c-fis"/>
+<text x="343.0" y="133" class="t t-xs t-b" text-anchor="middle">5</text>
+<rect x="360" y="122" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="122" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="122" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="148" class="t t-xs" text-anchor="end">4  Latte</text>
+<rect x="190" y="137" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="137" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="137" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="137" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="137" width="34" height="15" rx="2" class="c-fis"/>
+<text x="343.0" y="148" class="t t-xs t-b" text-anchor="middle">5</text>
+<rect x="360" y="137" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="137" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="137" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="163" class="t t-xs" text-anchor="end">5  Mocca</text>
+<rect x="190" y="152" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="152" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="152" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="152" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="152" width="34" height="15" rx="2" class="c-fis"/>
+<text x="343.0" y="163" class="t t-xs t-b" text-anchor="middle">5</text>
+<rect x="360" y="152" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="152" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="152" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="178" class="t t-xs" text-anchor="end">6  Té verde</text>
+<rect x="190" y="167" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="167" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="167" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="167" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="167" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="167" width="34" height="15" rx="2" class="c-fis"/>
+<text x="377.0" y="178" class="t t-xs t-b" text-anchor="middle">6</text>
+<rect x="394" y="167" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="167" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="193" class="t t-xs" text-anchor="end">7  Manzanilla</text>
+<rect x="190" y="182" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="182" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="182" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="182" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="182" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="182" width="34" height="15" rx="2" class="c-fis"/>
+<text x="377.0" y="193" class="t t-xs t-b" text-anchor="middle">6</text>
+<rect x="394" y="182" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="182" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="208" class="t t-xs" text-anchor="end">8  Chocolate caliente</text>
+<rect x="190" y="197" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="197" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="197" width="34" height="15" rx="2" class="c-fis"/>
+<text x="275.0" y="208" class="t t-xs t-b" text-anchor="middle">3</text>
+<rect x="292" y="197" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="197" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="197" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="197" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="197" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="223" class="t t-xs" text-anchor="end">9  Café frío</text>
+<rect x="190" y="212" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="212" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="212" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="212" width="34" height="15" rx="2" class="c-fis"/>
+<text x="309.0" y="223" class="t t-xs t-b" text-anchor="middle">4</text>
+<rect x="326" y="212" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="212" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="212" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="212" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="238" class="t t-xs" text-anchor="end">10  Limonada</text>
+<rect x="190" y="227" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="227" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="227" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="227" width="34" height="15" rx="2" class="c-fis"/>
+<text x="309.0" y="238" class="t t-xs t-b" text-anchor="middle">4</text>
+<rect x="326" y="227" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="227" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="227" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="227" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="253" class="t t-xs" text-anchor="end">11  Batido de fresa</text>
+<rect x="190" y="242" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="242" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="242" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="242" width="34" height="15" rx="2" class="c-fis"/>
+<text x="309.0" y="253" class="t t-xs t-b" text-anchor="middle">4</text>
+<rect x="326" y="242" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="242" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="242" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="242" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="268" class="t t-xs" text-anchor="end">12  Agua mineral</text>
+<rect x="190" y="257" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="257" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="257" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="257" width="34" height="15" rx="2" class="c-fis"/>
+<text x="309.0" y="268" class="t t-xs t-b" text-anchor="middle">4</text>
+<rect x="326" y="257" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="257" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="257" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="257" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="283" class="t t-xs" text-anchor="end">13  Croissant</text>
+<rect x="190" y="272" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="272" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="272" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="272" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="272" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="272" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="272" width="34" height="15" rx="2" class="c-fis"/>
+<text x="411.0" y="283" class="t t-xs t-b" text-anchor="middle">7</text>
+<rect x="428" y="272" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="298" class="t t-xs" text-anchor="end">14  Pastel de zanahoria</text>
+<rect x="190" y="287" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="287" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="287" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="287" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="287" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="287" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="287" width="34" height="15" rx="2" class="c-fis"/>
+<text x="411.0" y="298" class="t t-xs t-b" text-anchor="middle">7</text>
+<rect x="428" y="287" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="313" class="t t-xs" text-anchor="end">15  Brownie</text>
+<rect x="190" y="302" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="302" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="302" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="302" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="302" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="302" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="302" width="34" height="15" rx="2" class="c-fis"/>
+<text x="411.0" y="313" class="t t-xs t-b" text-anchor="middle">7</text>
+<rect x="428" y="302" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="328" class="t t-xs" text-anchor="end">16  Galleta de avena</text>
+<rect x="190" y="317" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="317" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="317" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="317" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="317" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="317" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="317" width="34" height="15" rx="2" class="c-fis"/>
+<text x="411.0" y="328" class="t t-xs t-b" text-anchor="middle">7</text>
+<rect x="428" y="317" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="343" class="t t-xs" text-anchor="end">17  Cheesecake</text>
+<rect x="190" y="332" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="332" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="332" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="332" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="332" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="332" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="332" width="34" height="15" rx="2" class="c-fis"/>
+<text x="411.0" y="343" class="t t-xs t-b" text-anchor="middle">7</text>
+<rect x="428" y="332" width="34" height="15" rx="2" class="caja"/>
+<text x="182" y="358" class="t t-xs" text-anchor="end">18  Empanada de queso</text>
+<rect x="190" y="347" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="347" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="347" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="347" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="347" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="347" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="347" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="347" width="34" height="15" rx="2" class="c-fis"/>
+<text x="445.0" y="358" class="t t-xs t-b" text-anchor="middle">8</text>
+<text x="182" y="373" class="t t-xs" text-anchor="end">19  Sándwich de pavo</text>
+<rect x="190" y="362" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="362" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="362" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="362" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="362" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="362" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="362" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="362" width="34" height="15" rx="2" class="c-fis"/>
+<text x="445.0" y="373" class="t t-xs t-b" text-anchor="middle">8</text>
+<text x="182" y="388" class="t t-xs" text-anchor="end">20  Tostada de aguacate</text>
+<rect x="190" y="377" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="377" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="377" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="377" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="377" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="377" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="377" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="377" width="34" height="15" rx="2" class="c-fis"/>
+<text x="445.0" y="388" class="t t-xs t-b" text-anchor="middle">8</text>
+<text x="182" y="403" class="t t-xs" text-anchor="end">21  Quiche de espinaca</text>
+<rect x="190" y="392" width="34" height="15" rx="2" class="caja"/>
+<rect x="224" y="392" width="34" height="15" rx="2" class="caja"/>
+<rect x="258" y="392" width="34" height="15" rx="2" class="caja"/>
+<rect x="292" y="392" width="34" height="15" rx="2" class="caja"/>
+<rect x="326" y="392" width="34" height="15" rx="2" class="caja"/>
+<rect x="360" y="392" width="34" height="15" rx="2" class="caja"/>
+<rect x="394" y="392" width="34" height="15" rx="2" class="caja"/>
+<rect x="428" y="392" width="34" height="15" rx="2" class="c-fis"/>
+<text x="445.0" y="403" class="t t-xs t-b" text-anchor="middle">8</text>
+<text x="326" y="423" class="t t-xs t-m" text-anchor="middle">21 filas × 8 columnas = 168 combinaciones</text>
+<rect x="520" y="70" width="400" height="94" rx="8" class="caja"/>
+<text x="532" y="92" class="t t-b" text-anchor="start">Producto cartesiano</text>
+<text x="532" y="110" class="t t-xs t-mono" text-anchor="start">productos × categorias</text>
+<text x="532" y="140" class="t t-b" text-anchor="start">168 filas</text>
+<text x="632" y="140" class="t t-s t-m" text-anchor="start">toda la cuadrícula</text>
+<rect x="520" y="180" width="400" height="94" rx="8" class="c-fis"/>
+<text x="532" y="202" class="t t-b" text-anchor="start">Reunión por clave foránea</text>
+<text x="532" y="220" class="t t-xs t-mono" text-anchor="start">JOIN categorias ON productos.categoria_id = categorias.id</text>
+<text x="532" y="250" class="t t-b" text-anchor="start">21 filas</text>
+<text x="632" y="250" class="t t-s t-m" text-anchor="start">solo las celdas ámbar: una por producto</text>
+<rect x="520" y="290" width="400" height="94" rx="8" class="c-apl"/>
+<text x="532" y="312" class="t t-b" text-anchor="start">Reunión natural</text>
+<text x="532" y="330" class="t t-xs t-mono" text-anchor="start">productos NATURAL JOIN categorias</text>
+<text x="532" y="360" class="t t-b" text-anchor="start">0 filas</text>
+<text x="632" y="360" class="t t-s t-m" text-anchor="start">exige id = id y nombre = nombre a la vez</text>
+</svg></div><figcaption><b>Del producto a la reunión.</b> Una cuadrícula de 21 filas (los productos) por 8 columnas (las categorías): son las 168 combinaciones del producto cartesiano. Se resaltan las 21 que cumplen productos.categoria_id = categorias.id, una por fila: la reunión es el producto filtrado. A la derecha, los tres tamaños: 168 filas en el producto, 21 en la reunión por clave foránea y 0 en la reunión natural (que exige también que coincidan id y nombre).</figcaption></figure><div class="prose"><p><b>División</b> (<i>division</i>). Es la operación que responde a «para todo»: ¿qué clientes han comprado <b>en todas</b> las sucursales? Se define para una relación <span class="math">R(X, Y)</span> y una <span class="math">S(Y)</span>: <span class="math">R \div S</span> devuelve los valores de <span class="math">X</span> que aparecen en <span class="math">R</span> emparejados con <b>todos</b> los valores de <span class="math">S</span>. Se deriva con las demás:</p><div class="math-display">R \div S \;=\; \pi_X(R) \;-\; \pi_X\bigl((\pi_X(R) \times S) - R\bigr)</div><p>La lectura de la fórmula: tomas todos los <span class="math">X</span>, los empareja con todos los <span class="math">Y</span> de <span class="math">S</span> (<span class="math">\pi_X(R) \times S</span>), restas lo que de verdad existe (<span class="math">-R</span>) y te quedan las parejas que <b>faltan</b>; los <span class="math">X</span> que tienen alguna pareja faltante se descartan. Con Café Ejemplo, la división</p><div class="math-display">\pi_{\text{cliente\_id},\ \text{sucursal\_id}}\bigl(\sigma_{\text{cliente\_id}\ \text{no es NULL}}(\text{pedidos})\bigr) \;\div\; \pi_{\text{id}}(\text{sucursales con pedidos})</div><p>devuelve <b>29 clientes</b>: los que han comprado en las cinco sucursales que venden. Pero hay un detalle que enseña mucho: si el divisor son <b>las seis</b> sucursales, el resultado es vacío, porque Los Cedros todavía no ha vendido y nadie puede haber comprado «en todas».</p><p>SQL no tiene un operador de división, y se escribe con una doble negación («no existe una sucursal en la que el cliente no haya comprado»):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">SELECT c.id FROM clientes c</span>
+<span class="ln">WHERE NOT EXISTS (</span>
+<span class="ln">  SELECT 1 FROM sucursales s</span>
+<span class="ln">  WHERE s.id &lt;&gt; 6</span>
+<span class="ln">    AND NOT EXISTS (</span>
+<span class="ln">      SELECT 1 FROM pedidos p WHERE p.cliente_id = c.id AND p.sucursal_id = s.id));</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-esquema" id="02-diagrama-6"><div class="lienzo"><svg viewBox="0 0 940 420" style="min-width:880px" role="img" aria-label="La división como matriz. Filas: seis clientes (2, 3, 5, 7, 11 y 51); columnas: las seis sucursales de Café Ejemplo. Una marca indica que el cliente compró en esa sucursal. Los clientes 2 y 3 compraron en las cinco sucursales con ventas, el 5 en cuatro, el 11 en tres, el 7 en dos y el 51 en ninguna. Dividir por las cinco sucursales con ventas devuelve los clientes 2 y 3 (en toda la base, 29 clientes); dividir por las seis no devuelve ninguno, porque nadie compró en Los Cedros, que no tiene ventas." xmlns="http://www.w3.org/2000/svg">
+<defs></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DIVISIÓN: LOS CLIENTES QUE COMPRARON EN TODAS LAS SUCURSALES</text>
+<text x="418" y="56" class="t t-xs t-b t-m" text-anchor="middle">dividendo: parejas (cliente, sucursal) donde hubo compra</text>
+<rect x="190" y="78" width="76" height="40" rx="3" class="c-red"/>
+<text x="228.0" y="102" class="t t-xs t-b" text-anchor="middle">Centro</text>
+<rect x="266" y="78" width="76" height="40" rx="3" class="c-red"/>
+<text x="304.0" y="102" class="t t-xs t-b" text-anchor="middle">Puerto</text>
+<rect x="342" y="78" width="76" height="40" rx="3" class="c-red"/>
+<text x="380.0" y="102" class="t t-xs t-b" text-anchor="middle">Mirador</text>
+<rect x="418" y="78" width="76" height="40" rx="3" class="c-red"/>
+<text x="456.0" y="95" class="t t-xs t-b" text-anchor="middle">San</text>
+<text x="456.0" y="109" class="t t-xs t-b" text-anchor="middle">Rafael</text>
+<rect x="494" y="78" width="76" height="40" rx="3" class="c-red"/>
+<text x="532.0" y="102" class="t t-xs t-b" text-anchor="middle">Bellavista</text>
+<rect x="570" y="78" width="76" height="40" rx="3" class="c-apl"/>
+<text x="608.0" y="95" class="t t-xs t-b" text-anchor="middle">Los</text>
+<text x="608.0" y="109" class="t t-xs t-b" text-anchor="middle">Cedros</text>
+<rect x="20" y="118" width="170" height="36" rx="3" class="c-enl"/>
+<text x="28" y="140" class="t t-s t-b" text-anchor="start">2  Simón Ríos</text>
+<rect x="190" y="118" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="228.0" cy="136.0" r="7" class="c-red"/>
+<rect x="266" y="118" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="304.0" cy="136.0" r="7" class="c-red"/>
+<rect x="342" y="118" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="380.0" cy="136.0" r="7" class="c-red"/>
+<rect x="418" y="118" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="456.0" cy="136.0" r="7" class="c-red"/>
+<rect x="494" y="118" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="532.0" cy="136.0" r="7" class="c-red"/>
+<rect x="570" y="118" width="76" height="36" rx="3" class="c-apl"/>
+<rect x="20" y="154" width="170" height="36" rx="3" class="c-enl"/>
+<text x="28" y="176" class="t t-s t-b" text-anchor="start">3  Alberto Serrano</text>
+<rect x="190" y="154" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="228.0" cy="172.0" r="7" class="c-red"/>
+<rect x="266" y="154" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="304.0" cy="172.0" r="7" class="c-red"/>
+<rect x="342" y="154" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="380.0" cy="172.0" r="7" class="c-red"/>
+<rect x="418" y="154" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="456.0" cy="172.0" r="7" class="c-red"/>
+<rect x="494" y="154" width="76" height="36" rx="3" class="c-enl"/>
+<circle cx="532.0" cy="172.0" r="7" class="c-red"/>
+<rect x="570" y="154" width="76" height="36" rx="3" class="c-apl"/>
+<rect x="20" y="190" width="170" height="36" rx="3" class="caja"/>
+<text x="28" y="212" class="t t-s" text-anchor="start">5  Samuel Galindo</text>
+<rect x="190" y="190" width="76" height="36" rx="3" class="caja"/>
+<circle cx="228.0" cy="208.0" r="7" class="c-red"/>
+<rect x="266" y="190" width="76" height="36" rx="3" class="caja"/>
+<circle cx="304.0" cy="208.0" r="7" class="c-red"/>
+<rect x="342" y="190" width="76" height="36" rx="3" class="caja"/>
+<circle cx="380.0" cy="208.0" r="7" class="c-red"/>
+<rect x="418" y="190" width="76" height="36" rx="3" class="caja"/>
+<circle cx="456.0" cy="208.0" r="7" class="c-red"/>
+<rect x="494" y="190" width="76" height="36" rx="3" class="caja"/>
+<rect x="570" y="190" width="76" height="36" rx="3" class="c-apl"/>
+<rect x="20" y="226" width="170" height="36" rx="3" class="caja"/>
+<text x="28" y="248" class="t t-s" text-anchor="start">7  Vanesa Salazar</text>
+<rect x="190" y="226" width="76" height="36" rx="3" class="caja"/>
+<rect x="266" y="226" width="76" height="36" rx="3" class="caja"/>
+<circle cx="304.0" cy="244.0" r="7" class="c-red"/>
+<rect x="342" y="226" width="76" height="36" rx="3" class="caja"/>
+<rect x="418" y="226" width="76" height="36" rx="3" class="caja"/>
+<circle cx="456.0" cy="244.0" r="7" class="c-red"/>
+<rect x="494" y="226" width="76" height="36" rx="3" class="caja"/>
+<rect x="570" y="226" width="76" height="36" rx="3" class="c-apl"/>
+<rect x="20" y="262" width="170" height="36" rx="3" class="caja"/>
+<text x="28" y="284" class="t t-s" text-anchor="start">11  Gloria Miranda</text>
+<rect x="190" y="262" width="76" height="36" rx="3" class="caja"/>
+<circle cx="228.0" cy="280.0" r="7" class="c-red"/>
+<rect x="266" y="262" width="76" height="36" rx="3" class="caja"/>
+<circle cx="304.0" cy="280.0" r="7" class="c-red"/>
+<rect x="342" y="262" width="76" height="36" rx="3" class="caja"/>
+<rect x="418" y="262" width="76" height="36" rx="3" class="caja"/>
+<circle cx="456.0" cy="280.0" r="7" class="c-red"/>
+<rect x="494" y="262" width="76" height="36" rx="3" class="caja"/>
+<rect x="570" y="262" width="76" height="36" rx="3" class="c-apl"/>
+<rect x="20" y="298" width="170" height="36" rx="3" class="caja"/>
+<text x="28" y="320" class="t t-s" text-anchor="start">51  Benjamín Montes</text>
+<rect x="190" y="298" width="76" height="36" rx="3" class="caja"/>
+<rect x="266" y="298" width="76" height="36" rx="3" class="caja"/>
+<rect x="342" y="298" width="76" height="36" rx="3" class="caja"/>
+<rect x="418" y="298" width="76" height="36" rx="3" class="caja"/>
+<rect x="494" y="298" width="76" height="36" rx="3" class="caja"/>
+<rect x="570" y="298" width="76" height="36" rx="3" class="c-apl"/>
+<path d="M 190 342 v 8 H 570 v -8" class="ln s-red" style="stroke-width:1.6;fill:none"/>
+<text x="380.0" y="366" class="t t-s t-b k-red" text-anchor="middle">÷ las 5 sucursales con ventas</text>
+<path d="M 190 378 v 8 H 646 v -8" class="ln s-apl" style="stroke-width:1.6;fill:none"/>
+<text x="418" y="402" class="t t-s t-b k-apl" text-anchor="middle">÷ las 6 sucursales</text>
+<rect x="690" y="78" width="230" height="130" rx="8" class="c-enl"/>
+<text x="702" y="100" class="t t-b" text-anchor="start">÷ 5 sucursales</text>
+<text x="702" y="120" class="t t-s" text-anchor="start">clientes 2 y 3 en este recuadro</text>
+<text x="702" y="138" class="t t-s" text-anchor="start">29 en toda la base</text>
+<text x="702" y="164" class="t t-xs t-m" text-anchor="start">Los 29 compraron al menos una vez</text>
+<text x="702" y="178" class="t t-xs t-m" text-anchor="start">en cada una de las cinco.</text>
+<rect x="690" y="224" width="230" height="100" rx="8" class="c-apl"/>
+<text x="702" y="246" class="t t-b" text-anchor="start">÷ 6 sucursales</text>
+<text x="702" y="266" class="t t-s" text-anchor="start">resultado vacío: nadie compró</text>
+<text x="702" y="284" class="t t-s" text-anchor="start">en Los Cedros (sin ventas).</text>
+<text x="702" y="308" class="t t-xs t-m" text-anchor="start">Hay que dividir por lo correcto.</text>
+</svg></div><figcaption><b>La división, con una matriz.</b> Filas: seis clientes (2, 3, 5, 7, 11 y 51); columnas: las seis sucursales. Una marca indica que el cliente compró allí. El cliente 2 y el 3 compraron en las cinco con ventas, el 5 en cuatro, el 7 en dos, el 11 en tres y el 51 en ninguna. Dividir por las cinco sucursales con ventas devuelve los clientes 2 y 3 (en toda la base, 29 clientes); dividir por las seis no devuelve ninguno, porque la columna de Los Cedros está vacía para todos.</figcaption></figure></section>
+<section><h2>El cálculo relacional y por qué SQL es declarativo</h2><div class="prose"><p>El álgebra describe <b>cómo</b> construir un resultado: «primero filtra, luego proyecta». Codd propuso también una segunda forma de decir lo mismo, sin pasos: el <b>cálculo relacional</b> (<i>relational calculus</i>), basado en la lógica de primer orden, que describe <b>qué propiedades</b> debe cumplir lo que buscas. Los productos de más de 3 USD son, en el cálculo relacional de tuplas:</p><div class="math-display">\{\, t \mid t \in \text{productos} \;\wedge\; t.\text{precio} &gt; 3 \,\}</div><p>Se lee: «el conjunto de todas las tuplas <span class="math">t</span> que están en productos y cuyo precio es mayor que 3». Los clientes que nunca compraron:</p><div class="math-display">\{\, c.\text{nombre} \mid c \in \text{clientes} \;\wedge\; \neg\,\exists\, p \in \text{pedidos}\; (p.\text{cliente\_id} = c.\text{id}) \,\}</div><p>«los nombres de los clientes para los que no existe un pedido que apunte a ellos». Si has visto cuantificadores (el «existe» <span class="math">\exists</span> y el «para todo» <span class="math">\forall</span>), reconocerás la lógica de primer orden de <a href="https://aaramirez.github.io/logica-simbolica/04-predicados-y-cuantificadores.html" target="_blank" rel="noopener">Lógica simbólica</a>. Existe también una versión con <b>variables sobre dominios</b> (<i>domain relational calculus</i>), pero la de tuplas es la que inspiró a SQL.</p><p>Aquí aparece un problema: no toda fórmula del cálculo tiene sentido como consulta. <span class="math">\{ t \mid \neg(t \in \text{productos}) \}</span> pide «todo lo que no es un producto», un conjunto infinito. Las fórmulas <b>seguras</b> (<i>safe</i>) son las que siempre dan un resultado finito, y el siguiente resultado dice que no se pierde nada al limitarse a ellas.</p></div><div class="enunciado enunciado-teorema" id="c2-codd"><p class="enunciado-t"><b>Teorema 2.4</b> <span class="nombre">(Codd, 1972: completitud relacional)</span></p><p>El álgebra relacional y el cálculo relacional de tuplas <b>seguro</b> tienen el mismo poder expresivo: toda consulta que se puede escribir en uno se puede escribir en el otro.</p></div><div class="prose"><p>La consecuencia práctica del teorema es enorme. Se dice que un lenguaje de consulta es <b>relacionalmente completo</b> (<i>relationally complete</i>) si puede expresar toda consulta del álgebra, y SQL lo es. El teorema garantiza que el álgebra, que se <b>puede ejecutar</b> paso a paso, es una traducción posible de lo que dices en el cálculo, que solo <b>describe</b>. SQL es un híbrido: su aspecto es el del cálculo (<code>SELECT ... FROM ... WHERE</code>, una descripción), y por dentro se traduce al álgebra.</p><p>Eso es lo que significa que SQL sea <b>declarativo</b> (<i>declarative</i>): el texto SQL dice <b>qué</b> quieres, no en qué orden ni con qué algoritmo. El motor recorre este camino:</p><ol class="steps"><li><span><b>Analiza</b> el texto SQL y lo convierte en un árbol de operadores del álgebra (un <b>plan lógico</b>, <i>logical plan</i>), por ejemplo <span class="math">\pi(\sigma(\text{productos}))</span>. El análisis del texto SQL es el mismo problema de <a href="https://aaramirez.github.io/compiladores/03-analisis-sintactico-descendente.html" target="_blank" rel="noopener">Compiladores</a>.</span></li><li><span>El <b>optimizador</b> reescribe ese árbol con equivalencias del álgebra (filtrar antes de reunir, por ejemplo) y escoge, entre muchas formas de ejecutarlo, la de menor costo estimado: el <b>plan físico</b> (<i>physical plan</i>).</span></li><li><span>El <b>ejecutor</b> corre el plan físico y devuelve filas.</span></li></ol><p>Una consulta puede, entonces, escribirse de muchas maneras equivalentes (con <code>JOIN</code>, con una subconsulta, con producto y <code>WHERE</code>) y el optimizador debería llegar al mismo plan. Es el beneficio que prometía Codd en 1970: quien consulta no necesita saber si hay un índice, ni en qué orden se guardan las filas, y la base puede cambiar su organización física sin romper ninguna consulta. El <a href="10-ejecucion-de-consultas.html">capítulo 10</a> dibuja ese recorrido completo, con su propio diagrama, y lo abre con un plan real.</p><p>La práctica final cuenta las filas de tres maneras de combinar dos tablas, para que veas por tu cuenta la diferencia entre producto, reunión y reunión natural.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Cuenta cuántas filas tienen el producto, la reunión y la reunión natural</h3></div><p>Vas a comparar, sobre <code>cafeteria.db</code>, las tres formas de combinar <code>productos</code> con <code>categorias</code>. Son consultas de solo lectura.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM productos, categorias;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM productos JOIN categorias ON productos.categoria_id = categorias.id;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM productos NATURAL JOIN categorias;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "EXPLAIN QUERY PLAN SELECT * FROM productos JOIN categorias ON productos.categoria_id = categorias.id;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-c"># Sin sqlite3, solo con Python:</div><div class="cmd-l"><code>python -c "import sqlite3; print(sqlite3.connect('cafeteria.db').execute('SELECT COUNT(*) FROM productos NATURAL JOIN categorias').fetchone())"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM productos, categorias;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM productos JOIN categorias ON productos.categoria_id = categorias.id;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "SELECT COUNT(*) FROM productos NATURAL JOIN categorias;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sqlite3 cafeteria.db "EXPLAIN QUERY PLAN SELECT * FROM productos JOIN categorias ON productos.categoria_id = categorias.id;"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-c"># Sin sqlite3, solo con Python:</div><div class="cmd-l"><code>python3 -c "import sqlite3; print(sqlite3.connect('cafeteria.db').execute('SELECT COUNT(*) FROM productos NATURAL JOIN categorias').fetchone())"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Anota las tres cuentas y la salida del plan.</span></li><li><span>Lee el plan: ¿aparece alguna línea que hable de «producto cartesiano» o de «escanear» ambas tablas completas?</span></li></ol><p><b>Qué observar:</b> el producto da <b>168</b> filas (21 por 8), la reunión con <code>ON</code> da <b>21</b> y la reunión natural da <b>0</b>, porque exige que coincidan también <code>id</code> y <code>nombre</code>. El plan de la reunión no recorre las 168 combinaciones: SQLite recorre una tabla y, para cada fila, busca directamente la categoría por su clave. La consulta <i>dice</i> producto más filtro; el motor hace otra cosa. Eso es SQL declarativo.</p></div><div class="ml"><b>En la práctica</b><p><b>El álgebra está en todas partes.</b> Las operaciones de este capítulo reaparecen, con otros nombres, en casi toda herramienta de datos: <code>merge</code> en la biblioteca pandas de Python y los verbos <code>inner_join</code> y <code>left_join</code> de dplyr, en R, son reuniones; <code>filter</code> y <code>select</code> de dplyr son selección y proyección. Motores como Apache Spark representan cada consulta como un árbol de operadores relacionales, el plan lógico, que su optimizador reescribe antes de ejecutarla. Aprender el álgebra una vez da el mapa de todas ellas.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Cada consulta SQL es una <b>expresión del álgebra relacional</b>: describes qué quieres y el motor decide cómo obtenerlo. El modelo reduce una base a conjuntos de tuplas, identificadas por <b>claves</b> y enlazadas por <b>claves foráneas</b>; la <b>integridad</b> impide que una fila apunte a la nada; y el <b><code>NULL</code></b>, que es ausencia y no valor, obliga a una lógica de tres valores. Con seis operaciones (selección, proyección, producto, unión, diferencia y renombre) se obtiene todo lo demás, incluidas la reunión y la división, y el teorema de Codd garantiza que lo que se puede decir en el cálculo se puede ejecutar en el álgebra.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué diferencia hay entre una superclave y una clave candidata?</summary><p>Una superclave es cualquier conjunto de atributos que identifica de forma única cada tupla. La clave candidata es una superclave mínima: ningún subconjunto propio suyo sigue identificando. En <code>sucursales</code>, {id, nombre} es superclave pero no candidata; {id} y {nombre} son candidatas.</p></details><details><summary>¿Por qué <code>barrio</code> no es una clave de <code>sucursales</code> aunque hoy no se repita?</summary><p>Porque las claves son propiedades del esquema, no de los datos de hoy: nada impide abrir mañana una segunda cafetería en el mismo barrio.</p></details><details><summary>¿Qué tres operaciones pueden romper la integridad referencial y qué hace el motor?</summary><p>Insertar una clave foránea que no existe, borrar una fila a la que otras apuntan y cambiar la clave de una fila a la que otras apuntan. Con la acción por omisión, el motor rechaza la sentencia; con <code>CASCADE</code> o <code>SET NULL</code>, propaga el cambio.</p></details><details><summary>¿Qué resultado da <code>NULL = NULL</code> y por qué un <code>WHERE</code> descarta las filas donde la condición da ese resultado?</summary><p>Desconocido, no verdadero: dos valores que faltan no se pueden declarar iguales. El <code>WHERE</code> solo deja pasar lo verdadero, así que descarta tanto lo falso como lo desconocido.</p></details><details><summary>¿Por qué <code>cliente_id &lt;&gt; 15</code> devuelve 774 pedidos y no 1.756?</summary><p>Porque los 982 pedidos sin cliente comparan <code>NULL &lt;&gt; 15</code>, que es desconocido, y el <code>WHERE</code> los descarta.</p></details><details><summary>¿Cuántas filas tiene <code>productos × categorias</code>, cuántas la reunión por clave foránea y cuántas la reunión natural?</summary><p>168 (21 por 8), 21 y 0, porque la natural exige que coincidan también <code>id</code> y <code>nombre</code>.</p></details><details><summary>¿Qué significa que SQL sea declarativo?</summary><p>Que el texto describe qué resultado se quiere, no los pasos ni los algoritmos; el optimizador traduce la descripción a un plan del álgebra relacional y elige cómo ejecutarlo.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es una <b>reunión externa</b> (<i>outer join</i>) y cómo se expresa con el álgebra?<small>Pista: busca «outer join relational algebra».</small></li><li>¿Qué lógica de tres valores usa SQL, la de Kleene o la de Łukasiewicz, y en qué casos darían resultados distintos?<small>Pista: busca «Kleene Lukasiewicz three-valued logic implication».</small></li><li>¿Qué hace <code>IS NOT DISTINCT FROM</code> y qué motores lo aceptan para comparar valores tratando dos NULL como iguales?<small>Pista: busca «IS NOT DISTINCT FROM SQL standard SQLite PostgreSQL».</small></li><li>¿Qué distingue <code>MATCH SIMPLE</code> de <code>MATCH FULL</code> en una clave foránea compuesta cuando una de sus columnas es NULL?<small>Pista: busca «foreign key MATCH FULL MATCH SIMPLE composite NULL».</small></li><li>¿Qué dos marcas de «valor faltante» propuso Codd en 1986 y por qué SQL no las adoptó?<small>Pista: busca «Codd missing information applicable inapplicable A-mark I-mark».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.seas.upenn.edu/~zives/03f/cis550/codd.pdf" target="_blank" rel="noopener">Codd, «A Relational Model of Data for Large Shared Data Banks» (1970) <small>el artículo original, que define relaciones, claves e integridad, en inglés</small></a><a class="vid" href="https://www.sqlite.org/foreignkeys.html" target="_blank" rel="noopener">SQLite: claves foráneas <small>cómo se activan y qué acciones admite, en inglés</small></a><a class="vid" href="https://sqlite.org/nulls.html" target="_blank" rel="noopener">SQLite: el manejo de NULL en distintos motores <small>una comparación de cómo se comportan los motores ante NULL, en inglés</small></a><a class="vid" href="https://www.postgresql.org/docs/current/ddl-constraints.html" target="_blank" rel="noopener">PostgreSQL: restricciones <small>claves primarias, foráneas, <code>CHECK</code> y <code>NOT NULL</code>, en inglés</small></a><a class="vid" href="https://www.db-book.com/" target="_blank" rel="noopener">Silberschatz, Korth y Sudarshan, «Database System Concepts» <small>el libro de texto estándar; los capítulos 2 y 6 cubren el modelo y el álgebra, en inglés</small></a><a class="vid" href="https://spark.apache.org/docs/latest/sql-ref-null-semantics.html" target="_blank" rel="noopener">Spark SQL: semántica de NULL <small>la lógica de tres valores en otro motor, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  const raiz=document.querySelector('[id="02-lab-2"]');
+  /* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+     Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+  function bdListo(){
+    if(window.bdSQL)return Promise.resolve(window.bdSQL);
+    if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+      const s=document.createElement('script');s.src='assets/bd.js';
+      s.onload=()=>ok(window.bdSQL);
+      s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+      document.head.appendChild(s);});
+    return window.bdSQLcarga;
+  }
+  /* ---- fin del cargador ---- */
+  const $=s=>raiz.querySelector(s);
+  const sql=$('#c2l2-sql'),res=$('#c2l2-res'),out=$('#c2l2-out'),out2=$('#c2l2-out2');
+  let db=null;
+  function decir(el,t){el.innerHTML='';const s=document.createElement('span');s.textContent=t;el.appendChild(s);}
+  async function base(){
+    if(db)return db;
+    decir(out,'Descargando SQLite…');
+    const bd=await bdListo();
+    db=await bd.sqlite();
+    return db;
+  }
+  const ESTADO="SELECT (SELECT COUNT(*) FROM sucursales) AS sucursales, (SELECT COUNT(*) FROM empleados) AS empleados, (SELECT COUNT(*) FROM inventario) AS inventario, (SELECT COUNT(*) FROM pedidos) AS pedidos";
+  function explicar(e){
+    if(/FOREIGN KEY/i.test(e))return 'El motor rechazó la sentencia: «FOREIGN KEY constraint failed». Hay filas que apuntan a la fila que quieres borrar o cambiar, o la fila que quieres insertar apunta a algo que no existe. La base queda igual que antes. Usa «Contar filas que la referencian» para ver quién apunta.';
+    if(/UNIQUE/i.test(e))return 'El motor rechazó la sentencia: «'+e+'». La clave (primaria o única) ya existe: es la integridad de entidad.';
+    if(/CHECK/i.test(e))return 'El motor rechazó la sentencia: «'+e+'». El valor no está en el dominio que declara el CHECK.';
+    return 'El motor rechazó la sentencia: '+e;
+  }
+  async function correr(){
+    try{
+      const d=await base(),bd=window.bdSQL;
+      const r=bd.correr(d,sql.value);
+      const est=bd.correr(d,ESTADO);
+      bd.tabla(res,est);
+      if(r.error)decir(out,explicar(r.error));
+      else{
+        const t=r.resultados[r.resultados.length-1];
+        decir(out,t?('La sentencia se ejecutó y devolvió '+t.filas.length+' filas.'):('La sentencia se ejecutó: la última cambió '+r.cambios+(r.cambios===1?' fila':' filas')+'. La tabla de abajo muestra cuántas filas hay ahora; «Restaurar la base» la deja como estaba.'));
+      }
+    }catch(e){decir(out,'No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  async function quien(){
+    try{
+      const d=await base(),bd=window.bdSQL,n=+$('#c2l2-quien').value;
+      const r=bd.correr(d,"SELECT 'empleados' AS tabla, COUNT(*) AS filas FROM empleados WHERE sucursal_id = "+n+" UNION ALL SELECT 'pedidos', COUNT(*) FROM pedidos WHERE sucursal_id = "+n+" UNION ALL SELECT 'inventario', COUNT(*) FROM inventario WHERE sucursal_id = "+n);
+      bd.tabla(res,r);
+      const f=r.resultados[0].filas,tot=f.reduce((a,x)=>a+x[1],0);
+      decir(out,tot===0?'Nada apunta a la sucursal '+n+': se puede borrar sin problema.':'A la sucursal '+n+' apuntan '+tot+' filas ('+f.filter(x=>x[1]>0).map(x=>x[1]+' de '+x[0]).join(', ')+'). Mientras exista alguna, el motor no deja borrarla.');
+    }catch(e){decir(out,'No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  async function borrarMini(){
+    try{
+      decir(out2,'Preparando el mundo de juguete…');
+      const bd=await bdListo();
+      const acc=$('#c2l2-acc').value,id=+$('#c2l2-suc').value;
+      const m=await bd.sqlite({vacia:true});
+      const r0=bd.correr(m,"CREATE TABLE sucursales_m (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL); CREATE TABLE pedidos_m (id INTEGER PRIMARY KEY, sucursal_id INTEGER REFERENCES sucursales_m (id) ON DELETE "+acc+", total NUMERIC); INSERT INTO sucursales_m VALUES (1,'Centro'),(2,'Puerto'),(6,'Los Cedros'); INSERT INTO pedidos_m VALUES (1001,1,4.50),(1002,1,12.25),(1006,2,6.75);");
+      if(r0.error)throw new Error(r0.error);
+      const ver=(x,y)=>{bd.tabla($(x),bd.correr(m,'SELECT * FROM sucursales_m ORDER BY id'));bd.tabla($(y),bd.correr(m,'SELECT * FROM pedidos_m ORDER BY id'));};
+      ver('#c2l2-a1','#c2l2-a2');
+      const k=bd.correr(m,'SELECT COUNT(*) FROM pedidos_m WHERE sucursal_id = '+id).resultados[0].filas[0][0];
+      const r=bd.correr(m,'DELETE FROM sucursales_m WHERE id = '+id+';');
+      ver('#c2l2-d1','#c2l2-d2');
+      let msg;
+      if(r.error)msg='Con NO ACTION el motor rechazó el borrado («FOREIGN KEY constraint failed»): la sucursal '+id+' tiene '+k+' pedido'+(k===1?'':'s')+' que la referencian, y la tabla de «Después» quedó igual que «Antes». Para borrarla habría que mover o borrar primero esos pedidos.';
+      else if(k===0)msg='Se borró la sucursal '+id+' sin problema: ningún pedido apuntaba a ella, así que cualquier acción da lo mismo. Prueba con la 1 o la 2.';
+      else if(acc==='CASCADE')msg='Con CASCADE se borró la sucursal '+id+' y, en cascada, sus '+k+' pedido'+(k===1?'':'s')+'. Cómodo, pero peligroso: un solo DELETE se llevó ventas que quizá había que conservar.';
+      else if(acc==='SET NULL')msg='Con SET NULL se borró la sucursal '+id+' y sus '+k+' pedido'+(k===1?'':'s')+' siguen existiendo, pero ahora con sucursal_id vacío (NULL): ya no se sabe dónde se cobraron. La base es coherente, pero perdió información.';
+      else msg='Se borró la sucursal '+id+'.';
+      decir(out2,msg);
+      m.close();
+    }catch(e){decir(out2,'No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+  }
+  $('#c2l2-correr').addEventListener('click',correr);
+  $('#c2l2-ver').addEventListener('click',quien);
+  $('#c2l2-borrar').addEventListener('click',borrarMini);
+  $('#c2l2-restaurar').addEventListener('click',()=>{if(db){db.close();db=null;}res.textContent='';decir(out,'Base restaurada: pulsa «Ejecutar».');});
+  raiz.querySelectorAll('.c2l2-ej button').forEach(b=>b.addEventListener('click',()=>{sql.value=b.dataset.sql;correr();}));
+  sql.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();correr();}});
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="02-lab-1"]');
+/* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+   Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+function bdListo(){
+  if(window.bdSQL)return Promise.resolve(window.bdSQL);
+  if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+    const s=document.createElement('script');s.src='assets/bd.js';
+    s.onload=()=>ok(window.bdSQL);
+    s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+    document.head.appendChild(s);});
+  return window.bdSQLcarga;
+}
+/* ---- fin del cargador ---- */
+const $=s=>raiz.querySelector(s);
+const REL={"sucursales":{"c":["id","nombre","barrio","apertura"],"f":[[1,"Café Ejemplo Centro","Centro","2019-03-01"],[2,"Café Ejemplo Puerto","Puerto","2020-06-15"],[3,"Café Ejemplo Mirador","Mirador","2021-02-01"],[4,"Café Ejemplo San Rafael","San Rafael","2022-09-01"],[5,"Café Ejemplo Bellavista","Bellavista","2024-04-10"],[6,"Café Ejemplo Los Cedros","Los Cedros","2026-04-15"]]},"categorias":{"c":["id","nombre","padre_id"],"f":[[1,"Bebidas",null],[2,"Comida",null],[3,"Bebidas calientes",1],[4,"Bebidas frías",1],[5,"Café",3],[6,"Té e infusiones",3],[7,"Pastelería",2],[8,"Salados",2]]},"productos":{"c":["id","nombre","categoria_id","precio","activo"],"f":[[1,"Espresso",5,1.75,1],[2,"Americano",5,2,1],[3,"Capuchino",5,2.75,1],[4,"Latte",5,3,1],[5,"Mocca",5,3.25,1],[6,"Té verde",6,1.75,1],[7,"Manzanilla",6,1.5,1],[8,"Chocolate caliente",3,2.5,1],[9,"Café frío",4,3.25,1],[10,"Limonada",4,2.25,1],[11,"Batido de fresa",4,3.5,1],[12,"Agua mineral",4,1,1],[13,"Croissant",7,1.75,1],[14,"Pastel de zanahoria",7,3.5,1],[15,"Brownie",7,2.25,1],[16,"Galleta de avena",7,1.25,1],[17,"Cheesecake",7,3.75,1],[18,"Empanada de queso",8,2.5,1],[19,"Sándwich de pavo",8,4.5,1],[20,"Tostada de aguacate",8,4.25,1],[21,"Quiche de espinaca",8,3.75,0]]},"empleados":{"c":["id","nombre","cargo","sucursal_id","jefe_id","ingreso","salario"],"f":[[1,"Teresa Ibarra","Directora general",null,null,"2019-01-10",3200],[2,"Javier Duarte","Jefe de operaciones",null,1,"2019-02-01",2400],[3,"Silvia Cabrera","Contadora",null,1,"2019-02-15",1900],[4,"Manuel Ochoa","Gerente",1,2,"2019-02-20",1500],[5,"Gabriela Pineda","Gerente",2,2,"2020-06-01",1500],[6,"Pablo Arias","Gerente",3,2,"2021-01-15",1450],[7,"Clara Mejía","Gerente",4,2,"2022-08-15",1450],[8,"Víctor Navarro","Gerente",5,2,"2024-03-20",1400],[9,"Adriana Lozano","Gerente",6,2,"2026-03-01",1400],[10,"Daniel Soto","Barista",1,4,"2019-03-01",950],[11,"Laura Campos","Cajera",1,4,"2021-05-10",900],[12,"Mateo Prieto","Barista",1,4,"2023-09-01",950],[13,"Rosa Medina","Barista",2,5,"2020-06-15",950],[14,"Felipe Cortés","Cajero",2,5,"2024-01-08",900],[15,"Alicia Bravo","Barista",3,6,"2021-02-01",950],[16,"Ignacio Peña","Cajero",3,6,"2022-11-14",900],[17,"Elisa Vargas","Barista",4,7,"2022-09-01",950],[18,"Gustavo Castro","Cajero",4,7,"2025-02-03",900],[19,"Lidia Guerrero","Barista",5,8,"2024-04-10",950],[20,"Emilio Valdés","Cajero",5,8,"2025-07-01",900],[21,"Nadia Zamora","Barista",6,9,"2026-03-16",950]]},"clientes":{"c":["id","nombre","correo","telefono","barrio","alta","puntos"],"f":[[1,"Fabiola Cárdenas","fabiola.cardenas@correo.example","555-9385","Puerto","2024-04-02",3],[2,"Simón Ríos","simon.rios@correo.example","555-9042","Bellavista","2024-05-06",354],[3,"Alberto Serrano","alberto.serrano@correo.example",null,"El Prado","2023-07-20",182],[4,"Ulises Benítez","ulises.benitez@correo.example","555-9032","San Rafael","2024-03-06",50],[5,"Samuel Galindo","samuel.galindo@correo.example","555-6843","Los Cedros","2025-11-17",19],[6,"Emilio Cárdenas","emilio.cardenas@correo.example",null,"El Prado","2024-08-12",81],[7,"Vanesa Salazar","vanesa.salazar@correo.example","555-6062","Centro","2025-01-25",59],[8,"Rubén Carrillo","ruben.carrillo@correo.example","555-7533","Bellavista","2023-08-27",53],[9,"Susana Maldonado","susana.maldonado@correo.example","555-9045","Los Cedros","2025-12-10",60],[10,"Mauricio Tapia","mauricio.tapia@correo.example","555-8851","Centro","2024-04-04",247],[11,"Gloria Miranda","gloria.miranda@correo.example","555-9572","Puerto","2025-05-29",31],[12,"Yolanda Salazar","yolanda.salazar@correo.example","555-4750","Puerto","2025-07-24",30],[13,"Yolanda Escobar","yolanda.escobar@correo.example","555-7587","El Prado","2025-10-24",70],[14,"Yolanda Villalba","yolanda.villalba@correo.example","555-5823","El Prado","2023-01-19",113],[15,"Cecilia Salazar","cecilia.salazar@correo.example","555-8507","Bellavista","2025-01-07",259],[16,"Iván Galindo","ivan.galindo@correo.example","555-8645","Bellavista","2025-06-08",109],[17,"Cecilia Montes","cecilia.montes@correo.example","555-2611","Bellavista","2025-11-21",21],[18,"Mauricio Carrillo","mauricio.carrillo@correo.example","555-3999","Los Cedros","2025-09-08",48],[19,"Emilio Galindo","emilio.galindo@correo.example","555-7064","Puerto","2024-02-03",134],[20,"Simón Salazar","simon.salazar@correo.example","555-1229","Puerto","2023-01-01",18],[21,"Ulises Ríos","ulises.rios@correo.example","555-2360","La Vega","2024-05-22",65],[22,"Fabiola Serrano","fabiola.serrano@correo.example",null,"El Prado","2025-01-01",58],[23,"Guillermo Benítez","guillermo.benitez@correo.example","555-9060","Mirador","2024-04-01",76],[24,"Yolanda Ríos","yolanda.rios@correo.example",null,"El Prado","2023-06-22",36],[25,"Simón Ponce","simon.ponce@correo.example","555-6013","Los Cedros","2025-03-10",67],[26,"Guillermo Maldonado","guillermo.maldonado@correo.example","555-7160","Centro","2023-08-06",160],[27,"Salvador Pacheco","salvador.pacheco@correo.example",null,"San Rafael","2024-12-24",187],[28,"Benjamín Benítez","benjamin.benitez@correo.example","555-6370","El Prado","2025-07-10",8],[29,"Pilar Quintero","pilar.quintero@correo.example","555-8644","Mirador","2023-11-12",58],[30,"Arturo Robles","arturo.robles@correo.example","555-6511","Bellavista","2024-04-22",10],[31,"Emilio Escobar","emilio.escobar@correo.example","555-4202","Mirador","2023-04-03",15],[32,"Cristina Carrillo","cristina.carrillo@correo.example","555-4088","Bellavista","2023-02-11",111],[33,"Gloria Maldonado","gloria.maldonado@correo.example",null,"Mirador","2023-11-25",111],[34,"Inmaculada Villalba","inmaculada.villalba@correo.example","555-9732","Los Cedros","2023-06-11",3],[35,"Salvador Montes","salvador.montes@correo.example",null,"Mirador","2024-06-23",31],[36,"Vanesa Bustos","vanesa.bustos@correo.example","555-7811","El Prado","2025-08-15",230],[37,"Inmaculada Cárdenas","inmaculada.cardenas@correo.example","555-8284","Puerto","2025-12-15",23],[38,"Arturo Galindo","arturo.galindo@correo.example","555-4511","La Vega","2023-01-11",1],[39,"Estela Carrillo","estela.carrillo@correo.example","555-7684","Mirador","2023-02-25",17],[40,"Ricardo Ponce","ricardo.ponce@correo.example","555-9820","La Vega","2023-08-13",49],[41,"Miriam Escobar","miriam.escobar@correo.example","555-4513","El Prado","2024-07-03",35],[42,"Gloria Quintero","gloria.quintero@correo.example","555-2579","Los Cedros","2023-12-17",172],[43,"Eva Miranda","eva.miranda@correo.example","555-4039","Puerto","2025-11-03",14],[44,"Pilar Galindo","pilar.galindo@correo.example","555-2047","El Prado","2024-10-06",36],[45,"Hernán Galindo","hernan.galindo@correo.example","555-1227","Los Cedros","2024-06-10",44],[46,"Simón Benítez","simon.benitez@correo.example",null,"La Vega","2023-02-17",53],[47,"Nuria Quintero","nuria.quintero@correo.example",null,"San Rafael","2024-10-07",128],[48,"Vanesa Serrano","vanesa.serrano@correo.example","555-1622","Los Cedros","2024-10-09",20],[49,"Leticia Serrano","leticia.serrano@correo.example","555-2956","San Rafael","2025-10-23",114],[50,"Mauricio Villalba","mauricio.villalba@correo.example","555-6837","Centro","2025-06-13",93],[51,"Benjamín Montes","benjamin.montes@correo.example","555-5744","Puerto","2024-08-31",0],[52,"Simón Cárdenas","simon.cardenas@correo.example","555-1332","San Rafael","2024-02-09",74],[53,"Cristina Quintero","cristina.quintero@correo.example",null,"Puerto","2023-08-31",31],[54,"Arturo Orozco","arturo.orozco@correo.example","555-5951","Centro","2025-05-19",28],[55,"Gloria Orozco","gloria.orozco@correo.example","555-7179","La Vega","2025-05-12",153],[56,"Liliana Salazar","liliana.salazar@correo.example",null,"Centro","2025-03-23",20],[57,"Mauricio Salazar","mauricio.salazar@correo.example",null,"Centro","2024-07-20",115],[58,"Yolanda Tapia","yolanda.tapia@correo.example","555-6156","Mirador","2023-07-03",21],[59,"Inmaculada Escobar","inmaculada.escobar@correo.example",null,"El Prado","2024-11-28",75],[60,"Arturo Cárdenas","arturo.cardenas@correo.example",null,"Centro","2024-05-12",0]]}};
+const NOMBRES=Object.keys(REL);
+const OPS={sel:['σ','Selección'],proy:['π','Proyección'],ren:['ρ','Renombre'],prod:['×','Producto'],reu:['⋈','Reunión'],uni:['∪','Unión'],dif:['−','Diferencia']};
+const OPSA=['sel','proy','ren','prod','reu','uni','dif'],OPSB=['sel','proy','ren'];
+const CMP=[['=','='],['≠','<>'],['<','<'],['≤','<='],['>','>'],['≥','>='],['es NULL','IS NULL'],['no es NULL','IS NOT NULL']];
+const CMPT=CMP.slice(0,6);
+const E={A:{rel:'productos',pasos:[]},B:{rel:'categorias',pasos:[]}};
+let ultimo=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clon=r=>({c:r.c.slice(),f:r.f.map(x=>x.slice())});
+const clave=f=>JSON.stringify(f);
+function dedup(c,f){const v=new Set(),o=[];f.forEach(x=>{const k=clave(x);if(!v.has(k)){v.add(k);o.push(x);}});return {c,f:o};}
+function cmpv(a,op,b){
+  if(op==='IS NULL')return a===null;
+  if(op==='IS NOT NULL')return a!==null;
+  if(a===null||b===null)return false;
+  switch(op){case '=':return a===b;case '<>':return a!==b;case '<':return a<b;case '<=':return a<=b;case '>':return a>b;case '>=':return a>=b;}
+  return false;
+}
+function numerica(R,j){const v=R.f.map(x=>x[j]).filter(x=>x!==null);return v.length>0&&v.every(x=>typeof x==='number');}
+function aplicar(R,p,B){
+  const idx=a=>{const j=R.c.indexOf(a);if(j<0)throw new Error('No existe el atributo «'+a+'» en este punto de la expresión.');return j;};
+  switch(p.op){
+  case 'sel':{
+    const j=idx(p.attr),nulo=p.cmp==='IS NULL'||p.cmp==='IS NOT NULL';let v=null;
+    if(!nulo){if(numerica(R,j)){v=Number(p.val);if(p.val.trim()===''||isNaN(v))throw new Error('«'+p.attr+'» es numérico: escribe un número.');}else v=p.val;}
+    return {c:R.c,f:R.f.filter(x=>cmpv(x[j],p.cmp,v))};}
+  case 'proy':{
+    if(!p.attrs.length)throw new Error('Marca al menos un atributo.');
+    const js=p.attrs.map(idx);
+    return dedup(p.attrs.slice(),R.f.map(x=>js.map(j=>x[j])));}
+  case 'ren':{
+    const j=idx(p.from);
+    if(!p.to.trim())throw new Error('Escribe el nombre nuevo.');
+    if(p.to!==p.from&&R.c.includes(p.to))throw new Error('Ya existe un atributo «'+p.to+'».');
+    const c=R.c.slice();c[j]=p.to.trim();return {c,f:R.f};}
+  case 'prod':case 'reu':{
+    if(!B)throw new Error('La expresión B tiene un error: arréglala primero.');
+    const nat=p.op==='reu'&&p.modo==='nat';
+    const comun=R.c.filter(a=>B.c.includes(a));
+    if(!nat&&comun.length)throw new Error('Los atributos '+comun.map(a=>'«'+a+'»').join(', ')+' se repiten en las dos relaciones: renómbralos con ρ (o usa la reunión natural).');
+    if(nat){
+      const ja=comun.map(a=>R.c.indexOf(a)),jb=comun.map(a=>B.c.indexOf(a));
+      const resto=B.c.map((a,j)=>j).filter(j=>!comun.includes(B.c[j]));
+      const f=[];
+      R.f.forEach(x=>B.f.forEach(y=>{if(ja.every((k,i)=>x[k]!==null&&x[k]===y[jb[i]]))f.push(x.concat(resto.map(j=>y[j])));}));
+      return {c:R.c.concat(resto.map(j=>B.c[j])),f};}
+    const f=[];
+    if(p.op==='prod'){R.f.forEach(x=>B.f.forEach(y=>f.push(x.concat(y))));}
+    else{const ja=idx(p.a),jb=B.c.indexOf(p.b);if(jb<0)throw new Error('No existe el atributo «'+p.b+'» en B.');
+      R.f.forEach(x=>B.f.forEach(y=>{if(cmpv(x[ja],p.cmp,y[jb]))f.push(x.concat(y));}));}
+    return {c:R.c.concat(B.c),f};}
+  case 'uni':case 'dif':{
+    if(!B)throw new Error('La expresión B tiene un error: arréglala primero.');
+    const igual=R.c.length===B.c.length&&R.c.every(a=>B.c.includes(a));
+    if(!igual)throw new Error('Las dos relaciones deben tener los mismos atributos. A tiene ('+R.c.join(', ')+') y B tiene ('+B.c.join(', ')+'). Usa π y ρ para igualarlos.');
+    const orden=R.c.map(a=>B.c.indexOf(a)),fb=B.f.map(y=>orden.map(j=>y[j]));
+    if(p.op==='uni')return dedup(R.c,R.f.concat(fb));
+    const ex=new Set(fb.map(clave));return dedup(R.c,R.f.filter(x=>!ex.has(clave(x))));}
+  }
+  throw new Error('Bloque desconocido');
+}
+function evaluar(P,B){
+  let R=clon(REL[P.rel]);const etapas=[{r:R,e:null}];let falla=false;
+  P.pasos.forEach(p=>{
+    if(falla){etapas.push({r:null,e:'No se evalúa: un bloque anterior tiene un error.'});return;}
+    try{R=aplicar(R,p,B);etapas.push({r:R,e:null});}
+    catch(err){falla=true;etapas.push({r:null,e:err.message});}
+  });
+  return {etapas,ok:!falla,fin:falla?null:R};
+}
+let EV={};
+function recalcular(){
+  EV.B=evaluar(E.B,null);
+  EV.A=evaluar(E.A,EV.B.ok?EV.B.fin:null);
+}
+/* ---- álgebra y SQL ---- */
+function lit(R,p){
+  if(p.cmp==='IS NULL'||p.cmp==='IS NOT NULL')return '';
+  const j=R.c.indexOf(p.attr);return numerica(R,j)?String(Number(p.val)):"'"+String(p.val).replace(/'/g,"''")+"'";}
+function sqlop(c){return c;}
+let contAl=0;
+function generar(P,B,et){
+  // et = etapas evaluadas (todas válidas)
+  let alg=P.rel,sql='SELECT * FROM '+P.rel;
+  P.pasos.forEach((p,i)=>{
+    const R=et[i].r,paren=/[ ()]/.test(alg)?'('+alg+')':alg;
+    const n=++contAl,t='t'+n;
+    if(p.op==='sel'){
+      const nulo=p.cmp==='IS NULL'||p.cmp==='IS NOT NULL',simb=CMP.find(c=>c[1]===p.cmp)[0];
+      alg='σ['+p.attr+' '+simb+(nulo?'':' '+(numerica(R,R.c.indexOf(p.attr))?p.val:'«'+p.val+'»'))+']('+alg+')';
+      sql='SELECT * FROM ('+sql+') AS '+t+' WHERE '+p.attr+' '+p.cmp+(nulo?'':' '+lit(R,p));}
+    else if(p.op==='proy'){alg='π['+p.attrs.join(', ')+']('+alg+')';sql='SELECT DISTINCT '+p.attrs.join(', ')+' FROM ('+sql+') AS '+t;}
+    else if(p.op==='ren'){const antes=et[i].r?R:null;alg='ρ['+p.to.trim()+' ← '+p.from+']('+alg+')';
+      const cols=R.c;
+      sql='SELECT '+cols.map(c=>c===p.from?c+' AS '+p.to.trim():c).join(', ')+' FROM ('+sql+') AS '+t;}
+    else{
+      const bsql=B.sql,balg=B.alg,u='u'+n;
+      if(p.op==='prod'){alg=paren+' × ('+balg+')';sql='SELECT * FROM ('+sql+') AS '+t+' CROSS JOIN ('+bsql+') AS '+u;}
+      else if(p.op==='reu'){
+        if(p.modo==='nat'){alg=paren+' ⋈ ('+balg+')';sql='SELECT * FROM ('+sql+') AS '+t+' NATURAL JOIN ('+bsql+') AS '+u;}
+        else{const simb=CMP.find(c=>c[1]===p.cmp)[0];alg=paren+' ⋈['+p.a+' '+simb+' '+p.b+'] ('+balg+')';sql='SELECT * FROM ('+sql+') AS '+t+' JOIN ('+bsql+') AS '+u+' ON '+p.a+' '+p.cmp+' '+p.b;}}
+      else{
+        const ant=R.c,bcols=B.cols;
+        const bs=ant.join(', ')===bcols.join(', ')?bsql:'SELECT '+ant.join(', ')+' FROM ('+bsql+') AS '+u+'x';
+        alg=paren+(p.op==='uni'?' ∪ (':' − (')+balg+')';
+        sql='SELECT * FROM ('+sql+') AS '+t+(p.op==='uni'?' UNION ':' EXCEPT ')+'SELECT * FROM ('+bs+') AS '+u;}
+    }
+  });
+  return {alg,sql};
+}
+/* ---- dibujo ---- */
+function tablaHTML(R){
+  const MAX=200;
+  const dec=R.c.map((_,j)=>R.f.some(x=>typeof x[j]==='number'&&!Number.isInteger(x[j])));
+  let h='<div class="bd-tabla-caja"><table class="bd-tabla"><thead><tr>'+R.c.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>';
+  R.f.slice(0,MAX).forEach(x=>{h+='<tr>'+x.map((v,j)=>{
+    if(v===null)return '<td class="bd-null">NULL</td>';
+    if(typeof v==='number')return '<td class="bd-num">'+(dec[j]?v.toFixed(2):v)+'</td>';
+    return '<td>'+esc(v)+'</td>';}).join('')+'</tr>';});
+  h+='</tbody></table></div>';
+  if(R.f.length>MAX)h+='<p class="bd-vacio">Se muestran '+MAX+' de '+R.f.length+' filas.</p>';
+  return h;
+}
+const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+function infoR(R){return fmt(R.f.length)+(R.f.length===1?' fila':' filas')+' × '+R.c.length+(R.c.length===1?' columna':' columnas');}
+function opt(v,t,sel){return '<option value="'+esc(v)+'"'+(sel?' selected':'')+'>'+esc(t)+'</option>';}
+function selAttr(cols,val,k,p,i){
+  const lista=cols.includes(val)?cols:cols.concat(val?[val]:[]);
+  return '<select data-p="'+p+'" data-i="'+i+'" data-k="'+k+'" aria-label="Atributo">'+lista.map(c=>opt(c,c+(cols.includes(c)?'':' (no existe)'),c===val)).join('')+'</select>';
+}
+function pasoHTML(P,pk,i,B){
+  const p=P.pasos[i],ev=(pk==='A'?EV.A:EV.B).etapas[i+1],ent=(pk==='A'?EV.A:EV.B).etapas[i],
+        cols=ent&&ent.r?ent.r.c:null,num=i+1;
+  // columnas disponibles a la entrada de este bloque (aunque haya error antes, se muestra lo que haya)
+  let disp=cols;if(!disp){let k=i;while(k>0&&!(pk==='A'?EV.A:EV.B).etapas[k].r)k--;disp=(pk==='A'?EV.A:EV.B).etapas[k].r.c;}
+  const [sim,nom]=OPS[p.op];
+  let ctl='';
+  const d=(k)=>'data-p="'+pk+'" data-i="'+i+'" data-k="'+k+'"';
+  if(p.op==='sel'){
+    const nulo=p.cmp==='IS NULL'||p.cmp==='IS NOT NULL';
+    ctl=selAttr(disp,p.attr,'attr',pk,i)+'<select '+d('cmp')+' aria-label="Comparación">'+CMP.map(c=>opt(c[1],c[0],c[1]===p.cmp)).join('')+'</select>';
+    if(!nulo){const j=disp.indexOf(p.attr),R=ent&&ent.r?ent.r:null;
+      let dl='';if(R&&j>=0){const vs=[...new Set(R.f.map(x=>x[j]).filter(x=>x!==null))].slice(0,40);dl='<datalist id="c2l1-dl-'+pk+i+'">'+vs.map(v=>'<option value="'+esc(v)+'">').join('')+'</datalist>';}
+      ctl+='<input type="text" '+d('val')+' value="'+esc(p.val)+'" list="c2l1-dl-'+pk+i+'" aria-label="Valor" placeholder="valor">'+dl;}
+  }else if(p.op==='proy'){
+    ctl='<span class="c2l1-chk">'+disp.map(c=>'<label><input type="checkbox" '+d('attrs')+' value="'+esc(c)+'"'+(p.attrs.includes(c)?' checked':'')+'>'+esc(c)+'</label>').join('')+'</span>';
+  }else if(p.op==='ren'){
+    ctl=selAttr(disp,p.from,'from',pk,i)+' → <input type="text" '+d('to')+' value="'+esc(p.to)+'" aria-label="Nombre nuevo">';
+  }else if(p.op==='reu'){
+    const bc=EV.B.ok?EV.B.fin.c:[];
+    ctl='<select '+d('modo')+' aria-label="Tipo de reunión">'+opt('theta','theta: con una condición',p.modo!=='nat')+opt('nat','natural: atributos con el mismo nombre',p.modo==='nat')+'</select>';
+    if(p.modo!=='nat')ctl+=selAttr(disp,p.a,'a',pk,i)+'<select '+d('cmp')+' aria-label="Comparación">'+CMPT.map(c=>opt(c[1],c[0],c[1]===p.cmp)).join('')+'</select><select '+d('b')+' aria-label="Atributo de B">'+(bc.includes(p.b)?bc:bc.concat(p.b?[p.b]:[])).map(c=>opt(c,c+(bc.includes(c)?'':' (no existe)'),c===p.b)).join('')+'</select>';
+    ctl+=' <span class="c2l1-inf">con el resultado de B</span>';
+  }else{ctl='<span class="c2l1-inf">con el resultado de B</span>';}
+  const mal=ev&&ev.e&&!ev.r;
+  return '<div class="c2l1-paso'+(mal?' mal':'')+'" data-i="'+i+'" data-p="'+pk+'">'
+   +'<div class="c2l1-cab"><span class="c2l1-asa" draggable="true" data-drag="mov:'+pk+':'+i+'" aria-hidden="true" title="Arrastra para reordenar">⠿</span><span class="c2l1-nom"><b>'+sim+'</b>'+num+'. '+nom+'</span>'+ctl
+   +'<span class="c2l1-acc"><button type="button" data-acc="sube" data-p="'+pk+'" data-i="'+i+'" aria-label="Subir el bloque '+num+'">↑</button><button type="button" data-acc="baja" data-p="'+pk+'" data-i="'+i+'" aria-label="Bajar el bloque '+num+'">↓</button><button type="button" data-acc="quita" data-p="'+pk+'" data-i="'+i+'" aria-label="Quitar el bloque '+num+'">✕</button></span></div>'
+   +(ev&&ev.r?'<div class="c2l1-inf">Resultado: '+infoR(ev.r)+'</div><div class="c2l1-tb">'+tablaHTML(ev.r)+'</div>':'<div class="c2l1-err">'+esc(ev?ev.e:'')+'</div>')
+   +'</div>';
+}
+function zonaHTML(pk){
+  const P=E[pk],ev=(pk==='A'?EV.A:EV.B);
+  let h='<div class="c2l1-inf">Entrada: <b>'+esc(P.rel)+'</b> ('+infoR(ev.etapas[0].r)+')</div>';
+  if(!P.pasos.length)h+='<p class="c2l1-vacio">Arrastra aquí un bloque de la paleta, o actívalo con un clic.</p>';
+  P.pasos.forEach((p,i)=>{h+=pasoHTML(P,pk,i);});
+  return h;
+}
+function render(){
+  recalcular();
+  // conserva el foco si estaba en un control de la zona
+  const a=document.activeElement,foco=a&&raiz.contains(a)&&a.dataset&&a.dataset.k?{p:a.dataset.p,i:a.dataset.i,k:a.dataset.k,v:a.value}:null;
+  $('#c2l1-zonaA').innerHTML=zonaHTML('A');
+  $('#c2l1-zonaB').innerHTML=zonaHTML('B');
+  // final
+  const fin=$('#c2l1-fin');
+  if(EV.A.ok){fin.innerHTML='<div class="c2l1-inf">'+infoR(EV.A.fin)+'</div>'+tablaHTML(EV.A.fin);}
+  else{const k=EV.A.etapas.findIndex(x=>x.e&&!x.r);fin.innerHTML='<div class="c2l1-err">La expresión A no se puede evaluar'+(k>0?': revisa el bloque '+k+'.':'.')+'</div>';}
+  // álgebra y SQL
+  const ok=EV.A.ok&&EV.B.ok,alg=$('#c2l1-alg'),sq=$('#c2l1-sql');
+  if(ok){
+    contAl=0;
+    const gb=generar(E.B,null,EV.B.etapas),g=generar(E.A,{alg:gb.alg,sql:gb.sql,cols:EV.B.fin.c},EV.A.etapas);
+    alg.textContent='Álgebra: '+g.alg;sq.textContent='SQL: '+g.sql+';';ultimo={sql:g.sql,res:EV.A.fin};
+  }else{alg.textContent='Álgebra: se muestra cuando todos los bloques son válidos.';sq.textContent='SQL: se muestra cuando todos los bloques son válidos.';ultimo=null;}
+  $('#c2l1-comp').disabled=!ok;
+  leer();
+  if(foco){const el=raiz.querySelector('[data-p="'+foco.p+'"][data-i="'+foco.i+'"][data-k="'+foco.k+'"]');if(el&&el.type==='text'){el.focus();try{el.setSelectionRange(el.value.length,el.value.length);}catch(e){}}}
+}
+function decir(t){const o=$('#c2l1-out');o.innerHTML='';const s=document.createElement('span');s.textContent=t;o.appendChild(s);}
+function leer(){
+  if(!EV.A.ok){const k=EV.A.etapas.findIndex(x=>x.e&&!x.r);decir(k>0?'El bloque '+k+' de A no se puede evaluar: '+EV.A.etapas[k].e:'La expresión A tiene un error.');return;}
+  if(!EV.B.ok&&E.A.pasos.some(p=>['prod','reu','uni','dif'].includes(p.op))){decir('La expresión B tiene un error y A la necesita.');return;}
+  const R=EV.A.fin;let m='A produce '+infoR(R)+'.';
+  E.A.pasos.forEach((p,i)=>{
+    const ent=EV.A.etapas[i].r,sal=EV.A.etapas[i+1].r;
+    if(p.op==='prod')m+=' El producto multiplicó '+fmt(ent.f.length)+' por '+fmt(EV.B.fin.f.length)+' filas: '+fmt(sal.f.length)+', todas las parejas posibles.';
+    if(p.op==='reu'&&p.modo==='nat'){const com=ent.c.filter(a=>EV.B.fin.c.includes(a));
+      if(!com.length)m+=' Como no hay atributos con el mismo nombre, la reunión natural se comportó como un producto.';
+      else if(sal.f.length===0)m+=' La reunión natural exigió que coincidieran '+com.map(a=>'«'+a+'»').join(' y ')+' a la vez, y ninguna fila cumplió: por eso no devolvió nada.';
+      else m+=' La reunión natural comparó '+com.map(a=>'«'+a+'»').join(' y ')+'.';}
+    if(p.op==='reu'&&p.modo!=='nat'){const perd=ent.f.length-new Set(sal.f.map(x=>clave(x.slice(0,ent.c.length)))).size;
+      if(perd>0)m+=' La reunión dejó fuera '+perd+' fila'+(perd===1?'':'s')+' de la entrada que no tenían pareja (o cuya comparación dio desconocido por un NULL).';}
+    if(p.op==='proy'&&sal.f.length<ent.f.length)m+=' La proyección eliminó '+(ent.f.length-sal.f.length)+' fila'+(ent.f.length-sal.f.length===1?'':'s')+' repetida'+(ent.f.length-sal.f.length===1?'':'s')+'.';
+  });
+  if(!E.A.pasos.length)m+=' Agrega bloques para transformarla.';
+  decir(m);
+}
+/* ---- edición ---- */
+function pasoNuevo(pk,op){
+  const P=E[pk],ev=(pk==='A'?EV.A:EV.B);let k=P.pasos.length;while(k>0&&!ev.etapas[k].r)k--;
+  const cols=ev.etapas[k].r.c,bc=EV.B.ok?EV.B.fin.c:[''];
+  switch(op){
+  case 'sel':return {op,attr:cols[0],cmp:'=',val:''};
+  case 'proy':return {op,attrs:cols.slice(0,Math.min(2,cols.length))};
+  case 'ren':return {op,from:cols[0],to:cols[0]+'_2'};
+  case 'prod':return {op};
+  case 'reu':return {op,modo:'theta',a:cols[0],cmp:'=',b:bc[0]};
+  default:return {op};}
+}
+function insertar(pk,op,idx){const P=E[pk];P.pasos.splice(Math.min(idx,P.pasos.length),0,pasoNuevo(pk,op));render();}
+function mover(pk,i,idx){const P=E[pk];const [x]=P.pasos.splice(i,1);if(idx>i)idx--;P.pasos.splice(idx,0,x);render();}
+function paleta(id,ops,pk){
+  $(id).innerHTML=ops.map(o=>'<button type="button" draggable="true" data-drag="add:'+pk+':'+o+'" data-add="'+o+'" data-p="'+pk+'"><b>'+OPS[o][0]+'</b> '+OPS[o][1]+'</button>').join('');
+}
+raiz.addEventListener('click',e=>{
+  const ad=e.target.closest('[data-add]');
+  if(ad){insertar(ad.dataset.p,ad.dataset.add,E[ad.dataset.p].pasos.length);return;}
+  const ac=e.target.closest('[data-acc]');
+  if(ac){const pk=ac.dataset.p,i=+ac.dataset.i,P=E[pk];
+    if(ac.dataset.acc==='quita'){P.pasos.splice(i,1);render();}
+    else if(ac.dataset.acc==='sube'&&i>0){mover(pk,i,i-1);}
+    else if(ac.dataset.acc==='baja'&&i<P.pasos.length-1){mover(pk,i,i+2);}
+  }
+});
+raiz.addEventListener('change',e=>{
+  const t=e.target;if(!t.dataset||!t.dataset.k)return;
+  const P=E[t.dataset.p],p=P.pasos[+t.dataset.i],k=t.dataset.k;
+  if(k==='attrs'){const cols=((t.dataset.p==='A'?EV.A:EV.B).etapas[+t.dataset.i].r||{c:[]}).c;
+    const marc=new Set(p.attrs);if(t.checked)marc.add(t.value);else marc.delete(t.value);
+    p.attrs=cols.filter(c=>marc.has(c));}
+  else p[k]=t.value;
+  render();
+});
+$('#c2l1-relA').addEventListener('change',e=>{E.A.rel=e.target.value;render();});
+$('#c2l1-relB').addEventListener('change',e=>{E.B.rel=e.target.value;render();});
+/* arrastrar y soltar */
+raiz.addEventListener('dragstart',e=>{const t=e.target.closest('[data-drag]');if(!t)return;e.dataTransfer.setData('text/plain',t.dataset.drag);e.dataTransfer.effectAllowed='copyMove';const c=t.closest('.c2l1-paso');if(c&&e.dataTransfer.setDragImage)e.dataTransfer.setDragImage(c,10,10);});
+raiz.addEventListener('dragover',e=>{const z=e.target.closest('[data-zona]');if(z){e.preventDefault();z.classList.add('sobre');}});
+raiz.addEventListener('dragleave',e=>{const z=e.target.closest('[data-zona]');if(z&&!z.contains(e.relatedTarget))z.classList.remove('sobre');});
+raiz.addEventListener('drop',e=>{
+  const z=e.target.closest('[data-zona]');if(!z)return;e.preventDefault();z.classList.remove('sobre');
+  const d=e.dataTransfer.getData('text/plain').split(':'),pk=z.dataset.p;if(d[1]!==pk)return;
+  let idx=E[pk].pasos.length;const c=e.target.closest('.c2l1-paso');
+  if(c){const r=c.getBoundingClientRect();idx=+c.dataset.i+(e.clientY>r.top+r.height/2?1:0);}
+  if(d[0]==='add'){if(pk==='B'&&!OPSB.includes(d[2]))return;insertar(pk,d[2],idx);}
+  else if(d[0]==='mov')mover(pk,+d[2],idx);
+});
+/* recetas */
+const RECETAS=[
+ {t:'Productos de más de 3 USD: solo nombre y precio',A:{rel:'productos',pasos:[{op:'sel',attr:'precio',cmp:'>',val:'3'},{op:'proy',attrs:['nombre','precio']}]},B:{rel:'categorias',pasos:[]}},
+ {t:'Cada producto con el nombre de su categoría (la reunión pide renombrar)',A:{rel:'productos',pasos:[{op:'reu',modo:'theta',a:'categoria_id',cmp:'=',b:'cat_id'},{op:'proy',attrs:['nombre','categoria','precio']}]},B:{rel:'categorias',pasos:[{op:'ren',from:'id',to:'cat_id'},{op:'ren',from:'nombre',to:'categoria'}]}},
+ {t:'Barrios con clientes y sin cafetería (diferencia)',A:{rel:'clientes',pasos:[{op:'proy',attrs:['barrio']},{op:'dif'}]},B:{rel:'sucursales',pasos:[{op:'proy',attrs:['barrio']}]}},
+ {t:'Baristas y cajeros (unión; ¿y la cajera?)',A:{rel:'empleados',pasos:[{op:'sel',attr:'cargo',cmp:'=',val:'Barista'},{op:'proy',attrs:['nombre','cargo']},{op:'uni'}]},B:{rel:'empleados',pasos:[{op:'sel',attr:'cargo',cmp:'=',val:'Cajero'},{op:'proy',attrs:['nombre','cargo']}]}},
+ {t:'Cada empleado con su jefe (autorreunión)',A:{rel:'empleados',pasos:[{op:'proy',attrs:['nombre','jefe_id']},{op:'reu',modo:'theta',a:'jefe_id',cmp:'=',b:'jefe_pk'},{op:'proy',attrs:['nombre','jefe']}]},B:{rel:'empleados',pasos:[{op:'proy',attrs:['id','nombre']},{op:'ren',from:'id',to:'jefe_pk'},{op:'ren',from:'nombre',to:'jefe'}]}},
+ {t:'Sucursales × categorías raíz (producto)',A:{rel:'sucursales',pasos:[{op:'proy',attrs:['barrio']},{op:'prod'}]},B:{rel:'categorias',pasos:[{op:'sel',attr:'padre_id',cmp:'IS NULL',val:''},{op:'proy',attrs:['nombre']},{op:'ren',from:'nombre',to:'categoria'}]}},
+ {t:'La reunión natural que sale vacía',A:{rel:'productos',pasos:[{op:'reu',modo:'nat'}]},B:{rel:'categorias',pasos:[]}}
+];
+function cargar(r){E.A=JSON.parse(JSON.stringify(r.A));E.B=JSON.parse(JSON.stringify(r.B));$('#c2l1-relA').value=E.A.rel;$('#c2l1-relB').value=E.B.rel;$('#c2l1-detB').open=r.B.pasos.length>0;render();}
+/* comprobar en SQLite */
+let dbm=null;
+async function comparar(){
+  if(!ultimo)return;
+  try{
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    if(!dbm)dbm=await bd.sqlite();
+    const r=bd.correr(dbm,ultimo.sql);
+    if(r.error){decir('SQLite rechazó el SQL: '+r.error);return;}
+    const t=r.resultados[r.resultados.length-1],filas=t?t.filas:[];
+    const a=filas.map(clave).sort(),b=ultimo.res.f.map(clave).sort();
+    const mismos=a.length===b.length&&a.every((x,i)=>x===b[i]);
+    decir(mismos?'SQLite devolvió '+fmt(filas.length)+' filas y son exactamente las mismas que calcularon los bloques: el álgebra y el SQL dicen lo mismo.':'SQLite devolvió '+fmt(filas.length)+' filas y los bloques calcularon '+fmt(b.length)+'. No coinciden: revisa los valores, y si crees que es un error del laboratorio, avísalo.');
+  }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar.');}
+}
+$('#c2l1-comp').addEventListener('click',comparar);
+$('#c2l1-cargar').addEventListener('click',()=>cargar(RECETAS[+$('#c2l1-rec').value]));
+$('#c2l1-borrar').addEventListener('click',()=>{E.A.pasos=[];E.B.pasos=[];render();});
+/* arranque */
+$('#c2l1-relA').innerHTML=NOMBRES.map(n=>opt(n,n,n===E.A.rel)).join('');
+$('#c2l1-relB').innerHTML=NOMBRES.map(n=>opt(n,n,n===E.B.rel)).join('');
+$('#c2l1-rec').innerHTML=RECETAS.map((r,i)=>opt(i,r.t,i===1)).join('');
+paleta('#c2l1-palA',OPSA,'A');paleta('#c2l1-palB',OPSB,'B');
+cargar(RECETAS[0]);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bases NoSQL · Bases de datos · Bases de datos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="bases-nosql">
+<header class="topbar"><a class="brand" href="index.html">Bases de <b>datos</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 13 DE 14</span><h1>Bases NoSQL y cómo modelar para ellas</h1><p class="lede">Hasta aquí todo se diseñó desde las entidades: primero qué cosas existen (clientes, productos, pedidos), después cómo se relacionan, y las consultas salían solas con un JOIN. Las bases NoSQL dan la vuelta a ese orden. Primero se escribe la lista de preguntas que la aplicación va a hacer, y el esquema se dibuja para que cada pregunta se conteste leyendo un solo lugar. Este capítulo recorre las cuatro familias que se usan todos los días (documentos, clave-valor, columnas anchas y grafos), menciona las vectoriales, explica qué se cede a cambio de escalar y termina con la regla que más ahorra dolores: relacional por defecto, y otra familia solo cuando el patrón de acceso lo pide.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Por qué nació NoSQL: escala horizontal, esquemas flexibles y datos que no son tablas</h2><div class="prose"><p>Café Ejemplo tiene seis sucursales y 1.800 pedidos en un trimestre: cabe en un archivo de 176 KB y cualquier base relacional lo mueve sin esfuerzo. Imagina ahora que la cadena lanza una aplicación y pasa a tener millones de clientes, cada uno con un carrito que cambia cada pocos segundos, y que la aplicación debe responder en milisegundos aunque se caiga un servidor.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una cocina que se queda chica se puede resolver de dos maneras. La primera es <b>comprar una cocina más grande</b>, con más hornos y un jefe de cocina mejor pagado: es <b>escalar en vertical</b> (<i>scale up</i>), y tiene un techo y un precio que sube más rápido que la capacidad. La segunda es <b>abrir más cocinas iguales</b> y repartir los pedidos entre ellas: es <b>escalar en horizontal</b> (<i>scale out</i>), casi sin techo y con hardware común. Pero ahora hay que decidir a qué cocina va cada pedido, y un plato que necesite ingredientes de dos cocinas se vuelve complicado. Las bases NoSQL nacieron para la segunda opción.</p></div><div class="prose"><p>Una base relacional corriente vive en un solo servidor, donde un <code>JOIN</code> o una transacción ocurren en la misma máquina. Repartirla entre varias es posible, pero cada <code>JOIN</code> entre máquinas distintas cruza la red y cada transacción exige que varias se pongan de acuerdo. A principios de los 2000, las empresas con más tráfico de Internet toparon con ese límite y escribieron sus propias bases, con menos garantías y más escala. Dos artículos marcaron el rumbo: <b>Bigtable</b>, de Google (Chang y colegas, 2006), y <b>Dynamo</b>, de Amazon (DeCandia y colegas, 2007). El término <b>NoSQL</b> se difundió en 2009, cuando un grupo de desarrolladores organizó en San Francisco una reunión sobre «bases de datos distribuidas, no relacionales» y necesitaba una etiqueta corta para el evento. Hoy se lee como «<i>not only SQL</i>» (no solo SQL): varias de estas bases terminaron ofreciendo lenguajes parecidos a <b>SQL</b> (<i>Structured Query Language</i>).</p><p>Las razones para salirse del modelo relacional fueron tres, y conviene separarlas porque no siempre van juntas:</p><ul><li><b>Escala horizontal</b> (<i>horizontal scaling</i>): repartir los datos entre muchas máquinas y poder agregar más cuando haga falta.</li><li><b>Esquema flexible</b> (<i>flexible schema</i>): guardar datos cuya forma cambia de un registro a otro, sin migrar una tabla entera cada vez.</li><li><b>Datos que no son tablas</b>: un documento anidado, un grafo de amistades, un carrito que vive minutos.</li></ul><p>A cambio, cada familia cedió algo: casi siempre los <code>JOIN</code> generales, muchas veces las transacciones que tocan varios registros y, en algunas, la garantía de leer siempre el dato más reciente. Por eso el modelado es distinto: si no puedes reunir datos al leer, tienes que guardarlos ya reunidos. Este capítulo recorre cuatro familias: documentos, clave-valor, columnas anchas y grafos.</p></div><figure class="fig fig-esquema" id="13-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:720px" role="img" aria-label="Cuatro familias NoSQL con un mismo dato de la cafetería. Documentos: la categoría Café con sus productos incrustados. Clave-valor: la clave carrito:15 con un hash de producto y cantidad. Columnas anchas: la partición de un cliente con sus pedidos ordenados por fecha descendente. Grafos: clientes unidos con los productos que compraron. Abajo, las bases vectoriales, que guardan números para buscar lo parecido." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f131-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f131-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f131-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f131-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f131-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f131-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f131-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CUATRO FAMILIAS, UN MISMO DATO DE LA CAFETERÍA</text>
+<rect x="20" y="40" width="208" height="46" rx="6" class="c-apl" />
+<text x="124.0" y="60" class="t t-b" text-anchor="middle">Documentos</text>
+<text x="124.0" y="77" class="t t-s t-m" text-anchor="middle">MongoDB</text>
+<rect x="20" y="96" width="208" height="214" rx="6" class="caja" />
+<rect x="224" y="40" width="208" height="46" rx="6" class="c-tra" />
+<text x="328.0" y="60" class="t t-b" text-anchor="middle">Clave-valor</text>
+<text x="328.0" y="77" class="t t-s t-m" text-anchor="middle">Redis</text>
+<rect x="224" y="96" width="208" height="214" rx="6" class="caja" />
+<rect x="428" y="40" width="208" height="46" rx="6" class="c-red" />
+<text x="532.0" y="60" class="t t-b" text-anchor="middle">Columnas anchas</text>
+<text x="532.0" y="77" class="t t-s t-m" text-anchor="middle">Cassandra</text>
+<rect x="428" y="96" width="208" height="214" rx="6" class="caja" />
+<rect x="632" y="40" width="208" height="46" rx="6" class="c-enl" />
+<text x="736.0" y="60" class="t t-b" text-anchor="middle">Grafos</text>
+<text x="736.0" y="77" class="t t-s t-m" text-anchor="middle">Neo4j</text>
+<rect x="632" y="96" width="208" height="214" rx="6" class="caja" />
+<text x="32" y="124" class="t t-s t-mono" text-anchor="start">{ "nombre": "Café",</text>
+<text x="32" y="144" class="t t-s t-mono" text-anchor="start">  "productos": [</text>
+<text x="32" y="164" class="t t-s t-mono" text-anchor="start">    {"id": 1,</text>
+<text x="32" y="184" class="t t-s t-mono" text-anchor="start">     "nombre": "Espresso"},</text>
+<text x="32" y="204" class="t t-s t-mono" text-anchor="start">    {"id": 3,</text>
+<text x="32" y="224" class="t t-s t-mono" text-anchor="start">     "nombre": "Capuchino"},</text>
+<text x="32" y="244" class="t t-s t-mono" text-anchor="start">    ... ] }</text>
+<rect x="238" y="112" width="180" height="30" rx="6" class="c-tra" />
+<text x="328" y="132" class="t t-s t-b t-mono" text-anchor="middle">carrito:15</text>
+<line x1="328" y1="142" x2="328" y2="164" class="ln s-tra" marker-end="url(#f131-tra)" />
+<text x="238" y="182" class="t t-xs t-m" text-anchor="start">campo</text>
+<text x="334" y="182" class="t t-xs t-m" text-anchor="start">valor</text>
+<rect x="238" y="190" width="180" height="28" rx="6" class="caja" />
+<text x="246" y="209" class="t t-s t-mono" text-anchor="start">3  (Capuchino)</text>
+<text x="404" y="209" class="t t-s t-b t-mono" text-anchor="end">2</text>
+<rect x="238" y="222" width="180" height="28" rx="6" class="caja" />
+<text x="246" y="241" class="t t-s t-mono" text-anchor="start">13  (Croissant)</text>
+<text x="404" y="241" class="t t-s t-b t-mono" text-anchor="end">1</text>
+<text x="328" y="278" class="t t-s t-m" text-anchor="middle">vence en 86.400 s</text>
+<text x="440" y="118" class="t t-s t-b" text-anchor="start">partición cliente_id = 15</text>
+<text x="440" y="134" class="t t-xs t-m" text-anchor="start">fecha DESC</text>
+<rect x="440" y="142" width="184" height="22" rx="6" class="c-red" />
+<text x="450" y="157" class="t t-s t-mono" text-anchor="start">pedido 2800</text>
+<text x="616" y="157" class="t t-s t-mono" text-anchor="end">31 mar</text>
+<rect x="440" y="167" width="184" height="22" rx="6" class="c-red" />
+<text x="450" y="182" class="t t-s t-mono" text-anchor="start">pedido 2770</text>
+<text x="616" y="182" class="t t-s t-mono" text-anchor="end">30 mar</text>
+<rect x="440" y="192" width="184" height="22" rx="6" class="c-red" />
+<text x="450" y="207" class="t t-s t-mono" text-anchor="start">pedido 2756</text>
+<text x="616" y="207" class="t t-s t-mono" text-anchor="end">29 mar</text>
+<rect x="440" y="217" width="184" height="22" rx="6" class="caja" />
+<text x="450" y="232" class="t t-s t-mono" text-anchor="start">pedido 2730</text>
+<text x="616" y="232" class="t t-s t-mono" text-anchor="end">28 mar</text>
+<rect x="440" y="242" width="184" height="22" rx="6" class="caja" />
+<text x="450" y="257" class="t t-s t-mono" text-anchor="start">pedido ...</text>
+<text x="616" y="257" class="t t-s t-mono" text-anchor="end">...</text>
+<rect x="440" y="267" width="184" height="22" rx="6" class="caja" />
+<text x="450" y="282" class="t t-s t-mono" text-anchor="start">pedido 1025</text>
+<text x="616" y="282" class="t t-s t-mono" text-anchor="end">2 ene</text>
+<line x1="694" y1="200" x2="770" y2="140" class="ln s-enl" marker-end="url(#f131-enl)" />
+<line x1="694" y1="200" x2="770" y2="200" class="ln s-enl" marker-end="url(#f131-enl)" />
+<line x1="694" y1="262" x2="770" y2="262" class="ln s-enl" marker-end="url(#f131-enl)" />
+<line x1="692" y1="254" x2="770" y2="208" class="ln s-enl" marker-end="url(#f131-enl)" />
+<circle cx="672" cy="200" r="22" class="c-enl" />
+<text x="672" y="204" class="t t-xs t-b" text-anchor="middle">C 30</text>
+<circle cx="672" cy="262" r="22" class="c-enl" />
+<text x="672" y="266" class="t t-xs t-b" text-anchor="middle">C 36</text>
+<rect x="762" y="126" width="66" height="28" rx="6" class="caja" />
+<text x="795" y="144" class="t t-xs" text-anchor="middle">Latte</text>
+<rect x="762" y="186" width="66" height="28" rx="6" class="caja" />
+<text x="795" y="204" class="t t-xs" text-anchor="middle">Americano</text>
+<rect x="762" y="248" width="66" height="28" rx="6" class="caja" />
+<text x="795" y="266" class="t t-xs" text-anchor="middle">Capuchino</text>
+<text x="736" y="120" class="t t-s t-mono t-m" text-anchor="middle">-[:COMPRO]-&gt;</text>
+<text x="20" y="332" class="t t-xs t-m" text-anchor="start">consulta típica</text>
+<text x="20" y="350" class="t t-s t-mono" text-anchor="start">find({"productos.nombre":</text>
+<text x="20" y="366" class="t t-s t-mono" text-anchor="start">  "Capuchino"})</text>
+<text x="224" y="332" class="t t-xs t-m" text-anchor="start">consulta típica</text>
+<text x="224" y="350" class="t t-s t-mono" text-anchor="start">HGETALL carrito:15</text>
+<text x="428" y="332" class="t t-xs t-m" text-anchor="start">consulta típica</text>
+<text x="428" y="350" class="t t-s t-mono" text-anchor="start">SELECT * ... WHERE</text>
+<text x="428" y="366" class="t t-s t-mono" text-anchor="start">cliente_id = 15 LIMIT 5</text>
+<text x="632" y="332" class="t t-xs t-m" text-anchor="start">consulta típica</text>
+<text x="632" y="350" class="t t-s t-mono" text-anchor="start">MATCH (c)-[:COMPRO]-&gt;(p)</text>
+<text x="632" y="366" class="t t-s t-mono" text-anchor="start">RETURN p</text>
+<text x="20" y="396" class="t t-xs t-m" text-anchor="start">Qué las distingue</text>
+<text x="20" y="414" class="t t-s" text-anchor="start">lo que se lee junto, junto</text>
+<text x="224" y="414" class="t t-s" text-anchor="start">una clave, un valor, microsegundos</text>
+<text x="428" y="414" class="t t-s" text-anchor="start">una consulta, una tabla, ordenada</text>
+<text x="632" y="414" class="t t-s" text-anchor="start">las relaciones son el dato</text>
+<rect x="20" y="428" width="820" height="30" rx="6" class="c-fis" />
+<text x="430" y="448" class="t t-s" text-anchor="middle">Vectoriales (pgvector, Qdrant): guardan vectores de números y buscan «lo parecido», no lo exacto</text>
+</svg></div><figcaption><b>Cuatro familias NoSQL con un mismo dato de la cafetería.</b> Cuatro columnas, cada una con la forma del dato y una consulta típica: un documento anidado (la categoría Café con sus productos), una clave con su valor (<code>carrito:15</code> y su hash), una partición ordenada (los pedidos de un cliente, del más reciente al más antiguo) y un grafo (clientes que apuntan a los productos que compraron). Una quinta caja nombra las bases vectoriales.</figcaption></figure><div class="prose"><p>«NoSQL» no significa «sin esquema»: el esquema vive más en la aplicación que en la base. Tampoco significa «sin transacciones»: MongoDB ofrece transacciones de varios documentos desde la versión 4.0 (2018), con un costo en velocidad. Las ideas de la parte 3 (índices, planes, aislamiento) siguen valiendo; cambia qué se ofrece y a qué precio.</p></div></section>
+<section><h2>Bases de documentos: incrustar o referenciar, con el menú de la cafetería en MongoDB</h2><div class="prose"><p>Una <b>base de documentos</b> (<i>document database</i>) guarda cada registro como un <b>documento</b> (<i>document</i>): una estructura <b>JSON</b> (<i>JavaScript Object Notation</i>) con campos, listas y documentos dentro de documentos. Los documentos se agrupan en <b>colecciones</b> (<i>collections</i>), que hacen el papel de las tablas, pero dos documentos de la misma colección no tienen que tener los mismos campos. <b>MongoDB</b> (2009) es el representante más usado; por dentro guarda los documentos en <b>BSON</b> (<i>Binary JSON</i>) y limita cada documento a 16 MiB.</p><p>Tomemos el menú. En la base relacional son tres tablas que se reúnen con <code>JOIN</code>: <code>categorias</code>, <code>productos</code> y la relación entre ellas. Para dibujar la pantalla del menú en la aplicación, hay que leer una categoría y todos sus productos. Un documento por categoría, con los productos <b>incrustados</b> (<i>embedded</i>), lo resuelve en una lectura:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{</span>
+<span class="ln">  "_id": 5,</span>
+<span class="ln">  "nombre": "Café",</span>
+<span class="ln">  "ruta": "Bebidas &gt; Bebidas calientes &gt; Café",</span>
+<span class="ln">  "productos": [</span>
+<span class="ln">    {"id": 1, "nombre": "Espresso",  "precio": 1.75, "activo": true},</span>
+<span class="ln">    {"id": 3, "nombre": "Capuchino", "precio": 2.75, "activo": true}</span>
+<span class="ln">  ]</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>(Se abrevia: la categoría Café tiene cinco productos.) Cada documento lleva la <b>ruta</b> completa de su categoría, porque en este modelo el árbol de categorías que en SQL recorría una consulta recursiva (capítulo 5) se copia dentro de cada documento. Eso es <b>desnormalizar</b> a propósito, como se vio en el <a href="08-normalizacion.html">capítulo 8</a>: la lectura se abarata y a cambio el mismo dato (el nombre de «Bebidas calientes») vive en varios lugares.</p><p>La decisión central del modelado en documentos es siempre la misma: para cada relación entre dos cosas, <b>incrustar</b> una dentro de la otra o <b>referenciarla</b> (<i>reference</i>) por su identificador, como una clave foránea. Los pedidos la muestran bien. Un pedido con sus líneas incrustadas es un documento natural, porque las líneas nunca se leen sin su pedido y no pasan de unas pocas por pedido (en la base, entre 1 y 4):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{</span>
+<span class="ln">  "_id": 1002, "sucursal_id": 1, "cliente_id": 42, "empleado_id": 10,</span>
+<span class="ln">  "fecha": "2026-01-01T16:29:44", "estado": "pagado",</span>
+<span class="ln">  "lineas": [</span>
+<span class="ln">    {"producto_id": 3,  "nombre": "Capuchino",           "cantidad": 1, "precio_unitario": 2.50},</span>
+<span class="ln">    {"producto_id": 13, "nombre": "Croissant",           "cantidad": 1, "precio_unitario": 1.75},</span>
+<span class="ln">    {"producto_id": 14, "nombre": "Pastel de zanahoria", "cantidad": 1, "precio_unitario": 3.50},</span>
+<span class="ln">    {"producto_id": 19, "nombre": "Sándwich de pavo",    "cantidad": 1, "precio_unitario": 4.50}</span>
+<span class="ln">  ]</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Fíjate en que cada línea guarda el <code>precio_unitario</code> del momento, igual que <code>detalle_pedido</code> en la base relacional: el Capuchino costaba 2,50 hasta febrero y 2,75 desde marzo, y el pedido no debe cambiar cuando cambia el menú. Queda el <code>nombre</code>: ¿se copia dentro de la línea (incrustar el producto) o la línea guarda solo <code>producto_id</code> y el nombre se busca en el menú (referenciar)?</p></div><figure class="fig fig-comparacion" id="13-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:720px" role="img" aria-label="Incrustar o referenciar el producto dentro del pedido. A la izquierda, el pedido 1002 con el nombre de cada producto copiado en sus líneas: mostrarlo es una lectura de un documento, pero renombrar el Capuchino obliga a reescribir 345 documentos, los 344 pedidos que lo contienen y el menú. A la derecha, el pedido con solo el identificador del producto y el menú aparte: renombrar es una escritura, pero mostrar el pedido exige leer el pedido y las tres categorías de sus productos, 4 documentos en 2 consultas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f132-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f132-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f132-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f132-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f132-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f132-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f132-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DOS MANERAS DE GUARDAR EL MISMO PEDIDO</text>
+<rect x="20" y="36" width="400" height="30" rx="6" class="c-apl" />
+<text x="220" y="56" class="t t-b" text-anchor="middle">A · incrustar el producto</text>
+<rect x="440" y="36" width="400" height="30" rx="6" class="c-tra" />
+<text x="640" y="56" class="t t-b" text-anchor="middle">B · referenciar el producto</text>
+<rect x="20" y="78" width="400" height="170" rx="6" class="caja" />
+<text x="32" y="100" class="t t-s t-mono" text-anchor="start">pedido 1002 · estado: "pagado"</text>
+<text x="32" y="120" class="t t-s t-mono" text-anchor="start">lineas: [</text>
+<text x="32" y="140" class="t t-s t-mono" text-anchor="start">  {producto_id: 3,  nombre: "Capuchino",</text>
+<text x="32" y="160" class="t t-s t-mono" text-anchor="start">                 cantidad: 1, precio: 2.50},</text>
+<text x="32" y="180" class="t t-s t-mono" text-anchor="start">  {producto_id: 13, nombre: "Croissant", ...},</text>
+<text x="32" y="200" class="t t-s t-mono" text-anchor="start">  {producto_id: 14, nombre: "Pastel de zanahoria", ...},</text>
+<text x="32" y="220" class="t t-s t-mono" text-anchor="start">  {producto_id: 19, nombre: "Sándwich de pavo", ...} ]</text>
+<rect x="440" y="78" width="400" height="112" rx="6" class="caja" />
+<text x="452" y="100" class="t t-s t-mono" text-anchor="start">pedido 1002 · estado: "pagado"</text>
+<text x="452" y="120" class="t t-s t-mono" text-anchor="start">lineas: [</text>
+<text x="452" y="140" class="t t-s t-mono" text-anchor="start">  {producto_id: 3,  cantidad: 1, precio: 2.50},</text>
+<text x="452" y="160" class="t t-s t-mono" text-anchor="start">  {producto_id: 13, cantidad: 1, precio: 1.75},</text>
+<text x="452" y="180" class="t t-s t-mono" text-anchor="start">  {producto_id: 14, ... }, {producto_id: 19, ... } ]</text>
+<rect x="440" y="214" width="128" height="34" rx="6" class="c-tra" />
+<text x="504" y="229" class="t t-s t-b" text-anchor="middle">menú · Café</text>
+<text x="504" y="242" class="t t-xs t-m" text-anchor="middle">categoría 5</text>
+<path d="M504 190 L504 212" class="ln s-tra" marker-end="url(#f132-tra)" style="fill:none" />
+<rect x="576" y="214" width="128" height="34" rx="6" class="c-tra" />
+<text x="640" y="229" class="t t-s t-b" text-anchor="middle">menú · Pastelería</text>
+<text x="640" y="242" class="t t-xs t-m" text-anchor="middle">categoría 7</text>
+<path d="M640 190 L640 212" class="ln s-tra" marker-end="url(#f132-tra)" style="fill:none" />
+<rect x="712" y="214" width="128" height="34" rx="6" class="c-tra" />
+<text x="776" y="229" class="t t-s t-b" text-anchor="middle">menú · Salados</text>
+<text x="776" y="242" class="t t-xs t-m" text-anchor="middle">categoría 8</text>
+<path d="M776 190 L776 212" class="ln s-tra" marker-end="url(#f132-tra)" style="fill:none" />
+<text x="440" y="262" class="t t-xs t-m" text-anchor="start">el producto_id de cada línea se busca en el menú</text>
+<rect x="20" y="274" width="400" height="168" rx="6" class="caja" />
+<text x="34" y="296" class="t t-s t-b" text-anchor="start">Qué cuesta cada operación</text>
+<text x="34" y="320" class="t t-s" text-anchor="start">Mostrar el pedido con nombres</text>
+<rect x="34" y="327" width="372" height="20" rx="6" class="c-enl" />
+<text x="42" y="341" class="t t-xs t-mono" text-anchor="start">1 documento leído · 1 consulta</text>
+<text x="34" y="360" class="t t-s" text-anchor="start">Renombrar el Capuchino</text>
+<rect x="34" y="367" width="372" height="20" rx="6" class="c-apl" />
+<text x="42" y="381" class="t t-xs t-mono" text-anchor="start">345 documentos escritos (344 pedidos y el menú)</text>
+<text x="34" y="400" class="t t-s" text-anchor="start">Cambiar el precio de hoy</text>
+<rect x="34" y="407" width="372" height="20" rx="6" class="c-enl" />
+<text x="42" y="421" class="t t-xs t-mono" text-anchor="start">1 documento: el menú; los pedidos no se tocan</text>
+<rect x="440" y="274" width="400" height="168" rx="6" class="caja" />
+<text x="454" y="296" class="t t-s t-b" text-anchor="start">Qué cuesta cada operación</text>
+<text x="454" y="320" class="t t-s" text-anchor="start">Mostrar el pedido con nombres</text>
+<rect x="454" y="327" width="372" height="20" rx="6" class="c-apl" />
+<text x="462" y="341" class="t t-xs t-mono" text-anchor="start">4 documentos leídos · 2 consultas</text>
+<text x="454" y="360" class="t t-s" text-anchor="start">Renombrar el Capuchino</text>
+<rect x="454" y="367" width="372" height="20" rx="6" class="c-enl" />
+<text x="462" y="381" class="t t-xs t-mono" text-anchor="start">1 documento escrito: el menú</text>
+<text x="454" y="400" class="t t-s" text-anchor="start">Cambiar el precio de hoy</text>
+<rect x="454" y="407" width="372" height="20" rx="6" class="c-enl" />
+<text x="462" y="421" class="t t-xs t-mono" text-anchor="start">1 documento: el menú; los pedidos no se tocan</text>
+<text x="430" y="462" class="t t-s t-m" text-anchor="middle">Verde: barato · Rosa: caro. Ninguno gana en todo: se elige según la consulta más frecuente.</text>
+</svg></div><figcaption><b>Incrustar o referenciar el producto dentro del pedido.</b> Dos columnas. A la izquierda, el pedido 1002 con el nombre de cada producto copiado en sus líneas: una lectura devuelve todo, pero renombrar el Capuchino obliga a reescribir los 344 pedidos que lo contienen. A la derecha, el pedido con solo <code>producto_id</code> y el menú aparte: renombrar es una escritura, pero mostrar el pedido exige una lectura del pedido y otra de las categorías de sus productos.</figcaption></figure><div class="prose"><p>Las reglas prácticas de las guías de modelado de MongoDB:</p><ul><li><b>Incrusta</b> cuando los datos se leen juntos, la relación es de uno a pocos y lo incrustado no crece sin límite ni se consulta por separado.</li><li><b>Referencia</b> cuando el dato cambia por su cuenta y lo comparten muchos documentos (el producto), cuando la lista puede crecer sin tope (todos los pedidos de un cliente dentro del cliente rompería el límite de 16 MiB) o cuando se consulta suelto con frecuencia.</li><li>Lo que cambia poco se copia sin culpa; lo que cambia a menudo y debe verse igual en todas partes se referencia.</li></ul><p>El laboratorio mide exactamente esa disyuntiva con los datos de la cafetería: elige una operación y cuenta cuántos documentos se leen o se escriben en cada modelo.</p></div><div class="lab" id="13-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Incrustar o referenciar: modela los pedidos como documentos de las dos maneras y compara las consultas y las actualizaciones</h3></div><p class="hint">Elige una operación y mira, en cada modelo, qué documentos toca y cuántos son. El modelo A copia el nombre del producto dentro de cada línea; el B guarda solo el identificador y lo busca en el menú. Empieza con «Mostrar el pedido 1002» (gana A) y sigue con «Renombrar el Capuchino» (gana B). Después mueve el deslizador de la mezcla de trabajo, que dice cuántas veces se muestra un pedido por cada renombrado, y busca el punto en que el ganador cambia: ninguno gana en todo, y por eso se modela a partir de las consultas que más se hacen.</p><style>
+[id="13-lab-1"] .c13l1-ops{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+[id="13-lab-1"] .c13l1-ops button[aria-pressed="true"]{background:var(--accent);color:var(--card);border-color:var(--accent)}
+[id="13-lab-1"] .c13l1-par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+[id="13-lab-1"] .c13l1-m{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);min-width:0}
+[id="13-lab-1"] .c13l1-m h4{margin:0 0 6px;font:700 .78rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="13-lab-1"] .c13l1-doc{font:500 .74rem/1.45 var(--f-mono);background:var(--paper);border-radius:8px;padding:6px 8px;margin:0 0 8px;overflow-x:auto;white-space:pre-wrap}
+[id="13-lab-1"] .c13l1-doc b{color:var(--accent)}
+[id="13-lab-1"] .c13l1-ley{font:600 .72rem var(--f-display);color:var(--muted);margin:2px 0 4px}
+[id="13-lab-1"] .c13l1-red{display:grid;grid-template-columns:repeat(60,1fr);gap:1px;margin-bottom:6px}
+[id="13-lab-1"] .c13l1-red i{display:block;aspect-ratio:1;background:var(--line);border-radius:1px}
+[id="13-lab-1"] .c13l1-red i.leido{background:var(--accent)}
+[id="13-lab-1"] .c13l1-red i.escrito{background:var(--warm)}
+[id="13-lab-1"] .c13l1-menu{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+[id="13-lab-1"] .c13l1-menu span{font:600 .72rem var(--f-display);padding:3px 7px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--muted)}
+[id="13-lab-1"] .c13l1-menu span.leido{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+[id="13-lab-1"] .c13l1-menu span.escrito{background:var(--warm-soft);border-color:var(--warm);color:var(--ink)}
+[id="13-lab-1"] .c13l1-n{display:flex;flex-wrap:wrap;gap:12px;font:600 .8rem var(--f-display);color:var(--muted)}
+[id="13-lab-1"] .c13l1-n b{font:700 1.05rem var(--f-mono);color:var(--ink);margin-left:4px}
+[id="13-lab-1"] .c13l1-mez{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+[id="13-lab-1"] .c13l1-mez label{display:block;font:600 .84rem var(--f-display);margin-bottom:4px}
+[id="13-lab-1"] .c13l1-mez input[type=range]{width:100%}
+[id="13-lab-1"] .c13l1-bar{display:grid;grid-template-columns:6.5rem 1fr 5.5rem;gap:8px;align-items:center;margin:4px 0;font:600 .78rem var(--f-display);color:var(--muted)}
+[id="13-lab-1"] .c13l1-bar div{height:14px;border-radius:4px;background:var(--paper);overflow:hidden}
+[id="13-lab-1"] .c13l1-bar i{display:block;height:100%;background:var(--accent)}
+[id="13-lab-1"] .c13l1-bar.b i{background:var(--warm)}
+[id="13-lab-1"] .c13l1-bar span:last-child{font-family:var(--f-mono);text-align:right;color:var(--ink)}
+</style>
+<div class="c13l1-ops" role="group" aria-label="Operación">
+  <button type="button" data-op="1" aria-pressed="true">Mostrar el pedido 1002 con nombres</button>
+  <button type="button" data-op="2" aria-pressed="false">Renombrar «Capuchino» a «Cappuccino»</button>
+  <button type="button" data-op="3" aria-pressed="false">Cambiar el precio de hoy a 3,00 USD</button>
+</div>
+<div class="c13l1-par">
+  <div class="c13l1-m">
+    <h4>Modelo A · el producto va copiado en la línea</h4>
+<pre class="c13l1-doc" id="c13l1-docA"></pre>
+    <div class="c13l1-ley">Colección «pedidos»: un cuadrito por pedido (1.800)</div>
+    <div class="c13l1-red" id="c13l1-redA" aria-hidden="true"></div>
+    <div class="c13l1-ley">Colección «menu» (una categoría por documento)</div>
+    <div class="c13l1-menu" id="c13l1-menuA" aria-hidden="true"></div>
+    <div class="c13l1-n"><span>leídos<b id="c13l1-lA">0</b></span><span>escritos<b id="c13l1-eA">0</b></span><span>órdenes<b id="c13l1-qA">0</b></span></div>
+  </div>
+  <div class="c13l1-m">
+    <h4>Modelo B · la línea guarda solo producto_id</h4>
+<pre class="c13l1-doc" id="c13l1-docB"></pre>
+    <div class="c13l1-ley">Colección «pedidos»: un cuadrito por pedido (1.800)</div>
+    <div class="c13l1-red" id="c13l1-redB" aria-hidden="true"></div>
+    <div class="c13l1-ley">Colección «menu» (una categoría por documento)</div>
+    <div class="c13l1-menu" id="c13l1-menuB" aria-hidden="true"></div>
+    <div class="c13l1-n"><span>leídos<b id="c13l1-lB">0</b></span><span>escritos<b id="c13l1-eB">0</b></span><span>órdenes<b id="c13l1-qB">0</b></span></div>
+  </div>
+</div>
+<div class="readout texto" id="c13l1-out" aria-live="polite"></div>
+<div class="c13l1-mez">
+  <label for="c13l1-r">Una mezcla de trabajo: cada <output id="c13l1-rv">100</output> veces que se muestra un pedido, se renombra un producto una vez</label>
+  <input type="range" id="c13l1-r" min="1" max="1000" value="100" step="1">
+  <div class="c13l1-bar"><span>Modelo A</span><div><i id="c13l1-bA"></i></div><span id="c13l1-tA"></span></div>
+  <div class="c13l1-bar b"><span>Modelo B</span><div><i id="c13l1-bB"></i></div><span id="c13l1-tB"></span></div>
+  <div class="readout texto" id="c13l1-out2" aria-live="polite"></div>
+</div>
+<p class="hint">Los datos son los de la cafetería: el Capuchino está en 344 de los 1.800 pedidos. «Documentos leídos o escritos» es el trabajo de la base; no incluye el tiempo de red ni los índices.</p></div><div class="prose"><p>Dos advertencias. MongoDB tiene un operador de reunión, <code>$lookup</code>, al estilo de un <code>JOIN</code>, pero cuesta más que leer un documento y no conviene en el camino más frecuente. Y «sin esquema» es una trampa si nadie lo vigila: MongoDB permite declarar una <b>validación de esquema</b> (<i>schema validation</i>) con JSON Schema para exigir campos y tipos, y en producción conviene usarla.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El menú como documentos: construye la colección con MongoDB simulado y hazle consultas</h3></div><p>Vas a leer las categorías y los productos de tu base <code>cafeteria.db</code>, armar con ellos un documento por categoría y preguntar con el lenguaje de consulta de MongoDB. Usas <code>mongomock</code>, un paquete de Python que imita MongoDB en memoria, así que no instalas ningún servidor. Necesitas la carpeta <code>bd</code> con <code>cafeteria.db</code> del capítulo 1. Primero crea el entorno virtual e instala los paquetes (las tres prácticas de este capítulo lo reutilizan). En Windows no se «activa» el entorno: la política de ejecución de PowerShell suele bloquear el script de activación, así que se llama directamente al <code>python</code> del entorno, <code>.venv\Scripts\python</code>:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>cd $HOME\bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\python -m pip install mongomock fakeredis networkx</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cd ~/bd</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install mongomock fakeredis networkx</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Guarda el siguiente programa como <code>menu_mongo.py</code> en la carpeta <code>bd</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import json</span>
+<span class="ln">import sqlite3</span>
+<span class="ln"></span>
+<span class="ln">import mongomock</span>
+<span class="ln"></span>
+<span class="ln">origen = sqlite3.connect("cafeteria.db")</span>
+<span class="ln">cafe = mongomock.MongoClient().cafe</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def ruta(cat_id):</span>
+<span class="ln">    nombres = []</span>
+<span class="ln">    while cat_id is not None:</span>
+<span class="ln">        nombre, padre = origen.execute(</span>
+<span class="ln">            "SELECT nombre, padre_id FROM categorias WHERE id = ?", (cat_id,)).fetchone()</span>
+<span class="ln">        nombres.insert(0, nombre)</span>
+<span class="ln">        cat_id = padre</span>
+<span class="ln">    return " &gt; ".join(nombres)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln"># Un documento por categoría con sus productos incrustados</span>
+<span class="ln">for cat_id, nombre in origen.execute(</span>
+<span class="ln">        "SELECT id, nombre FROM categorias WHERE id IN (SELECT categoria_id FROM productos)").fetchall():</span>
+<span class="ln">    productos = [{"id": i, "nombre": n, "precio": p, "activo": bool(a)}</span>
+<span class="ln">                 for i, n, p, a in origen.execute(</span>
+<span class="ln">                     "SELECT id, nombre, precio, activo FROM productos WHERE categoria_id = ? ORDER BY id",</span>
+<span class="ln">                     (cat_id,))]</span>
+<span class="ln">    cafe.menu.insert_one({"_id": cat_id, "nombre": nombre, "ruta": ruta(cat_id), "productos": productos})</span>
+<span class="ln"></span>
+<span class="ln">print("documentos en el menú:", cafe.menu.count_documents({}))</span>
+<span class="ln">print(json.dumps(cafe.menu.find_one({"nombre": "Café"}), ensure_ascii=False, indent=2))</span>
+<span class="ln"></span>
+<span class="ln"># Una sola lectura trae la categoría con todo lo que hay que mostrar</span>
+<span class="ln">doc = cafe.menu.find_one({"productos.nombre": "Capuchino"})</span>
+<span class="ln">print("Capuchino está en:", doc["ruta"])</span>
+<span class="ln"></span>
+<span class="ln"># Cambiar un precio: se toca un elemento dentro de un solo documento</span>
+<span class="ln">cafe.menu.update_one({"productos.nombre": "Capuchino"}, {"$set": {"productos.$.precio": 3.00}})</span>
+<span class="ln">doc = cafe.menu.find_one({"nombre": "Café"})</span>
+<span class="ln">print("precio del Capuchino ahora:", [p["precio"] for p in doc["productos"] if p["nombre"] == "Capuchino"][0])</span>
+<span class="ln"></span>
+<span class="ln"># Agregación: el precio promedio de los productos activos de cada categoría</span>
+<span class="ln">for fila in cafe.menu.aggregate([</span>
+<span class="ln">        {"$unwind": "$productos"},</span>
+<span class="ln">        {"$match": {"productos.activo": True}},</span>
+<span class="ln">        {"$group": {"_id": "$ruta", "promedio": {"$avg": "$productos.precio"}, "productos": {"$sum": 1}}},</span>
+<span class="ln">        {"$sort": {"_id": 1}}]):</span>
+<span class="ln">    print(f'{fila["_id"]:&lt;48} {fila["productos"]} productos, promedio {fila["promedio"]:.2f}')</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 47 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>.venv\Scripts\python menu_mongo.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 menu_mongo.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Mira el documento de la categoría Café: ¿cuántos productos incrusta y qué campo trae de más respecto de la tabla <code>categorias</code>?</span></li><li><span>Cambia en el programa el producto del <code>update_one</code> por otro y vuelve a correrlo.</span></li><li><span>Cuenta los documentos de la colección y compáralos con las filas de <code>categorias</code>.</span></li></ol><p><b>Qué observar:</b> que la colección tiene 6 documentos y no 8, porque «Bebidas» y «Comida» no tienen productos propios; que el documento de Café trae la <code>ruta</code> completa, un dato que en SQL habría salido de una consulta recursiva; que cambiar el precio es una sola operación sobre un documento; y que la agregación hace lo que un <code>GROUP BY</code> con <code>AVG</code>, con otra sintaxis (el Quiche descontinuado no entra en el promedio de «Salados»: el filtro <code>activo</code> hace de <code>WHERE</code>). <code>mongomock</code> imita las operaciones de MongoDB, no su rendimiento ni sus índices.</p></div></section>
+<section><h2>Clave-valor: Redis y el carrito de compras (el uso como caché está en Backend y APIs)</h2><div class="prose"><p>La familia más simple guarda un valor por cada <b>clave</b> (<i>key</i>), como un diccionario gigante: dame lo que está en <code>carrito:15</code>. No hay consultas por contenido: solo se puede preguntar por la clave exacta, y eso es lo que permite responder en microsegundos, porque no hay nada que buscar. <b>Redis</b> (2009) es el ejemplo más conocido. Guarda todo en memoria (con copias periódicas en disco para no perderlo todo si el servidor se reinicia) y sus valores no son solo texto: pueden ser <b>hashes</b> (un mapa de campos a valores), listas, conjuntos, conjuntos ordenados y flujos. Desde 2024 existe también <b>Valkey</b>, una bifurcación abierta mantenida por la Linux Foundation y compatible con los mismos comandos.</p><p>El caso de uso que la cafetería necesita es el <b>carrito de la aplicación</b>: un cliente agrega productos, los quita y, a la hora de pagar, el carrito se convierte en un pedido. Es un dato que cambia muy seguido, que solo se lee por el dueño y que, si se abandona, debe desaparecer solo. Ninguna de esas tres cosas pide una tabla. Se modela como un hash: la clave es <code>carrito:15</code> (el carrito del cliente 15), cada campo es un <code>producto_id</code> y el valor es la cantidad.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">HSET carrito:15 3 1          # un Capuchino (producto 3)</span>
+<span class="ln">HINCRBY carrito:15 3 1       # otro más: ahora son 2</span>
+<span class="ln">HSET carrito:15 13 1         # un Croissant (producto 13)</span>
+<span class="ln">EXPIRE carrito:15 86400      # se borra solo en 24 horas</span>
+<span class="ln">HGETALL carrito:15           # {3: 2, 13: 1}</span>
+<span class="ln">HDEL carrito:15 13           # quitó el Croissant</span>
+<span class="ln">DEL carrito:15               # pagó: el carrito ya no existe</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-esquema" id="13-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 460" style="min-width:720px" role="img" aria-label="El carrito como un hash de Redis. A la izquierda la clave carrito:15; en el centro el hash con dos campos, el producto 3 con cantidad 2 y el producto 13 con cantidad 1; a la derecha los comandos HSET, HINCRBY y HDEL y el reloj de EXPIRE, que cuenta hacia atrás desde 86.400 segundos y borra la clave al llegar a cero. Abajo, la tabla relacional equivalente, con una fila por producto y una tarea que borra los carritos viejos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f133-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f133-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f133-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f133-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f133-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f133-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f133-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL CARRITO DEL CLIENTE 15 COMO UN HASH DE REDIS</text>
+<rect x="20" y="60" width="150" height="44" rx="6" class="c-tra" />
+<text x="95" y="80" class="t t-xs t-m" text-anchor="middle">clave</text>
+<text x="95" y="96" class="t t-b t-mono" text-anchor="middle">carrito:15</text>
+<line x1="170" y1="82" x2="220" y2="82" class="ln s-tra" marker-end="url(#f133-tra)" />
+<rect x="222" y="40" width="280" height="130" rx="6" class="caja" />
+<text x="236" y="62" class="t t-s t-b" text-anchor="start">hash (campo → valor)</text>
+<text x="240" y="86" class="t t-xs t-m" text-anchor="start">campo</text>
+<text x="400" y="86" class="t t-xs t-m" text-anchor="start">valor</text>
+<rect x="236" y="94" width="252" height="28" rx="6" class="c-tra" />
+<text x="246" y="113" class="t t-s t-mono" text-anchor="start">3   Capuchino</text>
+<text x="476" y="113" class="t t-s t-b t-mono" text-anchor="end">2</text>
+<rect x="236" y="128" width="252" height="28" rx="6" class="c-tra" />
+<text x="246" y="147" class="t t-s t-mono" text-anchor="start">13  Croissant</text>
+<text x="476" y="147" class="t t-s t-b t-mono" text-anchor="end">1</text>
+<text x="540" y="56" class="t t-s t-b" text-anchor="start">Comandos (cada uno es atómico)</text>
+<rect x="540" y="66" width="300" height="22" rx="6" class="caja" />
+<text x="550" y="82" class="t t-s t-mono" text-anchor="start">HSET carrito:15 3 1</text>
+<rect x="540" y="92" width="300" height="22" rx="6" class="caja" />
+<text x="550" y="108" class="t t-s t-mono" text-anchor="start">HINCRBY carrito:15 3 1</text>
+<rect x="540" y="118" width="300" height="22" rx="6" class="caja" />
+<text x="550" y="134" class="t t-s t-mono" text-anchor="start">HGETALL carrito:15</text>
+<rect x="540" y="144" width="300" height="22" rx="6" class="caja" />
+<text x="550" y="160" class="t t-s t-mono" text-anchor="start">HDEL carrito:15 13</text>
+<rect x="540" y="170" width="300" height="22" rx="6" class="caja" />
+<text x="550" y="186" class="t t-s t-mono" text-anchor="start">DEL carrito:15</text>
+<rect x="20" y="190" width="482" height="74" rx="6" class="caja" />
+<text x="34" y="212" class="t t-s t-b t-mono" text-anchor="start">EXPIRE carrito:15 86400</text>
+<rect x="34" y="226" width="454" height="14" rx="6" class="caja" />
+<rect x="34" y="226" width="340" height="14" rx="6" class="c-tra" />
+<text x="34" y="256" class="t t-xs t-m" text-anchor="start">86.400 s</text>
+<text x="488" y="256" class="t t-xs t-m" text-anchor="end">0 s: la clave se borra sola</text>
+<line x1="374" y1="233" x2="470" y2="233" class="ln s-tra ln-d" marker-end="url(#f133-tra)" />
+<text x="540" y="214" class="t t-s t-m" text-anchor="start">Solo se pregunta por la clave exacta:</text>
+<text x="540" y="230" class="t t-s t-m" text-anchor="start">no hay «todos los carritos con Capuchino»</text>
+<text x="540" y="246" class="t t-s t-m" text-anchor="start">sin un índice hecho a mano.</text>
+<rect x="20" y="284" width="820" height="164" rx="6" class="caja" />
+<text x="34" y="306" class="t t-s t-b" text-anchor="start">El equivalente relacional</text>
+<text x="34" y="324" class="t t-s t-m" text-anchor="start">una tabla carrito_items y una tarea que limpia a mano</text>
+<text x="50" y="352" class="t t-xs t-b t-mono" text-anchor="start">cliente_id</text>
+<text x="150" y="352" class="t t-xs t-b t-mono" text-anchor="start">producto_id</text>
+<text x="260" y="352" class="t t-xs t-b t-mono" text-anchor="start">cantidad</text>
+<text x="360" y="352" class="t t-xs t-b t-mono" text-anchor="start">agregado_en</text>
+<rect x="34" y="360" width="520" height="22" rx="6" class="caja" />
+<text x="50" y="375" class="t t-s t-mono" text-anchor="start">15</text>
+<text x="150" y="375" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="260" y="375" class="t t-s t-mono" text-anchor="start">2</text>
+<text x="360" y="375" class="t t-s t-mono" text-anchor="start">2026-04-02 08:15</text>
+<rect x="34" y="384" width="520" height="22" rx="6" class="caja" />
+<text x="50" y="399" class="t t-s t-mono" text-anchor="start">15</text>
+<text x="150" y="399" class="t t-s t-mono" text-anchor="start">13</text>
+<text x="260" y="399" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="360" y="399" class="t t-s t-mono" text-anchor="start">2026-04-02 08:16</text>
+<text x="580" y="352" class="t t-s t-mono" text-anchor="start">DELETE FROM carrito_items</text>
+<text x="580" y="368" class="t t-s t-mono" text-anchor="start">WHERE agregado_en &lt; ayer;</text>
+<text x="580" y="392" class="t t-s" text-anchor="start">Más flexible para consultar,</text>
+<text x="580" y="408" class="t t-s" text-anchor="start">más caro por cada cambio.</text>
+<text x="580" y="432" class="t t-xs t-m" text-anchor="start">(la tabla es un ejemplo del texto)</text>
+</svg></div><figcaption><b>El carrito como un hash de Redis.</b> A la izquierda, la clave <code>carrito:15</code>. En el centro, el hash con dos campos: el producto 3 con cantidad 2 y el producto 13 con cantidad 1. A la derecha, los comandos que cambian el hash (<code>HSET</code>, <code>HINCRBY</code>, <code>HDEL</code>) y el reloj de <code>EXPIRE</code>, que cuenta hacia atrás desde 86.400 segundos y borra la clave al llegar a cero. Abajo, la tabla relacional equivalente, con una fila por producto y una tarea que borra los carritos viejos.</figcaption></figure><div class="prose"><p>Tres propiedades lo hacen mejor que una tabla para este caso. Cada comando es <b>atómico</b> (<i>atomic</i>): <code>HINCRBY</code> suma sin que otro cliente pueda intercalarse entre la lectura y la escritura (el mismo problema que el <code>contador++</code> del <a href="https://aaramirez.github.io/sistemas-operativos/06-sincronizacion.html" target="_blank" rel="noopener">curso de sistemas operativos</a>, resuelto dentro del servidor, que ejecuta los comandos de uno en uno). El <b>tiempo de vida</b> (<i>time to live</i>, TTL) borra los carritos abandonados sin una tarea de limpieza. La lectura es una sola operación en memoria.</p><p>El precio también se paga. No hay <code>WHERE</code>: si mañana quieres «todos los carritos que contienen un Capuchino», tienes que haber guardado además un índice a mano (un conjunto <code>con_producto:3</code> con los clientes), o recorrer todas las claves. Una transacción de Redis (<code>MULTI</code> y <code>EXEC</code>) agrupa comandos para ejecutarlos juntos, pero no se deshace sola si uno falla: no es el <code>ROLLBACK</code> que conoces. Y como todo vive en memoria (<i>RAM</i>, memoria de acceso aleatorio), el volumen que cabe lo fija su tamaño. Redis también se usa mucho como <b>caché</b> delante de una base relacional: eso está en <a href="https://aaramirez.github.io/backend/10-caches-y-segundo-plano.html" target="_blank" rel="noopener">Backend y APIs</a>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El carrito de la cafetería en un hash de Redis simulado</h3></div><p>Vas a repetir los comandos del carrito con <code>fakeredis</code>, un paquete de Python que se comporta como un servidor Redis en memoria. Usa el mismo entorno virtual de la práctica anterior (si abriste otra terminal, actívalo de nuevo). Guarda el programa como <code>carrito_redis.py</code> en la carpeta <code>bd</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import fakeredis</span>
+<span class="ln"></span>
+<span class="ln">r = fakeredis.FakeRedis(decode_responses=True)</span>
+<span class="ln">clave = "carrito:15"                      # el carrito de la cliente 15</span>
+<span class="ln"></span>
+<span class="ln">r.hset(clave, "3", 1)                     # un Capuchino (producto 3)</span>
+<span class="ln">r.hincrby(clave, "3", 1)                  # otro más: ahora son 2</span>
+<span class="ln">r.hset(clave, "13", 1)                    # un Croissant (producto 13)</span>
+<span class="ln">r.expire(clave, 86400)                    # el carrito se borra solo en 24 horas</span>
+<span class="ln"></span>
+<span class="ln">print("carrito:", r.hgetall(clave))</span>
+<span class="ln">print("unidades de Capuchino:", r.hget(clave, "3"))</span>
+<span class="ln">print("segundos de vida (aprox.):", r.ttl(clave))</span>
+<span class="ln"></span>
+<span class="ln">r.hdel(clave, "13")                       # quitó el Croissant</span>
+<span class="ln">print("después de quitar el croissant:", r.hgetall(clave))</span>
+<span class="ln"></span>
+<span class="ln">r.delete(clave)                           # pagó: el carrito ya no existe</span>
+<span class="ln">print("¿existe todavía?", r.exists(clave))</span>
+<span class="ln">print("claves que empiezan con carrito:", r.keys("carrito:*"))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>.venv\Scripts\python carrito_redis.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 carrito_redis.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Lee la primera línea que imprime y compárala con los comandos de arriba.</span></li><li><span>Cambia <code>86400</code> por <code>5</code>, agrega <code>import time</code> y <code>time.sleep(6)</code> antes del primer <code>print</code>, y mira qué devuelve <code>hgetall</code>.</span></li></ol><p><b>Qué observar:</b> que el carrito es <code>{'3': '2', '13': '1'}</code> (Redis guarda los números como texto), que <code>HINCRBY</code> sumó sin leer antes el valor, que el TTL arranca en 86.400 y baja con el tiempo, y que al esperar más que el TTL el carrito aparece vacío sin que nadie lo borre. Nota lo que <b>no</b> hay: ninguna consulta del tipo «dame los carritos con Capuchino».</p></div></section>
+<section><h2>Columnas anchas: Cassandra y las tablas diseñadas para una consulta</h2><div class="prose"><p><b>Apache Cassandra</b> nació en Facebook (Avinash Lakshman y Prashant Malik), se publicó como código abierto en 2008 y es proyecto de Apache desde 2010. Mezcla las ideas de los dos artículos de la sección 1: el modelo de datos de Bigtable y la arquitectura sin jefe de Dynamo. Sus máquinas forman un <b>anillo</b> (<i>ring</i>) en el que todas valen lo mismo, no hay un servidor principal que pueda caerse, y cada dato se guarda en varias máquinas (el <b>factor de replicación</b>, <i>replication factor</i>, típicamente 3). Su lenguaje, <b>CQL</b> (<i>Cassandra Query Language</i>), se parece a SQL a propósito, pero es mucho más restrictivo, y esa restricción es la lección del modelado.</p><p>Una tabla de Cassandra tiene una <b>clave primaria</b> formada por dos partes:</p><ul><li>La <b>clave de partición</b> (<i>partition key</i>) decide en qué máquinas vive la fila: Cassandra calcula una función <i>hash</i> de ella y el resultado señala un lugar del anillo. Todas las filas con la misma clave de partición viven juntas, en la misma <b>partición</b>.</li><li>Las <b>columnas de agrupamiento</b> (<i>clustering columns</i>) ordenan las filas dentro de la partición, en disco, en el orden elegido.</li></ul><p>La consecuencia es una regla dura: <b>toda consulta debe dar la clave de partición completa con igualdad</b>, porque es lo único que le dice al sistema a qué máquinas ir. Sin ella, Cassandra tendría que preguntar a todas, y por eso rechaza la consulta (o te deja forzarla con <code>ALLOW FILTERING</code>, que es lo mismo que decir «sé que será lenta»). No hay <code>JOIN</code>, no hay subconsultas y las agregaciones solo son razonables dentro de una partición. A cambio, leer una partición es leer un tramo contiguo ya ordenado, y escribir es muy barato: las escrituras se acumulan en memoria y en un registro de confirmación, y se vuelcan en archivos ordenados, el árbol <b>LSM</b> (<i>Log-Structured Merge</i>) del <a href="09-almacenamiento-e-indices.html">capítulo 9</a>.</p><p>La pregunta «los últimos pedidos de un cliente» muestra el método. En SQL se hace con un índice sobre <code>cliente_id</code>; en Cassandra se diseña <b>la tabla para la consulta</b>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">CREATE TABLE pedidos_por_cliente (</span>
+<span class="ln">  cliente_id  int,</span>
+<span class="ln">  fecha       timestamp,</span>
+<span class="ln">  pedido_id   int,</span>
+<span class="ln">  sucursal_id int,</span>
+<span class="ln">  estado      text,</span>
+<span class="ln">  total       decimal,</span>
+<span class="ln">  PRIMARY KEY ((cliente_id), fecha, pedido_id)</span>
+<span class="ln">) WITH CLUSTERING ORDER BY (fecha DESC, pedido_id DESC);</span>
+<span class="ln"></span>
+<span class="ln">SELECT fecha, pedido_id, total FROM pedidos_por_cliente</span>
+<span class="ln">WHERE cliente_id = 15 LIMIT 5;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La clave de partición es <code>cliente_id</code> (los dobles paréntesis la delimitan), la columna de agrupamiento es <code>fecha</code> en orden <b>descendente</b> y <code>pedido_id</code> desempata dos pedidos del mismo instante. La partición de la cliente 15 contiene sus 44 pedidos, el más reciente primero, de modo que <code>LIMIT 5</code> lee las cinco primeras filas del tramo, sin ordenar nada: ya están ordenadas.</p></div><figure class="fig fig-esquema" id="13-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:720px" role="img" aria-label="Una partición de Cassandra. A la izquierda, un anillo con cuatro máquinas; la clave de partición cliente_id igual a 15 pasa por una función hash y apunta a una posición del anillo atendida por tres máquinas, el factor de replicación. A la derecha, la partición de esa clave: una lista de filas ordenadas por fecha descendente, desde el pedido 2800 del 31 de marzo hasta el pedido 1025 del 2 de enero, con la consulta LIMIT 5 marcando las cinco primeras." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f134-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f134-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f134-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f134-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f134-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f134-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f134-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DE LA CLAVE DE PARTICIÓN AL TRAMO ORDENADO DE DISCO</text>
+<circle cx="190" cy="230" r="110" class="caja" style="fill:none"/>
+<circle cx="190.0" cy="120.0" r="24" class="caja" />
+<text x="190.0" y="124.0" class="t t-s t-b" text-anchor="middle">nodo A</text>
+<circle cx="300.0" cy="230.0" r="24" class="c-red" />
+<text x="300.0" y="234.0" class="t t-s t-b" text-anchor="middle">nodo B</text>
+<circle cx="190.0" cy="340.0" r="24" class="c-red" />
+<text x="190.0" y="344.0" class="t t-s t-b" text-anchor="middle">nodo C</text>
+<circle cx="80.0" cy="230.0" r="24" class="c-red" />
+<text x="80.0" y="234.0" class="t t-s t-b" text-anchor="middle">nodo D</text>
+<rect x="100" y="40" width="180" height="34" rx="6" class="c-red" />
+<text x="190" y="55" class="t t-s t-b t-mono" text-anchor="middle">cliente_id = 15</text>
+<text x="190" y="69" class="t t-xs t-m" text-anchor="middle">clave de partición</text>
+<line x1="190" y1="74" x2="190" y2="94" class="ln s-red" marker-end="url(#f134-red)" />
+<text x="200" y="90" class="t t-xs t-m" text-anchor="start">hash</text>
+<text x="190" y="224" class="t t-s t-b" text-anchor="middle">anillo</text>
+<text x="190" y="240" class="t t-xs t-m" text-anchor="middle">factor de replicación = 3</text>
+<text x="190" y="384" class="t t-s" text-anchor="middle">la fila vive en B, C y D;</text>
+<text x="190" y="400" class="t t-s" text-anchor="middle">cualquiera puede contestar</text>
+<rect x="420" y="40" width="420" height="34" rx="6" class="c-red" />
+<text x="434" y="55" class="t t-s t-b" text-anchor="start">pedidos_por_cliente · partición cliente_id = 15</text>
+<text x="434" y="69" class="t t-xs t-m" text-anchor="start">CLUSTERING ORDER BY (fecha DESC, pedido_id DESC)</text>
+<text x="434" y="96" class="t t-xs t-m" text-anchor="start">fecha</text>
+<text x="580" y="96" class="t t-xs t-m" text-anchor="start">pedido</text>
+<text x="670" y="96" class="t t-xs t-m" text-anchor="start">sucursal</text>
+<text x="826" y="96" class="t t-xs t-m" text-anchor="end">total</text>
+<rect x="420" y="104" width="420" height="26" rx="6" class="c-red" />
+<text x="434" y="121" class="t t-s t-mono" text-anchor="start">2026-03-31 15:10</text>
+<text x="580" y="121" class="t t-s t-mono" text-anchor="start">2800</text>
+<text x="670" y="121" class="t t-s t-mono" text-anchor="start">4</text>
+<text x="826" y="121" class="t t-s t-mono" text-anchor="end">2,25</text>
+<rect x="420" y="134" width="420" height="26" rx="6" class="c-red" />
+<text x="434" y="151" class="t t-s t-mono" text-anchor="start">2026-03-30 07:35</text>
+<text x="580" y="151" class="t t-s t-mono" text-anchor="start">2770</text>
+<text x="670" y="151" class="t t-s t-mono" text-anchor="start">3</text>
+<text x="826" y="151" class="t t-s t-mono" text-anchor="end">5,75</text>
+<rect x="420" y="164" width="420" height="26" rx="6" class="c-red" />
+<text x="434" y="181" class="t t-s t-mono" text-anchor="start">2026-03-29 10:55</text>
+<text x="580" y="181" class="t t-s t-mono" text-anchor="start">2756</text>
+<text x="670" y="181" class="t t-s t-mono" text-anchor="start">5</text>
+<text x="826" y="181" class="t t-s t-mono" text-anchor="end">5,25</text>
+<rect x="420" y="194" width="420" height="26" rx="6" class="c-red" />
+<text x="434" y="211" class="t t-s t-mono" text-anchor="start">2026-03-28 09:02</text>
+<text x="580" y="211" class="t t-s t-mono" text-anchor="start">2730</text>
+<text x="670" y="211" class="t t-s t-mono" text-anchor="start">5</text>
+<text x="826" y="211" class="t t-s t-mono" text-anchor="end">5,50</text>
+<rect x="420" y="224" width="420" height="26" rx="6" class="c-red" />
+<text x="434" y="241" class="t t-s t-mono" text-anchor="start">2026-03-27 07:38</text>
+<text x="580" y="241" class="t t-s t-mono" text-anchor="start">2701</text>
+<text x="670" y="241" class="t t-s t-mono" text-anchor="start">2</text>
+<text x="826" y="241" class="t t-s t-mono" text-anchor="end">7,25</text>
+<rect x="420" y="254" width="420" height="26" rx="6" class="caja" />
+<text x="434" y="271" class="t t-s t-mono" text-anchor="start">2026-03-24 09:11</text>
+<text x="580" y="271" class="t t-s t-mono" text-anchor="start">2632</text>
+<text x="670" y="271" class="t t-s t-mono" text-anchor="start">1</text>
+<text x="826" y="271" class="t t-s t-mono" text-anchor="end">3,50</text>
+<rect x="420" y="284" width="420" height="26" rx="6" class="caja" />
+<text x="434" y="301" class="t t-s t-mono" text-anchor="start">...</text>
+<text x="580" y="301" class="t t-s t-mono" text-anchor="start">...</text>
+<text x="670" y="301" class="t t-s t-mono" text-anchor="start">...</text>
+<text x="826" y="301" class="t t-s t-mono" text-anchor="end">...</text>
+<rect x="420" y="314" width="420" height="26" rx="6" class="caja" />
+<text x="434" y="331" class="t t-s t-mono" text-anchor="start">2026-01-02 09:50</text>
+<text x="580" y="331" class="t t-s t-mono" text-anchor="start">1025</text>
+<text x="670" y="331" class="t t-s t-mono" text-anchor="start">2</text>
+<text x="826" y="331" class="t t-s t-mono" text-anchor="end">...</text>
+<path d="M412 104 L402 104 L402 250 L412 250" class="ln s-red" style="fill:none" />
+<text x="396" y="182" class="t t-s t-b" text-anchor="end">LIMIT 5</text>
+<text x="396" y="198" class="t t-xs t-m" text-anchor="end">lee 5 filas</text>
+<text x="420" y="352" class="t t-s" text-anchor="start">44 filas en total (43 pagados y 1 anulado).</text>
+<text x="420" y="370" class="t t-s" text-anchor="start">Ya están ordenadas: no hay que ordenar nada.</text>
+<text x="420" y="394" class="t t-s t-m" text-anchor="start">La consulta por sucursal necesitaría otra tabla,</text>
+<text x="420" y="410" class="t t-s t-m" text-anchor="start">con sucursal_id como clave de partición.</text>
+</svg></div><figcaption><b>Una partición de Cassandra.</b> A la izquierda, un anillo con cuatro máquinas; la clave de partición <code>cliente_id = 15</code> pasa por una función hash y apunta a una posición del anillo, atendida por tres máquinas (el factor de replicación). A la derecha, la partición de esa clave: una lista de filas ordenadas por <code>fecha</code> descendente (pedido 2800 del 31 de marzo, 2770 del 30 de marzo, y así hasta el pedido 1025 del 2 de enero), con la consulta <code>LIMIT 5</code> marcando las cinco primeras.</figcaption></figure><div class="prose"><p>El precio es que <b>cada consulta nueva pide su propia tabla</b>. «Las ventas de una sucursal en un día» necesita otra, con <code>(sucursal_id, dia)</code> como clave de partición; «los productos de una categoría en orden alfabético», otra más. Los mismos datos se guardan varias veces, cada una ordenada para una pregunta. Es lo contrario de la normalización del capítulo 8, a propósito: el espacio en disco es barato y las lecturas rápidas son lo que se paga. Y la clave de partición no se puede elegir al azar: una partición que crece sin límite (todas las ventas de una sucursal desde que abrió) se vuelve enorme y desigual, y por eso se acostumbra incluir un cubo de tiempo (<i>time bucket</i>), como el día o el mes, en la clave. El laboratorio hace ese ejercicio.</p></div><div class="lab" id="13-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Diseño por consulta: escribe las tres consultas de la app y mira la tabla de Cassandra que necesita cada una</h3></div><p class="hint">Para cada una de las tres consultas, elige las columnas de la clave de partición y las de agrupamiento, con su orden. El laboratorio revisa si Cassandra podría contestar la consulta con esa tabla y, si sí, dibuja cómo quedaría la partición con datos reales de la cafetería. Prueba una clave de partición que no coincide con la igualdad de la consulta y lee el motivo del rechazo.</p><style>
+[id="13-lab-2"] .c13l2-q{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+[id="13-lab-2"] .c13l2-q button{text-align:left}
+[id="13-lab-2"] .c13l2-q button[aria-pressed="true"]{background:var(--accent);color:var(--card);border-color:var(--accent)}
+[id="13-lab-2"] .c13l2-est{font:700 .8rem var(--f-mono);margin-left:6px}
+[id="13-lab-2"] .c13l2-cql{font:500 .8rem/1.5 var(--f-mono);background:var(--paper);border-radius:8px;padding:8px 10px;margin:0 0 8px;white-space:pre;overflow-x:auto}
+[id="13-lab-2"] .c13l2-cql b{color:var(--accent)}
+[id="13-lab-2"] .c13l2-ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-bottom:8px}
+[id="13-lab-2"] .c13l2-ctl fieldset{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:0;min-width:0}
+[id="13-lab-2"] .c13l2-ctl legend{font:700 .74rem var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 4px}
+[id="13-lab-2"] .c13l2-ctl label{display:flex;gap:6px;align-items:center;font:500 .84rem var(--f-mono);margin:2px 0;cursor:pointer}
+[id="13-lab-2"] .c13l2-ctl select{width:100%;margin:2px 0}
+[id="13-lab-2"] .c13l2-caja{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);margin-bottom:8px;min-width:0}
+[id="13-lab-2"] .c13l2-caja.ok{border-color:var(--good)}
+[id="13-lab-2"] .c13l2-caja.mal{border-color:var(--warm)}
+[id="13-lab-2"] .c13l2-caja h4{margin:0 0 4px;font:700 .76rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="13-lab-2"] .c13l2-t{border-collapse:collapse;font:500 .78rem var(--f-mono);width:max-content;min-width:100%}
+[id="13-lab-2"] .c13l2-t th,[id="13-lab-2"] .c13l2-t td{padding:2px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+[id="13-lab-2"] .c13l2-t th{color:var(--muted);font-weight:600}
+[id="13-lab-2"] .c13l2-t td.k{background:var(--accent-soft)}
+[id="13-lab-2"] .c13l2-t th.k{color:var(--accent)}
+[id="13-lab-2"] .c13l2-sc{overflow-x:auto;max-width:100%}
+</style>
+<div class="c13l2-q" id="c13l2-q" role="group" aria-label="Consulta de la aplicación"></div>
+<div class="c13l2-caja" id="c13l2-cons"><h4>La consulta de la aplicación</h4><div class="c13l2-cql" id="c13l2-cqlq"></div></div>
+<div class="c13l2-ctl">
+  <fieldset><legend>Clave de partición</legend><div id="c13l2-part"></div></fieldset>
+  <fieldset><legend>Columnas de agrupamiento (en orden)</legend>
+    <select id="c13l2-c1" aria-label="Primera columna de agrupamiento"></select>
+    <select id="c13l2-c2" aria-label="Segunda columna de agrupamiento"></select>
+    <select id="c13l2-c3" aria-label="Tercera columna de agrupamiento"></select>
+  </fieldset>
+  <fieldset><legend>Orden en disco</legend>
+    <select id="c13l2-dir" aria-label="Orden de las columnas de agrupamiento"><option value="ASC">ASC (de menor a mayor)</option><option value="DESC">DESC (de mayor a menor)</option></select>
+  </fieldset>
+</div>
+<div class="btns"><button type="button" id="c13l2-sol">Mostrar un diseño que funciona</button><button type="button" id="c13l2-reset">Volver a diseñar desde la entidad</button></div>
+<div class="c13l2-caja" id="c13l2-tab"><h4>La tabla que estás diseñando</h4><div class="c13l2-cql" id="c13l2-cqlt"></div></div>
+<div class="c13l2-caja" id="c13l2-par"><h4>Así quedaría la partición</h4><div class="c13l2-sc" id="c13l2-rows"></div></div>
+<div class="readout texto" id="c13l2-out" aria-live="polite"></div>
+<p class="hint">Cada consulta tiene su tabla: al terminar las tres, los mismos pedidos y productos quedan guardados tres veces, cada vez ordenados para una pregunta distinta. El simulador aplica las reglas de CQL de Cassandra 4: toda la clave de partición con igualdad, las columnas de agrupamiento en orden y sin saltarse ninguna, y el orden solo según el de la tabla (o su inverso).</p></div><div class="caso"><b>Un caso real</b><p>Un servicio de mensajería de una red social guarda los mensajes de cada conversación en una tabla de Cassandra, con el identificador de la conversación como clave de partición y el instante, descendente, como agrupamiento: abrir una conversación es leer el comienzo de una partición. Cuando una conversación muy activa acumuló años de mensajes, su partición se volvió enorme y la latencia empeoró, así que el equipo agregó un cubo de tiempo a la clave. La clave de partición se elige al diseñar y es difícil de cambiar después.</p></div></section>
+<section><h2>Grafos: nodos, aristas y consultas de caminos con Cypher</h2><div class="prose"><p>Algunos datos son, ante todo, <b>relaciones</b>: quién conoce a quién, qué cliente compró qué, por qué avenidas se llega de un barrio a otro. Una <b>base de grafos</b> (<i>graph database</i>) guarda el dato como lo dibujarías en una servilleta. En el modelo de <b>grafo de propiedades</b> (<i>property graph</i>), que es el más usado, hay <b>nodos</b> (<i>nodes</i>) con etiquetas y propiedades (<code>:Cliente {id: 30}</code>) y <b>relaciones</b> (<i>relationships</i>, o aristas) dirigidas, con tipo y propiedades (<code>:COMPRO</code>). Las ideas de grafos como objeto matemático (vértices, aristas, caminos) están en el curso de <a href="https://aaramirez.github.io/matematicas-discretas/temario.html" target="_blank" rel="noopener">Matemáticas discretas</a>; aquí interesa guardarlos y recorrerlos.</p><p>El grafo de la cafetería que sirve de ejemplo une clientes con productos: <code>(:Cliente)-[:COMPRO]-&gt;(:Producto)</code>. Hay un nodo por cada cliente y por cada producto y una arista por cada pareja que compró (en un pedido pagado). Con los datos de la base son 81 nodos (60 clientes y 21 productos) y 650 aristas. El lenguaje de consulta más difundido es <b>Cypher</b>, el lenguaje de Neo4j (2007; Cypher apareció hacia 2011), y su idea es dibujar el patrón en texto, con paréntesis para los nodos y flechas para las relaciones:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">MATCH (yo:Cliente {id: 30})-[:COMPRO]-&gt;(:Producto)&lt;-[:COMPRO]-(otro:Cliente)-[:COMPRO]-&gt;(nuevo:Producto)</span>
+<span class="ln">WHERE otro &lt;&gt; yo AND NOT (yo)-[:COMPRO]-&gt;(nuevo)</span>
+<span class="ln">RETURN nuevo.nombre AS producto, count(DISTINCT otro) AS clientes</span>
+<span class="ln">ORDER BY clientes DESC, producto</span>
+<span class="ln">LIMIT 5</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Se lee de izquierda a derecha como una frase: «yo compré un producto; otro cliente compró el mismo producto; ese otro cliente compró algo nuevo para mí». Es un camino de tres saltos, y la respuesta son los productos que más compran los clientes que se parecen a mí, que es la base de un «también te puede gustar».</p></div><figure class="fig fig-esquema" id="13-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:720px" role="img" aria-label="El camino de tres saltos de la consulta de recomendación. De izquierda a derecha cuatro columnas: el cliente 30, los productos que compró (Americano, Brownie, Café frío y Latte), otros clientes que compraron lo mismo (el cliente 2 y el cliente 36) y los productos nuevos para el cliente 30 (Capuchino y Croissant). La flecha resaltada recorre cliente 30, Americano, cliente 2 y Capuchino: el Capuchino es una recomendación. Solo se dibujan algunas aristas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f135-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f135-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f135-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f135-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f135-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f135-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f135-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">UN CAMINO DE TRES SALTOS: YO → PRODUCTO → OTRO CLIENTE → PRODUCTO NUEVO</text>
+<text x="100" y="52" class="t t-xs t-b t-m" text-anchor="middle">YO</text>
+<text x="330" y="52" class="t t-xs t-b t-m" text-anchor="middle">LO QUE COMPRÉ</text>
+<text x="560" y="52" class="t t-xs t-b t-m" text-anchor="middle">OTROS CLIENTES</text>
+<text x="770" y="52" class="t t-xs t-b t-m" text-anchor="middle">NUEVO PARA MÍ</text>
+<line x1="122" y1="200" x2="294" y2="110" class="ln s-enl" marker-end="url(#f135-enl)" />
+<line x1="122" y1="200" x2="294" y2="170" class="ln s-enl" marker-end="url(#f135-enl)" />
+<line x1="122" y1="200" x2="294" y2="230" class="ln s-enl" marker-end="url(#f135-enl)" />
+<line x1="122" y1="200" x2="294" y2="290" class="ln s-enl" marker-end="url(#f135-enl)" />
+<line x1="536" y1="120" x2="366" y2="110" class="ln s-enl ln-d" />
+<line x1="536" y1="120" x2="366" y2="290" class="ln s-enl ln-d" />
+<line x1="536" y1="270" x2="366" y2="230" class="ln s-enl ln-d" />
+<line x1="536" y1="270" x2="366" y2="170" class="ln s-enl ln-d" />
+<line x1="584" y1="120" x2="734" y2="120" class="ln s-enl" marker-end="url(#f135-enl)" />
+<line x1="584" y1="120" x2="734" y2="270" class="ln s-enl" marker-end="url(#f135-enl)" />
+<line x1="584" y1="270" x2="734" y2="120" class="ln s-enl" marker-end="url(#f135-enl)" />
+<line x1="584" y1="270" x2="734" y2="270" class="ln s-enl" marker-end="url(#f135-enl)" />
+<line x1="122" y1="196" x2="294" y2="114" class="ln s-warm" marker-end="url(#f135-warm)" style="stroke-width:2.2"/>
+<line x1="536" y1="117" x2="366" y2="113" class="ln s-warm" marker-end="url(#f135-warm)" style="stroke-width:2.2"/>
+<line x1="584" y1="117" x2="734" y2="117" class="ln s-warm" marker-end="url(#f135-warm)" style="stroke-width:2.2"/>
+<circle cx="100" cy="200" r="22" class="c-enl" />
+<text x="100" y="204" class="t t-s t-b" text-anchor="middle">C 30</text>
+<rect x="294" y="96" width="72" height="28" rx="6" class="caja" />
+<text x="330" y="114" class="t t-s" text-anchor="middle">Americano</text>
+<rect x="294" y="156" width="72" height="28" rx="6" class="caja" />
+<text x="330" y="174" class="t t-s" text-anchor="middle">Brownie</text>
+<rect x="294" y="216" width="72" height="28" rx="6" class="caja" />
+<text x="330" y="234" class="t t-s" text-anchor="middle">Café frío</text>
+<rect x="294" y="276" width="72" height="28" rx="6" class="caja" />
+<text x="330" y="294" class="t t-s" text-anchor="middle">Latte</text>
+<circle cx="560" cy="120" r="24" class="c-enl" />
+<text x="560" y="124" class="t t-s t-b" text-anchor="middle">C 2</text>
+<circle cx="560" cy="270" r="24" class="c-enl" />
+<text x="560" y="274" class="t t-s t-b" text-anchor="middle">C 36</text>
+<rect x="734" y="106" width="72" height="28" rx="6" class="c-fis" />
+<text x="770" y="124" class="t t-s t-b" text-anchor="middle">Capuchino</text>
+<rect x="734" y="256" width="72" height="28" rx="6" class="caja" />
+<text x="770" y="274" class="t t-s" text-anchor="middle">Croissant</text>
+<text x="20" y="344" class="t t-s" text-anchor="start">Cada flecha es un [:COMPRO]. La línea gruesa es un camino que cumple el patrón:</text>
+<text x="20" y="362" class="t t-s t-mono" text-anchor="start">(yo)-[:COMPRO]-&gt;(Americano)&lt;-[:COMPRO]-(C 2)-[:COMPRO]-&gt;(Capuchino).</text>
+<text x="20" y="386" class="t t-s t-m" text-anchor="start">Las líneas punteadas son compras de otros clientes de lo mismo que yo compré; para cada producto nuevo,</text>
+<text x="20" y="402" class="t t-s t-m" text-anchor="start">la consulta cuenta cuántos clientes distintos lo compraron (en la base: Capuchino 44, Croissant 40).</text>
+</svg></div><figcaption><b>El camino de tres saltos de la consulta.</b> Cuatro nodos de producto a la derecha y a la izquierda, y clientes en el medio. El cliente 30 (a la izquierda) está unido a Americano, Brownie, Café frío y Latte. Un segundo cliente, que compró Americano, está unido también al Capuchino. La flecha resaltada recorre cliente 30, Americano, el otro cliente y Capuchino: el Capuchino es una recomendación.</figcaption></figure><div class="prose"><p>El equivalente en SQL se escribe con tres <code>JOIN</code> de la misma tabla de compras consigo misma, y vale la pena verlo completo porque pone en evidencia el costo:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">WITH compras AS (</span>
+<span class="ln">  SELECT DISTINCT p.cliente_id, d.producto_id</span>
+<span class="ln">  FROM pedidos p JOIN detalle_pedido d ON d.pedido_id = p.id</span>
+<span class="ln">  WHERE p.estado = 'pagado' AND p.cliente_id IS NOT NULL)</span>
+<span class="ln">SELECT pr.nombre, COUNT(DISTINCT otro.cliente_id) AS clientes</span>
+<span class="ln">FROM compras yo</span>
+<span class="ln">JOIN compras otro ON otro.producto_id = yo.producto_id AND otro.cliente_id &lt;&gt; yo.cliente_id</span>
+<span class="ln">JOIN compras nuevo ON nuevo.cliente_id = otro.cliente_id</span>
+<span class="ln">JOIN productos pr ON pr.id = nuevo.producto_id</span>
+<span class="ln">WHERE yo.cliente_id = 30</span>
+<span class="ln">  AND nuevo.producto_id NOT IN (SELECT producto_id FROM compras WHERE cliente_id = 30)</span>
+<span class="ln">GROUP BY pr.id</span>
+<span class="ln">ORDER BY clientes DESC, pr.nombre</span>
+<span class="ln">LIMIT 5;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con esta base, las dos consultas devuelven lo mismo: el Capuchino (44 clientes parecidos), el Croissant (40), el Espresso (38), el Sándwich de pavo (33) y la Empanada de queso (32). Si quitas el <code>DISTINCT</code> del <code>COUNT</code>, los números se inflan: es el «agregado que se multiplica» del capítulo 4, porque cada cliente parecido aparece una vez por cada producto que compartes con él. Compruébalo en el laboratorio, donde el mismo resultado sale de una búsqueda de caminos en JavaScript y de SQL real ejecutado en SQLite.</p></div><div class="lab" id="13-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Grafo de clientes: busca quién compró lo mismo que tú con una consulta de caminos y con el SQL equivalente</h3></div><p class="hint">Elige un cliente. A la izquierda, el laboratorio recorre el grafo <code>(:Cliente)-[:COMPRO]-&gt;(:Producto)</code> en JavaScript, como lo haría Cypher, y a la derecha ejecuta en SQLite el SQL equivalente sobre la base de las cafeterías. Comprueba que los dos resultados coinciden, mira cuántos clientes y caminos toca el recorrido y desmarca el <code>DISTINCT</code> para ver cómo se inflan los conteos. El cliente 15 compró los 21 productos: no hay nada que recomendarle.</p><style>
+[id="13-lab-3"] .c13l3-top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:4px 0 8px;font:600 .86rem var(--f-display)}
+[id="13-lab-3"] .c13l3-top select{max-width:100%}
+[id="13-lab-3"] .c13l3-top label.c{display:flex;gap:6px;align-items:center;font-weight:500;cursor:pointer}
+[id="13-lab-3"] .c13l3-par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px}
+[id="13-lab-3"] .c13l3-m{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);min-width:0}
+[id="13-lab-3"] .c13l3-m h4{margin:0 0 6px;font:700 .76rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="13-lab-3"] .c13l3-cy{font:500 .76rem/1.5 var(--f-mono);font-variant-ligatures:none;background:var(--paper);border-radius:8px;padding:6px 8px;margin:0 0 8px;white-space:pre;overflow-x:auto}
+[id="13-lab-3"] .c13l3-m .bd-editor{min-height:13.5rem;font-size:.76rem}
+[id="13-lab-3"] .c13l3-sal{display:grid;grid-template-columns:minmax(5rem,9rem) 1fr 2.5rem;gap:6px;align-items:center;font:500 .8rem var(--f-display);margin:2px 0}
+[id="13-lab-3"] .c13l3-sal div{height:12px;background:var(--paper);border-radius:3px;overflow:hidden}
+[id="13-lab-3"] .c13l3-sal i{display:block;height:100%;background:var(--accent)}
+[id="13-lab-3"] .c13l3-sal span:last-child{font-family:var(--f-mono);text-align:right}
+[id="13-lab-3"] .c13l3-saltos{font:500 .8rem var(--f-display);color:var(--muted);margin:6px 0}
+[id="13-lab-3"] .c13l3-saltos b{color:var(--ink);font-family:var(--f-mono)}
+</style>
+<div class="c13l3-top">
+  <label>Cliente <select id="c13l3-cli" aria-label="Cliente"></select></label>
+  <label class="c"><input type="checkbox" id="c13l3-dis" checked> contar clientes distintos (<code>DISTINCT</code>)</label>
+</div>
+<div class="btns"><button type="button" class="primary" id="c13l3-run">Ejecutar los dos</button><button type="button" id="c13l3-reset">Volver a empezar</button></div>
+<div class="c13l3-par">
+  <div class="c13l3-m">
+    <h4>Camino en el grafo (simulado en JavaScript)</h4>
+    <pre class="c13l3-cy" id="c13l3-cy"></pre>
+    <div class="c13l3-saltos" id="c13l3-saltos"></div>
+    <div id="c13l3-js"></div>
+  </div>
+  <div class="c13l3-m">
+    <h4>SQL equivalente (SQLite, dentro de tu navegador)</h4>
+    <textarea class="bd-editor" id="c13l3-sql" wrap="off" spellcheck="false" aria-label="Consulta SQL"></textarea>
+    <div id="c13l3-res"></div>
+  </div>
+</div>
+<div class="readout texto" id="c13l3-out" aria-live="polite"><span>Elige un cliente y pulsa «Ejecutar los dos»: la primera vez se descarga SQLite (unos 700 KB).</span></div>
+<p class="hint">La consulta Cypher del recuadro no se ejecuta en un motor de grafos: el laboratorio recorre el mismo patrón en JavaScript sobre las compras de pedidos pagados (650 aristas). El SQL sí se ejecuta de verdad sobre la base de la cafetería, y puedes editarlo. Con 58 clientes que compran, gana lo más vendido; un recomendador real pesaría más a los clientes más parecidos.</p></div><div class="prose"><p>¿Cuándo gana el grafo? Con tres saltos fijos, SQL funciona bien. La ventaja aparece cuando el <b>número de saltos no se conoce</b> («los clientes a distancia de hasta seis relaciones», «el camino más corto entre dos nodos») y la red es densa: una base de grafos guarda en cada nodo apuntadores directos a sus vecinos, así que seguir una relación no depende del tamaño total de la base, mientras que un <code>JOIN</code> busca en un índice en cada paso. Los usos típicos son las redes sociales, el fraude (anillos de cuentas conectadas) y las rutas. El organigrama de la cafetería es un grafo, y un <code>WITH RECURSIVE</code> lo recorre sin problemas (<a href="05-sql-avanzado.html">capítulo 5</a>): para un árbol de pocos niveles no hace falta una base nueva. El SQL también se movió hacia aquí: el estándar de 2023 incorporó consultas sobre grafos de propiedades (SQL/PGQ, <i>SQL Property Graph Queries</i>) y en 2024 se publicó <b>GQL</b> (<i>Graph Query Language</i>, ISO/IEC 39075), un lenguaje de grafos estándar inspirado en Cypher.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>El grafo de compras con NetworkX: la misma recomendación sin escribir un JOIN</h3></div><p>Vas a construir el grafo de clientes y productos a partir de tu base y a recorrerlo en tres saltos con <code>networkx</code>, una biblioteca de Python para grafos. Es el mismo recorrido de la consulta Cypher, escrito con bucles. Usa el entorno de la primera práctica del capítulo. Guarda el programa como <code>grafo_compras.py</code> en la carpeta <code>bd</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sqlite3</span>
+<span class="ln">from collections import Counter</span>
+<span class="ln"></span>
+<span class="ln">import networkx as nx</span>
+<span class="ln"></span>
+<span class="ln">db = sqlite3.connect("cafeteria.db")</span>
+<span class="ln">G = nx.Graph()</span>
+<span class="ln">for cliente_id, nombre in db.execute("SELECT id, nombre FROM clientes"):</span>
+<span class="ln">    G.add_node(("cliente", cliente_id), nombre=nombre)</span>
+<span class="ln">for producto_id, nombre in db.execute("SELECT id, nombre FROM productos"):</span>
+<span class="ln">    G.add_node(("producto", producto_id), nombre=nombre)</span>
+<span class="ln"># Una arista (:Cliente)-[:COMPRO]-&gt;(:Producto) por cada pareja que compró en un pedido pagado</span>
+<span class="ln">for cliente_id, producto_id in db.execute("""</span>
+<span class="ln">        SELECT DISTINCT p.cliente_id, d.producto_id</span>
+<span class="ln">        FROM pedidos p JOIN detalle_pedido d ON d.pedido_id = p.id</span>
+<span class="ln">        WHERE p.estado = 'pagado' AND p.cliente_id IS NOT NULL"""):</span>
+<span class="ln">    G.add_edge(("cliente", cliente_id), ("producto", producto_id))</span>
+<span class="ln"></span>
+<span class="ln">print("nodos:", G.number_of_nodes(), "aristas:", G.number_of_edges())</span>
+<span class="ln"></span>
+<span class="ln">yo = ("cliente", 30)</span>
+<span class="ln">mios = set(G[yo])</span>
+<span class="ln">print(f"el cliente {yo[1]} compró:", sorted(G.nodes[p]["nombre"] for p in mios))</span>
+<span class="ln"></span>
+<span class="ln"># Caminos de longitud 3: yo -&gt; producto -&gt; otro cliente -&gt; producto nuevo</span>
+<span class="ln">recomendados = Counter()</span>
+<span class="ln">otros = {o for p in mios for o in G[p]} - {yo}     # clientes que compraron algo de lo mismo</span>
+<span class="ln">for o in otros:</span>
+<span class="ln">    for nuevo in set(G[o]) - mios:</span>
+<span class="ln">        recomendados[nuevo] += 1</span>
+<span class="ln"></span>
+<span class="ln">print(len(otros), "clientes compraron algo de lo mismo")</span>
+<span class="ln">for nodo, n in sorted(recomendados.items(), key=lambda x: (-x[1], G.nodes[x[0]]["nombre"]))[:5]:</span>
+<span class="ln">    print(f'{G.nodes[nodo]["nombre"]:&lt;20} {n} clientes parecidos lo compraron')</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 34 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>.venv\Scripts\python grafo_compras.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 grafo_compras.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Cambia el cliente 30 por el 28 y por el 15 y vuelve a correr.</span></li><li><span>Pega el SQL de esta sección en un editor de SQL (el laboratorio anterior o <code>sqlite3 cafeteria.db</code>) y compara los cinco productos.</span></li></ol><p><b>Qué observar:</b> que el grafo tiene 81 nodos y 650 aristas; que el cliente 30 compró cuatro productos (Americano, Brownie, Café frío y Latte) y que 53 clientes compraron algo de lo mismo; y que el resultado (Capuchino con 44, Croissant con 40, Espresso con 38) es idéntico al del SQL. Con el cliente 15, que compró los 21 productos, no sale ninguna recomendación. También se nota la limitación del ejemplo: con solo 58 clientes que compran, gana siempre lo más vendido; un recomendador real pondría más peso a los clientes más parecidos, no solo contaría.</p></div></section>
+<section><h2>Bases vectoriales, en una sección (cómo se usan en RAG está en Aplicaciones con IA)</h2><div class="prose"><p>Una <b>base vectorial</b> (<i>vector database</i>) guarda <b>vectores</b> (<i>embeddings</i>): listas de cientos o miles de números que un modelo de aprendizaje automático calcula para representar el significado de un texto, una imagen o un producto, de modo que dos cosas parecidas dan vectores cercanos. La consulta no es «dame la fila con <code>id = 3</code>», sino «dame los diez vectores más cercanos a este»: una <b>búsqueda de vecinos más cercanos</b> (<i>nearest neighbor search</i>). En la cafetería serviría para encontrar productos parecidos al Capuchino a partir de su descripción.</p><p>Comparar un vector contra millones es caro, así que se usan índices <b>aproximados</b> que renuncian a la exactitud a cambio de velocidad; el más común es <b>HNSW</b> (<i>Hierarchical Navigable Small World</i>, Malkov y Yashunin), un grafo por capas por el que se navega de lo grueso a lo fino. Hay bases dedicadas (Milvus, Qdrant, Weaviate, Pinecone) y extensiones de las relacionales: <b>pgvector</b> agrega a PostgreSQL un tipo <code>vector</code> y un índice HNSW, y con pocos millones de vectores suele ser la opción más simple, porque el vector vive junto al resto de los datos. Lo que cuenta para elegir: una base vectorial responde a «lo parecido», no a «lo exacto», y su resultado es aproximado. Su uso estrella es recuperar documentos para que un modelo de lenguaje conteste con información propia (RAG, <i>Retrieval-Augmented Generation</i>, generación aumentada por recuperación), que está en <a href="https://aaramirez.github.io/aplicaciones-con-ia/08-rag.html" target="_blank" rel="noopener">Aplicaciones con IA</a>.</p></div></section>
+<section><h2>Consistencia eventual y el teorema CAP en una sección (a fondo en Sistemas distribuidos)</h2><div class="prose"><p>Cuando una base reparte los datos en varias máquinas y guarda copias, surge una pregunta que en una sola máquina no existe: si escribes en una copia y lees de otra un instante después, ¿ves tu cambio? Algunas bases responden «siempre»: cada lectura trae el dato más reciente (<b>consistencia fuerte</b>, <i>strong consistency</i>). Otras responden «tarde o temprano»: las copias <b>convergen</b> si dejan de llegar cambios, pero durante un rato una lectura puede traer el valor viejo (<b>consistencia eventual</b>, <i>eventual consistency</i>). Werner Vogels, de Amazon, popularizó el término en 2008.</p></div><figure class="fig fig-flujo" id="13-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 520" style="min-width:720px" role="img" aria-label="Consistencia eventual con tres copias. Cuatro participantes: la aplicación y las réplicas A, B y C de un carrito. 1, la aplicación escribe Capuchino 2 en la réplica A. 2, A confirma. 3, A avisa a B y a C, pero el mensaje a C tarda. 4, una lectura que cae en C devuelve el carrito viejo. 5, el aviso llega a C. 6, una nueva lectura en C devuelve Capuchino 2. Debajo, la regla del quórum: con tres copias, escribir en dos y leer de dos garantiza ver la última escritura, porque R más W es mayor que N." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f136-apl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-apl"/></marker><marker id="f136-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="f136-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker><marker id="f136-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="f136-fis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-fis"/></marker><marker id="f136-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="f136-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LAS COPIAS CONVERGEN: DURANTE UN RATO UNA LECTURA PUEDE VER EL DATO VIEJO</text>
+<rect x="48" y="40" width="124" height="36" rx="6" class="caja" />
+<text x="110" y="63" class="t t-s t-b" text-anchor="middle">Aplicación</text>
+<line x1="110" y1="76" x2="110" y2="360" class="vida" />
+<rect x="268" y="40" width="124" height="36" rx="6" class="c-red" />
+<text x="330" y="63" class="t t-s t-b" text-anchor="middle">Réplica A</text>
+<line x1="330" y1="76" x2="330" y2="360" class="vida" />
+<rect x="488" y="40" width="124" height="36" rx="6" class="c-red" />
+<text x="550" y="63" class="t t-s t-b" text-anchor="middle">Réplica B</text>
+<line x1="550" y1="76" x2="550" y2="360" class="vida" />
+<rect x="708" y="40" width="124" height="36" rx="6" class="c-red" />
+<text x="770" y="63" class="t t-s t-b" text-anchor="middle">Réplica C</text>
+<line x1="770" y1="76" x2="770" y2="360" class="vida" />
+<line x1="110" y1="110" x2="330" y2="110" class="ln s-apl" marker-end="url(#f136-apl)" style="stroke-width:1.8"/>
+<text x="220.0" y="103" class="t t-s t-b k-apl" text-anchor="middle">① escribe «Capuchino: 2»</text>
+<line x1="330" y1="150" x2="110" y2="150" class="ln s-red" marker-end="url(#f136-red)" style="stroke-width:1.8"/>
+<text x="220.0" y="143" class="t t-s t-b k-red" text-anchor="middle">② confirma (W = 1)</text>
+<line x1="330" y1="190" x2="550" y2="190" class="ln s-enl" marker-end="url(#f136-enl)" style="stroke-width:1.8"/>
+<text x="440.0" y="183" class="t t-s t-b k-enl" text-anchor="middle">③ replica a B</text>
+<line x1="330" y1="222" x2="770" y2="222" class="ln s-warm" marker-end="url(#f136-warm)" style="stroke-width:1.8"/>
+<text x="550.0" y="215" class="t t-s t-b k-warm" text-anchor="middle">③ replica a C (tarda)</text>
+<line x1="110" y1="268" x2="770" y2="268" class="ln s-apl" marker-end="url(#f136-apl)" style="stroke-width:1.8"/>
+<text x="440.0" y="261" class="t t-s t-b k-apl" text-anchor="middle">④ lee el carrito</text>
+<text x="440.0" y="282" class="t t-xs t-m" text-anchor="middle">responde: carrito viejo (vacío)</text>
+<rect x="690" y="296" width="160" height="24" rx="6" class="caja" />
+<text x="770" y="312" class="t t-xs t-m" text-anchor="middle">C todavía no recibió ③</text>
+<line x1="330" y1="344" x2="770" y2="344" class="ln s-warm" marker-end="url(#f136-warm)" style="stroke-width:1.8"/>
+<text x="550.0" y="337" class="t t-s t-b k-warm" text-anchor="middle">⑤ llega el aviso a C</text>
+<line x1="110" y1="386" x2="770" y2="386" class="ln s-apl" marker-end="url(#f136-apl)" style="stroke-width:1.8"/>
+<text x="440.0" y="379" class="t t-s t-b k-apl" text-anchor="middle">⑥ lee de nuevo</text>
+<text x="440.0" y="400" class="t t-xs t-m" text-anchor="middle">responde: Capuchino 2</text>
+<rect x="20" y="420" width="820" height="86" rx="6" class="caja" />
+<text x="34" y="442" class="t t-s t-b" text-anchor="start">La regla del quórum (N copias; se escribe en W y se lee de R)</text>
+<text x="34" y="462" class="t t-s" text-anchor="start">N = 3, W = 2, R = 2  →  R + W = 4 &gt; 3: toda lectura toca al menos una copia que tiene la última escritura.</text>
+<text x="34" y="480" class="t t-s" text-anchor="start">N = 3, W = 1, R = 1  →  R + W = 2 ≤ 3: más rápido, y puede leer una copia que aún no se enteró.</text>
+<text x="34" y="498" class="t t-s t-m" text-anchor="start">La perilla (en Cassandra: ONE, QUORUM, ALL) se gira por operación, según lo que cuesta ver un dato viejo.</text>
+</svg></div><figcaption><b>Consistencia eventual con tres copias.</b> Cuatro participantes: la aplicación y las réplicas A, B y C de un carrito. ① La aplicación escribe «Capuchino: 2» en la réplica A. ② A confirma enseguida. ③ A avisa a B y a C, pero el mensaje a C tarda. ④ Una lectura que cae en C devuelve el carrito viejo. ⑤ El aviso llega a C. ⑥ Una nueva lectura en C devuelve «Capuchino: 2». Debajo, la regla del quórum (<i>quorum</i>: el mínimo de copias que deben participar en una operación): con N = 3 copias, escribir en W = 2 y leer de R = 2 garantiza que la lectura toca al menos una copia con la escritura, porque R + W &gt; N.</figcaption></figure><div class="prose"><p>Cassandra y DynamoDB (el servicio de base clave-valor de Amazon, descendiente de Dynamo) dejan elegir. En Cassandra, cada operación indica cuántas copias deben responder: una (<code>ONE</code>), la mayoría (<code>QUORUM</code>) o todas (<code>ALL</code>). Con tres copias, escribir y leer con <code>QUORUM</code> obliga a que se solapen en al menos una copia, y la lectura ve la última escritura; con <code>ONE</code> y <code>ONE</code> es más rápido y puede devolver un dato viejo. Es una perilla entre rapidez y frescura, y cada operación la gira según lo que le importe: un carrito tolera un dato levemente viejo; el saldo de una cuenta, no.</p><p>El <b>teorema CAP</b> (de <i>Consistency, Availability, Partition tolerance</i>) pone nombre a un límite. Eric Brewer lo planteó como conjetura en 2000 y Seth Gilbert y Nancy Lynch lo demostraron en 2002. Dice que, ante una <b>partición de red</b> (<i>network partition</i>: máquinas que están vivas pero no se pueden hablar), un sistema debe elegir entre ser <b>consistente</b> (<i>consistent</i>: rechaza o espera para no devolver un dato viejo) o <b>disponible</b> (<i>available</i>: contesta siempre, aunque sea con un dato que puede estar desactualizado). La «P» de partición no se elige: las redes fallan. Se suele leer mal como «de tres propiedades, elige dos»: la elección solo existe mientras hay una partición, y el resto del tiempo se puede tener ambas. Una extensión posterior, PACELC (Abadi, 2012), agrega la parte cotidiana: aun sin partición, hay que escoger entre menor latencia y mayor consistencia. El caso célebre de Dynamo es el carrito de compras de Amazon: «agregar al carrito» nunca debe rechazarse, y si dos copias divergen se reúnen con la unión de sus productos (con el defecto de que un producto quitado puede reaparecer). El tratamiento a fondo, con relojes, quórums y consenso, está en el curso de <a href="https://aaramirez.github.io/sistemas-distribuidos/temario.html" target="_blank" rel="noopener">Sistemas distribuidos</a>.</p></div></section>
+<section><h2>Cómo elegir: relacional por defecto, otra familia cuando el patrón de acceso lo pide</h2><div class="prose"><p>Con las cuatro familias a la vista, la regla práctica es la que anuncia el título. <b>Empieza por una base relacional</b>, y PostgreSQL es una elección excelente, por tres razones: el modelo relacional aguanta bien las preguntas que todavía no sabes que te harán (por eso se diseña desde las entidades), las transacciones y las restricciones del capítulo 6 y los siguientes te protegen de errores, y hoy una base relacional bien indexada, con su <code>jsonb</code>, sus vistas y sus extensiones, cubre la mayoría de los casos: un solo servidor potente atiende millones de filas y miles de consultas por segundo. Y el costo oculto de agregar otra base es real: dos sistemas que operar, respaldar, asegurar y mantener sincronizados.</p><p>Otra familia se justifica cuando <b>el patrón de acceso</b> lo pide con claridad:</p><div class="tbl"><table><thead><tr><th>Si lo que necesitas es…</th><th>Considera</th><th>Porque</th></tr></thead><tbody><tr><td>Leer y escribir por una clave, en microsegundos, con vencimiento</td><td>Clave-valor (Redis, Valkey)</td><td>No hay consulta que resolver: solo la clave</td></tr><tr><td>Un documento que se lee y escribe entero, con forma que cambia</td><td>Documentos (MongoDB)</td><td>Una lectura trae todo; el esquema se adapta</td></tr><tr><td>Escribir muchísimo, con disponibilidad en varias regiones</td><td>Columnas anchas (Cassandra)</td><td>Sin jefe, escalan escribiendo; el diseño por consulta lo permite</td></tr><tr><td>Recorrer relaciones de profundidad variable</td><td>Grafos (Neo4j)</td><td>Seguir una relación no depende del tamaño total</td></tr><tr><td>Buscar «lo parecido»</td><td>Vectorial (pgvector, Qdrant)</td><td>Búsqueda por cercanía</td></tr><tr><td>Ventas por sucursal, reuniones, informes, integridad</td><td>Relacional</td><td>Para eso nació</td></tr></tbody></table></div><p>Todas las razones hablan de <b>cómo se lee o se escribe</b>, ninguna de «qué moda es»: en NoSQL se <b>empieza por la lista de consultas</b> y de ella sale el esquema. Muchos sistemas reales usan una <b>persistencia políglota</b> (<i>polyglot persistence</i>): la base relacional es la fuente de verdad, Redis guarda los carritos y las sesiones, un índice de búsqueda atiende el buscador. Eso funciona mientras cada pieza tenga una razón clara.</p></div><div class="ml"><b>En la práctica</b><p>Antes de proponer una base nueva, escribe en una página las diez consultas más frecuentes de la aplicación, con su frecuencia, su latencia deseada y si leen o escriben. Si las diez se contestan bien con PostgreSQL y un índice, no hace falta otra base. Si hay una que no (el carrito, los mensajes, las recomendaciones), se prueba la familia que la resuelve con datos de verdad y se decide con la medición, no con la presentación del producto.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>En NoSQL el esquema se diseña <b>a partir de las consultas</b>, no de las entidades: primero cómo se lee, después cómo se guarda. Una <b>base de documentos</b> reúne en un solo documento lo que se lee junto y decide, relación por relación, entre incrustar y referenciar. <b>Clave-valor</b> (Redis) responde por clave exacta en microsegundos, con comandos atómicos y vencimiento, y no sabe buscar por contenido. <b>Cassandra</b> reparte las filas por la clave de partición y las ordena por las columnas de agrupamiento: cada consulta exige la clave de partición completa, y por eso cada consulta nueva tiene su propia tabla. <b>Los grafos</b> guardan relaciones y ganan cuando la profundidad del camino es variable. Las <b>vectoriales</b> buscan lo parecido. Todas cuestan algo: menos <code>JOIN</code>, menos transacciones o consistencia eventual, que el teorema CAP formula ante una partición de red. Salvo que el patrón de acceso lo pida con claridad, el punto de partida es una base relacional.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué tres motivos llevaron a crear las bases NoSQL?</summary><p>La escala horizontal (repartir los datos entre muchas máquinas), el esquema flexible (registros de forma variable) y los datos que no son tablas (documentos anidados, grafos, carritos). A cambio cada familia cedió algo, casi siempre los JOIN generales o las transacciones de varios registros.</p></details><details><summary>Si el nombre del producto está copiado en cada línea de pedido, ¿cuántos documentos hay que reescribir para renombrar el Capuchino?</summary><p>345: los 344 pedidos que lo contienen más el documento del menú. Con solo el <code>producto_id</code> en las líneas, basta una escritura en el menú.</p></details><details><summary>¿Por qué Cassandra rechaza <code>SELECT * FROM pedidos_por_cliente WHERE sucursal_id = 3</code>?</summary><p>Porque la clave de partición es <code>cliente_id</code> y toda consulta debe darla completa con igualdad: sin ella, el sistema tendría que preguntar a todas las máquinas. Se resuelve con otra tabla cuya clave de partición sea <code>sucursal_id</code>, o con <code>ALLOW FILTERING</code> si se acepta una consulta lenta.</p></details><details><summary>¿Qué dice el teorema CAP, y por qué no es «elige dos de tres»?</summary><p>Que ante una partición de red hay que elegir entre consistencia (no devolver datos viejos) y disponibilidad (contestar siempre). La partición no se elige, y fuera de ella se pueden tener ambas; por eso la elección solo existe durante la partición.</p></details><details><summary>¿Cuándo es mejor un grafo que SQL para «quién compró lo mismo que yo»?</summary><p>Cuando el número de saltos es variable o grande y la red es densa: la base de grafos sigue apuntadores directos y su costo no depende del tamaño total. Con tres saltos fijos y pocos datos, SQL con tres JOIN rinde bien.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el <b>hashing consistente</b> (<i>consistent hashing</i>) y cómo reparte Cassandra las claves de partición entre las máquinas del anillo cuando se agrega o se quita una?<small>Pista: busca «consistent hashing Karger 1997 virtual nodes Cassandra».</small></li><li>¿Qué son las <i>tombstones</i> (marcas de borrado) de Cassandra, por qué un borrado masivo puede volver lentas las lecturas y qué hace la compactación de SSTables?<small>Pista: busca «Cassandra tombstones compaction SSTable delete».</small></li><li>¿Qué diferencia hay entre las copias de Redis (<i>RDB</i> y <i>AOF</i>) para no perder datos, y qué se pierde con cada una si el servidor se cae?<small>Pista: busca «Redis persistence RDB AOF».</small></li><li>¿Cómo logra Spanner transacciones serializables entre regiones, y qué papel juega TrueTime?<small>Pista: busca «Spanner TrueTime external consistency commit wait».</small></li><li>¿Cómo funciona el índice HNSW de una base vectorial y qué parámetros (<code>m</code>, <code>ef_construction</code>, <code>ef_search</code>) cambian su velocidad y su precisión?<small>Pista: busca «HNSW Malkov Yashunin pgvector parameters».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.mongodb.com/docs/manual/data-modeling/" target="_blank" rel="noopener">Documentación de MongoDB: modelado de datos <small>incrustar o referenciar, con patrones de diseño, en inglés</small></a><a class="vid" href="https://redis.io/docs/latest/develop/data-types/" target="_blank" rel="noopener">Documentación de Redis: tipos de datos <small>hashes, listas, conjuntos y su costo, en inglés</small></a><a class="vid" href="https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/intro.html" target="_blank" rel="noopener">Documentación de Cassandra: modelado de datos <small>del diagrama de consultas a las tablas, en inglés</small></a><a class="vid" href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf" target="_blank" rel="noopener">Dynamo: el almacén clave-valor de alta disponibilidad de Amazon <small>el artículo de DeCandia y colegas (2007), en inglés</small></a><a class="vid" href="https://neo4j.com/docs/cypher-manual/current/" target="_blank" rel="noopener">Manual de Cypher de Neo4j <small>el lenguaje de consultas de grafos, en inglés</small></a><a class="vid" href="https://www.allthingsdistributed.com/2008/12/eventually_consistent.html" target="_blank" rel="noopener">Werner Vogels, «Eventually Consistent» <small>la consistencia eventual explicada por quien la popularizó, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="13-lab-1"]');
+const $=s=>raiz.querySelector(s);
+/* índices (id - 1001) de los 344 pedidos que contienen Capuchino */
+const CAP=[1,3,4,6,9,12,13,14,17,19,21,29,36,50,58,60,62,68,70,74,80,81,84,94,100,101,111,115,116,118,122,131,133,143,149,150,158,161,162,165,166,175,179,184,185,193,194,197,198,199,208,225,228,235,250,251,253,257,273,285,286,287,292,294,302,303,312,315,328,333,337,357,359,366,369,381,390,394,411,413,416,419,422,425,435,445,457,463,465,468,480,483,492,498,499,507,515,517,533,538,542,543,545,546,556,559,562,590,593,601,603,605,610,621,626,630,633,635,639,641,642,645,652,660,669,688,693,697,704,708,710,719,720,721,746,750,752,757,760,768,771,782,783,792,793,799,802,811,816,818,827,832,850,854,858,868,870,877,878,880,891,894,904,905,919,925,927,941,943,947,949,951,954,959,964,970,983,986,989,994,995,1000,1014,1015,1034,1035,1036,1039,1048,1061,1065,1068,1071,1078,1083,1086,1087,1088,1096,1098,1100,1105,1107,1118,1120,1133,1137,1140,1142,1161,1162,1165,1172,1174,1177,1189,1197,1201,1202,1203,1208,1210,1215,1220,1222,1229,1231,1234,1239,1242,1246,1248,1252,1255,1261,1263,1264,1271,1280,1288,1290,1291,1293,1303,1308,1314,1316,1324,1328,1334,1339,1342,1344,1353,1355,1369,1372,1377,1378,1380,1382,1391,1394,1397,1401,1404,1418,1422,1428,1433,1436,1440,1442,1447,1453,1458,1465,1466,1469,1470,1476,1477,1492,1495,1498,1500,1501,1503,1511,1516,1535,1542,1548,1562,1569,1573,1579,1580,1581,1594,1596,1598,1605,1607,1608,1609,1612,1639,1644,1647,1656,1668,1675,1681,1682,1683,1694,1697,1700,1701,1703,1712,1716,1719,1723,1728,1730,1735,1737,1749,1755,1760,1765,1766,1767,1774,1775,1778,1783,1784,1789,1790,1793,1798];
+const MENU=[[3,'Bebidas calientes'],[4,'Bebidas frías'],[5,'Café'],[6,'Té e infusiones'],[7,'Pastelería'],[8,'Salados']];
+const P1002=1;  // índice del pedido 1002
+const DOC_A='pedido 1002 · estado «pagado»\nlineas: [\n  {producto_id: 3, <b>nombre: "Capuchino"</b>, cantidad: 1, precio_unitario: 2.50},\n  {producto_id: 13, nombre: "Croissant", ...},\n  {producto_id: 14, nombre: "Pastel de zanahoria", ...},\n  {producto_id: 19, nombre: "Sándwich de pavo", ...} ]';
+const DOC_B='pedido 1002 · estado «pagado»\nlineas: [\n  {producto_id: 3, cantidad: 1, precio_unitario: 2.50},\n  {producto_id: 13, cantidad: 1, precio_unitario: 1.75},\n  {producto_id: 14, ...},\n  {producto_id: 19, ...} ]';
+let op=1;
+function pinta(){
+  ['A','B'].forEach(m=>{
+    const r=$('#c13l1-red'+m);
+    if(!r.children.length){for(let i=0;i<1800;i++)r.appendChild(document.createElement('i'));}
+    const me=$('#c13l1-menu'+m);
+    if(!me.children.length)MENU.forEach(x=>{const s=document.createElement('span');s.textContent=x[1];s.dataset.id=x[0];me.appendChild(s);});
+  });
+  $('#c13l1-docA').innerHTML=DOC_A;
+  $('#c13l1-docB').textContent=DOC_B;
+  const T={};
+  const marca=(m,peds,menus,tipo)=>{
+    const r=$('#c13l1-red'+m).children;
+    for(let i=0;i<r.length;i++)r[i].className='';
+    peds.forEach(i=>{r[i].className=tipo;});
+    [...$('#c13l1-menu'+m).children].forEach(s=>{s.className=menus.indexOf(+s.dataset.id)>=0?tipo:'';});
+  };
+  let a,b,msg;
+  if(op===1){
+    a={l:1,e:0,q:1};b={l:4,e:0,q:2};
+    marca('A',[P1002],[],'leido');marca('B',[P1002],[5,7,8],'leido');
+    msg='<b>Mostrar el pedido 1002.</b> En A basta una lectura: el nombre ya está en cada línea. En B hay que leer el pedido y, con una segunda consulta, las tres categorías de sus cuatro productos (Café, Pastelería y Salados): 4 documentos en 2 consultas. Gana A.';
+  }else if(op===2){
+    a={l:0,e:345,q:2};b={l:0,e:1,q:1};
+    marca('A',CAP,[5],'escrito');marca('B',[],[5],'escrito');
+    msg='<b>Renombrar el Capuchino.</b> En A el nombre está copiado en 344 pedidos (los cuadritos resaltados: uno por cada pedido que lo contiene) más el menú: 345 escrituras, y sin un índice sobre las líneas la base recorre además los 1.800 pedidos para encontrarlos. En B se cambia una sola vez, en el menú. Gana B.';
+  }else{
+    a={l:0,e:1,q:1};b={l:0,e:1,q:1};
+    marca('A',[],[5],'escrito');marca('B',[],[5],'escrito');
+    msg='<b>Cambiar el precio de hoy.</b> Los dos modelos tocan un solo documento, el menú, y ninguno modifica los pedidos viejos: por eso cada línea guarda el <code>precio_unitario</code> del momento. Empate.';
+  }
+  $('#c13l1-lA').textContent=a.l;$('#c13l1-eA').textContent=a.e;$('#c13l1-qA').textContent=a.q;
+  $('#c13l1-lB').textContent=b.l;$('#c13l1-eB').textContent=b.e;$('#c13l1-qB').textContent=b.q;
+  $('#c13l1-out').innerHTML='<span>'+msg+'</span>';
+  mezcla();
+}
+function mezcla(){
+  const k=+$('#c13l1-r').value;
+  $('#c13l1-rv').textContent=k;
+  const A=k*1+345, B=k*4+1;
+  const mx=Math.max(A,B);
+  $('#c13l1-bA').style.width=(100*A/mx)+'%';$('#c13l1-bB').style.width=(100*B/mx)+'%';
+  $('#c13l1-tA').textContent=A.toLocaleString('es');$('#c13l1-tB').textContent=B.toLocaleString('es');
+  const ec=Math.round(344/3);
+  let t;
+  if(k<ec-5)t='Con tan pocas lecturas por renombrado, el costo lo domina reescribir 345 documentos: gana el modelo B.';
+  else if(k>ec+5)t='Con tantas lecturas por renombrado, pesa más leer 4 documentos que 1: gana el modelo A.';
+  else t='Estás cerca del punto de equilibrio (unos '+ec+' pedidos mostrados por cada renombrado): da casi igual.';
+  $('#c13l1-out2').innerHTML='<span>Trabajo total en documentos tocados: A = '+k+'×1 + 345 = '+A.toLocaleString('es')+'; B = '+k+'×4 + 1 = '+B.toLocaleString('es')+'. '+t+' Un menú casi no se renombra, así que en la práctica A suele ganar; en un catálogo que cambia a diario, no.</span>';
+}
+raiz.querySelectorAll('.c13l1-ops button').forEach(bt=>bt.addEventListener('click',()=>{
+  op=+bt.dataset.op;
+  raiz.querySelectorAll('.c13l1-ops button').forEach(x=>x.setAttribute('aria-pressed',x===bt?'true':'false'));
+  pinta();
+}));
+$('#c13l1-r').addEventListener('input',mezcla);
+pinta();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="13-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const COLS=['cliente_id','sucursal_id','categoria_id','dia','fecha','pedido_id','producto_id','nombre'];
+const TIPO={cliente_id:'int',sucursal_id:'int',categoria_id:'int',dia:'date',fecha:'timestamp',pedido_id:'int',producto_id:'int',nombre:'text'};
+const Q=[
+ {tit:'1 · Los últimos 5 pedidos de un cliente',nombre:'pedidos_por_cliente',
+  cql:'SELECT fecha, pedido_id, total FROM <b>pedidos_por_cliente</b>\nWHERE cliente_id = 15\nORDER BY fecha DESC\nLIMIT 5;',
+  eq:['cliente_id'],ord:'fecha',dir:'DESC',unico:['pedido_id'],dato:'total',
+  sol:{p:['cliente_id'],c:['fecha','pedido_id'],d:'DESC'},
+  filas:[{cliente_id:15,fecha:'2026-03-31 15:10',pedido_id:2800,sucursal_id:4,dia:'2026-03-31',total:'2,25'},{cliente_id:15,fecha:'2026-03-30 07:35',pedido_id:2770,sucursal_id:3,dia:'2026-03-30',total:'5,75'},{cliente_id:15,fecha:'2026-03-29 10:55',pedido_id:2756,sucursal_id:5,dia:'2026-03-29',total:'5,25'},{cliente_id:15,fecha:'2026-03-28 09:02',pedido_id:2730,sucursal_id:5,dia:'2026-03-28',total:'5,50'},{cliente_id:15,fecha:'2026-03-27 07:38',pedido_id:2701,sucursal_id:2,dia:'2026-03-27',total:'7,25'},{cliente_id:15,fecha:'2026-03-24 09:11',pedido_id:2632,sucursal_id:1,dia:'2026-03-24',total:'3,50'}],
+  pie:'La partición del cliente 15 tiene 44 pedidos; se leen los primeros 5 del tramo.'},
+ {tit:'2 · Las ventas de una sucursal en un día',nombre:'ventas_por_sucursal_dia',
+  cql:'SELECT fecha, pedido_id, total FROM <b>ventas_por_sucursal_dia</b>\nWHERE sucursal_id = 1 AND dia = \'2026-03-30\';',
+  eq:['sucursal_id','dia'],ord:'fecha',dir:'ASC',unico:['pedido_id'],dato:'total',
+  sol:{p:['sucursal_id','dia'],c:['fecha','pedido_id'],d:'ASC'},
+  filas:[{sucursal_id:1,dia:'2026-03-30',fecha:'2026-03-30 10:33',pedido_id:2759,total:'3,50 (anulado)'},{sucursal_id:1,dia:'2026-03-30',fecha:'2026-03-30 11:06',pedido_id:2763,total:'7,25'},{sucursal_id:1,dia:'2026-03-30',fecha:'2026-03-30 14:48',pedido_id:2757,total:'6,50'},{sucursal_id:1,dia:'2026-03-30',fecha:'2026-03-30 15:18',pedido_id:2760,total:'13,00'},{sucursal_id:1,dia:'2026-03-30',fecha:'2026-03-30 16:50',pedido_id:2762,total:'2,00'},{sucursal_id:1,dia:'2026-03-30',fecha:'2026-03-30 16:56',pedido_id:2761,total:'7,50'},{sucursal_id:1,dia:'2026-03-30',fecha:'2026-03-30 19:59',pedido_id:2758,total:'10,50'}],
+  pie:'Sumar la partición da las ventas del día de Café Ejemplo Centro: 46,75 USD en 6 pedidos pagados (el anulado no cuenta).'},
+ {tit:'3 · Los productos de una categoría, por nombre',nombre:'productos_por_categoria',
+  cql:'SELECT nombre, precio FROM <b>productos_por_categoria</b>\nWHERE categoria_id = 5;',
+  eq:['categoria_id'],ord:'nombre',dir:'ASC',unico:[],unicoAlt:['nombre','producto_id'],dato:'precio',
+  sol:{p:['categoria_id'],c:['nombre'],d:'ASC'},
+  filas:[{categoria_id:5,nombre:'Americano',producto_id:2,precio:'2,00'},{categoria_id:5,nombre:'Capuchino',producto_id:3,precio:'2,75'},{categoria_id:5,nombre:'Espresso',producto_id:1,precio:'1,75'},{categoria_id:5,nombre:'Latte',producto_id:4,precio:'3,00'},{categoria_id:5,nombre:'Mocca',producto_id:5,precio:'3,25'}],
+  pie:'La categoría Café (5) tiene cinco productos, ya en orden alfabético.'}
+];
+const estado=Q.map(()=>({p:['pedido_id'],c:['','',''],d:'ASC'}));
+let q=0;
+function iniciar(){
+  const bq=$('#c13l2-q');
+  Q.forEach((x,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',i===0?'true':'false');b.innerHTML=x.tit+'<span class="c13l2-est" data-i="'+i+'"></span>';b.addEventListener('click',()=>{q=i;cargar();});bq.appendChild(b);});
+  const pp=$('#c13l2-part');
+  COLS.forEach(c=>{const l=document.createElement('label');l.innerHTML='<input type="checkbox" value="'+c+'"> '+c;pp.appendChild(l);l.querySelector('input').addEventListener('change',leer);});
+  ['c1','c2','c3'].forEach(id=>{const s=$('#c13l2-'+id);s.innerHTML='<option value="">(ninguna)</option>'+COLS.map(c=>'<option value="'+c+'">'+c+'</option>').join('');s.addEventListener('change',leer);});
+  $('#c13l2-dir').addEventListener('change',leer);
+  $('#c13l2-sol').addEventListener('click',()=>{const s=Q[q].sol;estado[q]={p:s.p.slice(),c:[s.c[0]||'',s.c[1]||'',s.c[2]||''],d:s.d};cargar();});
+  $('#c13l2-reset').addEventListener('click',()=>{estado[q]={p:['pedido_id'],c:['','',''],d:'ASC'};cargar();});
+  cargar();
+}
+function cargar(){
+  raiz.querySelectorAll('#c13l2-q button').forEach((b,i)=>b.setAttribute('aria-pressed',i===q?'true':'false'));
+  const e=estado[q];
+  raiz.querySelectorAll('#c13l2-part input').forEach(i=>{i.checked=e.p.indexOf(i.value)>=0;});
+  ['c1','c2','c3'].forEach((id,k)=>{$('#c13l2-'+id).value=e.c[k];});
+  $('#c13l2-dir').value=e.d;
+  $('#c13l2-cqlq').innerHTML=Q[q].cql;
+  evalua();
+}
+function leer(){
+  const e=estado[q];
+  e.p=[...raiz.querySelectorAll('#c13l2-part input')].filter(i=>i.checked).map(i=>i.value);
+  e.c=['c1','c2','c3'].map(id=>$('#c13l2-'+id).value);
+  e.d=$('#c13l2-dir').value;
+  evalua();
+}
+/* devuelve {nivel:'ok'|'nota'|'mal', msg} */
+function juzga(qq,e){
+  const cl=e.c.filter(Boolean);
+  const dup=cl.filter((c,i)=>cl.indexOf(c)!==i||e.p.indexOf(c)>=0);
+  if(!e.p.length)return{n:'mal',m:'Toda tabla de Cassandra necesita una clave de partición: es lo que decide en qué máquinas vive cada fila. Marca al menos una columna.'};
+  if(dup.length)return{n:'mal',m:'La columna «'+dup[0]+'» aparece dos veces en la clave. Cada columna va una sola vez: en la partición o en el agrupamiento.'};
+  const fuera=e.p.filter(c=>qq.eq.indexOf(c)<0);
+  if(fuera.length)return{n:'mal',m:'La consulta no da «'+fuera[0]+'» con una igualdad, y Cassandra exige la clave de partición completa con «=». Sin ella tendría que preguntar a todas las máquinas: la rechaza, o solo la ejecuta con ALLOW FILTERING (recorrer todo). Quita «'+fuera[0]+'» de la clave de partición o cámbiala por una columna que la consulta sí fije.'};
+  const falta=qq.eq.filter(c=>e.p.indexOf(c)<0);
+  for(let k=0;k<falta.length;k++){
+    if(cl[k]!==falta[k]&&falta.indexOf(cl[k])<0){
+      return{n:'mal',m:'La consulta fija «'+falta[k]+'» con una igualdad, pero esa columna no es parte de la clave de partición ni la primera del agrupamiento. Cassandra solo puede filtrar por columnas de la clave, y en orden: ponla en la partición o como primera columna de agrupamiento.'};
+    }
+  }
+  const resto=cl.slice(falta.length);
+  if(!resto.length||resto[0]!==qq.ord)return{n:'mal',m:'La consulta pide los resultados ordenados por «'+qq.ord+'», pero la partición no está ordenada por esa columna: tras las columnas ya fijadas, la siguiente columna de agrupamiento debe ser «'+qq.ord+'». Cassandra no ordena al vuelo: solo devuelve las filas en el orden en que están guardadas.'};
+  const unico=qq.unico.filter(c=>cl.indexOf(c)<0);
+  if(unico.length)return{n:'mal',m:'La clave primaria no identifica una fila: dos '+(qq.dato==='total'?'pedidos':'filas')+' con el mismo '+qq.ord+' tendrían la misma clave y el segundo pisaría al primero (en Cassandra un INSERT con una clave que ya existe reemplaza la fila). Agrega «'+unico[0]+'» como última columna de agrupamiento.'};
+  if(qq.unicoAlt&&cl.indexOf('nombre')<0)return{n:'mal',m:'Falta «nombre» entre las columnas de agrupamiento.'};
+  const notas=[];
+  if(falta.length&&e.p.length<qq.eq.length)notas.push('La partición de «'+e.p.join(', ')+'» crece sin límite: guardaría todas las ventas de la sucursal desde que abrió. Por eso se acostumbra meter un cubo de tiempo (aquí, el día) en la clave de partición.');
+  if(e.d!==qq.dir)notas.push('La consulta pide '+qq.dir+' y la tabla está en '+e.d+': Cassandra lee la partición al revés, y funciona, pero es algo más lento que leerla en el orden guardado.');
+  if(notas.length)return{n:'nota',m:'La tabla contesta la consulta, con una advertencia. '+notas.join(' ')};
+  return{n:'ok',m:'Esta tabla contesta la consulta leyendo un solo tramo de una sola partición, ya ordenado. '+(qq.eq.length>1?'La clave de partición lleva '+qq.eq.join(' y ')+': todos los pedidos de ese día quedan juntos y la partición nunca crece sin límite.':'La consulta fija '+qq.eq[0]+' y no hay nada que ordenar ni reunir.')};
+}
+function evalua(){
+  const qq=Q[q],e=estado[q];
+  const j=juzga(qq,e);
+  const cl=e.c.filter(Boolean);
+  const cols=e.p.concat(cl);
+  const todas=cols.concat(qq.dato&&cols.indexOf(qq.dato)<0?[qq.dato]:[]);
+  const pk='PRIMARY KEY (('+e.p.join(', ')+')'+(cl.length?', '+cl.join(', '):'')+')';
+  const defs=[...new Set(todas.concat(qq.eq))].map(c=>'  '+c+' '+(TIPO[c]||(c==='total'?'decimal':c==='precio'?'decimal':'text'))+',').join('\n');
+  const orden=cl.length?'\nWITH CLUSTERING ORDER BY ('+cl.map(c=>c+' '+e.d).join(', ')+')':'';
+  $('#c13l2-cqlt').innerHTML='CREATE TABLE <b>'+qq.nombre+'</b> (\n'+(e.p.length?defs:'  -- elige la clave de partición')+'\n  '+(e.p.length?pk:'')+'\n)'+orden+';';
+  $('#c13l2-tab').className='c13l2-caja '+(j.n==='mal'?'mal':'ok');
+  $('#c13l2-par').className='c13l2-caja '+(j.n==='mal'?'mal':'ok');
+  if(j.n==='mal'){
+    $('#c13l2-rows').innerHTML='<span class="hint">La tabla no puede contestar la consulta: no hay partición que mostrar.</span>';
+  }else{
+    const rows=qq.filas.slice();
+    rows.sort((a,b)=>{for(const c of cl){const x=a[c],y=b[c];if(x!==y)return (x<y?-1:1)*(e.d==='DESC'?-1:1);}return 0;});
+    const mostradas=todas;
+    let h='<table class="c13l2-t"><thead><tr>'+mostradas.map(c=>'<th class="'+(e.p.indexOf(c)>=0?'k':'')+'">'+c+(e.p.indexOf(c)>=0?' (P)':cl.indexOf(c)>=0?' (A)':'')+'</th>').join('')+'</tr></thead><tbody>';
+    rows.forEach(r=>{h+='<tr>'+mostradas.map(c=>'<td class="'+(e.p.indexOf(c)>=0?'k':'')+'">'+(r[c]!==undefined?r[c]:'—')+'</td>').join('')+'</tr>';});
+    $('#c13l2-rows').innerHTML=h+'</tbody></table><p class="hint" style="margin:6px 0 0">(P) clave de partición · (A) columna de agrupamiento. '+qq.pie+'</p>';
+  }
+  $('#c13l2-out').innerHTML='<span>'+(j.n==='ok'?'<b>Funciona.</b> ':j.n==='nota'?'<b>Funciona, con una advertencia.</b> ':'<b>No funciona.</b> ')+j.m+'</span>';
+  raiz.querySelectorAll('.c13l2-est').forEach(s=>{const i=+s.dataset.i;const r=juzga(Q[i],estado[i]);s.textContent=r.n==='ok'?' ✓':r.n==='nota'?' ~':' ✗';});
+}
+iniciar();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="13-lab-3"]');
+const $=s=>raiz.querySelector(s);
+/* ---- Cargador común del curso «Bases de datos» (copiar tal cual) ----
+   Carga assets/bd.js una sola vez por página; bd.js define window.bdSQL (ver herramientas/README.md). */
+function bdListo(){
+  if(window.bdSQL)return Promise.resolve(window.bdSQL);
+  if(!window.bdSQLcarga)window.bdSQLcarga=new Promise((ok,mal)=>{
+    const s=document.createElement('script');s.src='assets/bd.js';
+    s.onload=()=>ok(window.bdSQL);
+    s.onerror=()=>{window.bdSQLcarga=null;mal(new Error('No se pudo cargar assets/bd.js'));};
+    document.head.appendChild(s);});
+  return window.bdSQLcarga;
+}
+/* ---- fin del cargador ---- */
+const COMPRAS={"1":[1],"2":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"3":[1,2,3,4,7,8,9,11,12,13,14,15,16,17,18,19,20],"4":[1,2,3,7,8,11,13,14,15,17,18,20],"5":[1,2,4,5,6,9,13],"6":[1,2,3,4,5,7,8,9,10,13,15,17,18,19],"7":[3,4,7,8,10,11,13,17,19],"8":[1,2,5,8,9,10,12,13,16,18,19],"9":[1,2,4,5,9,11,13,14,16,18],"10":[1,2,3,4,5,6,7,8,9,10,12,13,14,15,16,17,18,19,20],"11":[2,3,7,9,10,11,16,18],"12":[2,3,4,7,9,13,14,16,18],"13":[1,2,3,4,6,7,8,10,14,15,17,18,20],"14":[1,2,3,4,6,7,8,9,10,11,13,14,15,16,18,19,20,21],"15":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],"16":[1,2,3,4,5,7,8,11,13,14,15,19,20,21],"17":[1,2,3,4,16,17,19],"18":[2,3,4,9,11,15,17,19],"19":[1,2,3,4,5,6,9,10,12,13,15,18,19,21],"20":[1,3,4,6,10,15],"21":[1,2,3,4,6,7,9,10,13,14,15,16,18],"22":[1,2,4,7,8,9,10,11,12,13,14,16,19],"23":[1,2,3,4,5,6,7,8,9,10,15,16,18,20],"24":[1,3,4,5,7,9,10,13,14,15,20],"25":[1,2,3,4,6,9,10,11,13,18,19,20],"26":[1,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20],"27":[1,2,3,4,5,6,7,8,9,10,12,13,14,15,16,17,18,19],"28":[3,9],"29":[2,3,5,6,8,10,12,13,14,16,19,20],"30":[2,4,9,15],"31":[4,7,15,16,20],"32":[1,2,3,4,5,6,8,9,10,12,13,15,16,18,19,21],"33":[1,2,3,4,5,8,9,12,13,14,15,18,19,20],"34":[4],"35":[1,2,3,4,5,10,13,14,16],"36":[1,2,3,4,6,7,8,9,10,11,12,13,15,16,17,18,19,20,21],"37":[1,2,10,11,12,13,18,20],"38":[7],"39":[5,12,13,14,18],"40":[3,4,6,8,9,14,15,16,17,18,19,20],"41":[2,3,9,12,13,14,15,16,17],"42":[1,2,3,4,6,7,8,9,10,11,13,14,15,16,17,18,19,20],"43":[4,5,10,18],"44":[2,4,7,8,9,13,16,19,20],"45":[1,3,4,6,7,13,14,15,19],"46":[1,2,3,4,5,6,9,10,12,13,16,18,19],"47":[1,2,3,4,5,6,7,8,9,10,11,13,15,18,19,21],"48":[1,3,8,13,14,19],"49":[1,2,3,4,5,6,7,8,9,10,11,12,13,15,16,17,19,20],"50":[1,2,3,4,5,8,9,10,12,13,14,15,16,17,19],"52":[1,2,3,4,5,7,8,9,13,15,16,19,20],"53":[2,3,4,5,7,14,15,18],"54":[2,3,4,5,12,13,14,20],"55":[1,2,3,4,6,7,8,9,10,12,13,14,15,16,17,18,19,20,21],"56":[1,3,13,15,18,19],"57":[1,2,3,4,5,7,8,10,13,14,15,16,19,20],"58":[2,3,6,9,16,17,18],"59":[1,2,3,4,5,6,13,15,18,19,20]};
+const CLIENTES=[[1,"Fabiola Cárdenas"],[2,"Simón Ríos"],[3,"Alberto Serrano"],[4,"Ulises Benítez"],[5,"Samuel Galindo"],[6,"Emilio Cárdenas"],[7,"Vanesa Salazar"],[8,"Rubén Carrillo"],[9,"Susana Maldonado"],[10,"Mauricio Tapia"],[11,"Gloria Miranda"],[12,"Yolanda Salazar"],[13,"Yolanda Escobar"],[14,"Yolanda Villalba"],[15,"Cecilia Salazar"],[16,"Iván Galindo"],[17,"Cecilia Montes"],[18,"Mauricio Carrillo"],[19,"Emilio Galindo"],[20,"Simón Salazar"],[21,"Ulises Ríos"],[22,"Fabiola Serrano"],[23,"Guillermo Benítez"],[24,"Yolanda Ríos"],[25,"Simón Ponce"],[26,"Guillermo Maldonado"],[27,"Salvador Pacheco"],[28,"Benjamín Benítez"],[29,"Pilar Quintero"],[30,"Arturo Robles"],[31,"Emilio Escobar"],[32,"Cristina Carrillo"],[33,"Gloria Maldonado"],[34,"Inmaculada Villalba"],[35,"Salvador Montes"],[36,"Vanesa Bustos"],[37,"Inmaculada Cárdenas"],[38,"Arturo Galindo"],[39,"Estela Carrillo"],[40,"Ricardo Ponce"],[41,"Miriam Escobar"],[42,"Gloria Quintero"],[43,"Eva Miranda"],[44,"Pilar Galindo"],[45,"Hernán Galindo"],[46,"Simón Benítez"],[47,"Nuria Quintero"],[48,"Vanesa Serrano"],[49,"Leticia Serrano"],[50,"Mauricio Villalba"],[51,"Benjamín Montes"],[52,"Simón Cárdenas"],[53,"Cristina Quintero"],[54,"Arturo Orozco"],[55,"Gloria Orozco"],[56,"Liliana Salazar"],[57,"Mauricio Salazar"],[58,"Yolanda Tapia"],[59,"Inmaculada Escobar"],[60,"Arturo Cárdenas"]];
+const PRODUCTOS=[[1,"Espresso"],[2,"Americano"],[3,"Capuchino"],[4,"Latte"],[5,"Mocca"],[6,"Té verde"],[7,"Manzanilla"],[8,"Chocolate caliente"],[9,"Café frío"],[10,"Limonada"],[11,"Batido de fresa"],[12,"Agua mineral"],[13,"Croissant"],[14,"Pastel de zanahoria"],[15,"Brownie"],[16,"Galleta de avena"],[17,"Cheesecake"],[18,"Empanada de queso"],[19,"Sándwich de pavo"],[20,"Tostada de aguacate"],[21,"Quiche de espinaca"]];
+const NOM={};PRODUCTOS.forEach(p=>{NOM[p[0]]=p[1];});
+let db=null,resJS=null;
+function decir(t){const o=$('#c13l3-out');o.innerHTML='';const s=document.createElement('span');s.textContent=t;o.appendChild(s);}
+function cy(){const d=$('#c13l3-dis').checked;
+  return 'MATCH (yo:Cliente {id: '+$('#c13l3-cli').value+'})\n      -[:COMPRO]->(:Producto)\n      <-[:COMPRO]-(otro:Cliente)\n      -[:COMPRO]->(nuevo:Producto)\nWHERE otro <> yo AND NOT (yo)-[:COMPRO]->(nuevo)\nRETURN nuevo.nombre AS producto,\n       count('+(d?'DISTINCT ':'')+'otro) AS clientes\nORDER BY clientes DESC, producto\nLIMIT 5';}
+function sqlTxt(){const id=$('#c13l3-cli').value,d=$('#c13l3-dis').checked;
+  return "WITH compras AS (\n  SELECT DISTINCT p.cliente_id, d.producto_id\n  FROM pedidos p JOIN detalle_pedido d ON d.pedido_id = p.id\n  WHERE p.estado = 'pagado' AND p.cliente_id IS NOT NULL)\nSELECT pr.nombre AS producto,\n       COUNT("+(d?'DISTINCT ':'')+"otro.cliente_id) AS clientes\nFROM compras yo\nJOIN compras otro ON otro.producto_id = yo.producto_id\n                 AND otro.cliente_id <> yo.cliente_id\nJOIN compras nuevo ON nuevo.cliente_id = otro.cliente_id\nJOIN productos pr ON pr.id = nuevo.producto_id\nWHERE yo.cliente_id = "+id+"\n  AND nuevo.producto_id NOT IN (SELECT producto_id FROM compras\n                                WHERE cliente_id = "+id+")\nGROUP BY pr.id\nORDER BY clientes DESC, pr.nombre\nLIMIT 5;";}
+function textos(){$('#c13l3-cy').textContent=cy();$('#c13l3-sql').value=sqlTxt();}
+/* el recorrido de tres saltos del grafo (cliente)-[:COMPRO]->(producto) */
+function camino(id,distintos){
+  const mios=new Set(COMPRAS[id]||[]);
+  const porProd={};
+  Object.keys(COMPRAS).forEach(c=>{COMPRAS[c].forEach(p=>{(porProd[p]=porProd[p]||[]).push(+c);});});
+  const otros=new Map();                  // salto 2: producto <- otro cliente
+  mios.forEach(p=>{(porProd[p]||[]).forEach(o=>{if(o!==+id){otros.set(o,(otros.get(o)||0)+1);}});});
+  const cuenta={};
+  let caminos=0;
+  otros.forEach((veces,o)=>{                // salto 3: otro -> producto nuevo
+    COMPRAS[o].forEach(n=>{if(!mios.has(n)){
+      caminos+=veces;
+      cuenta[n]=(cuenta[n]||0)+(distintos?1:veces);
+    }});
+  });
+  const top=Object.keys(cuenta).map(n=>[NOM[n],cuenta[n]]).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:a[0]>b[0]?1:0)).slice(0,5);
+  return{mios:mios.size,otros:otros.size,caminos,top};
+}
+function pintaJS(r){
+  $('#c13l3-saltos').innerHTML='Salto 1: <b>'+r.mios+'</b> productos comprados · salto 2: <b>'+r.otros+'</b> clientes distintos · salto 3: <b>'+r.caminos+'</b> caminos que cumplen el patrón';
+  const el=$('#c13l3-js');el.innerHTML='';
+  const mx=Math.max(1,...r.top.map(x=>x[1]));
+  if(!r.top.length){el.innerHTML='<span class="hint">Sin resultados: este cliente no tiene recomendaciones.</span>';return;}
+  r.top.forEach(x=>{const d=document.createElement('div');d.className='c13l3-sal';
+    d.innerHTML='<span></span><div><i style="width:'+(100*x[1]/mx)+'%"></i></div><span></span>';
+    d.children[0].textContent=x[0];d.children[2].textContent=x[1];el.appendChild(d);});
+}
+async function correr(){
+  const id=$('#c13l3-cli').value,dis=$('#c13l3-dis').checked;
+  resJS=camino(id,dis);pintaJS(resJS);
+  try{
+    decir('Descargando SQLite…');
+    const bd=await bdListo();
+    if(!db)db=await bd.sqlite();
+    const r=bd.correr(db,$('#c13l3-sql').value);
+    bd.tabla($('#c13l3-res'),r);
+    if(r.error){decir('El motor rechazó la consulta: '+r.error);return;}
+    const t=r.resultados[r.resultados.length-1];
+    const filas=t?t.filas.map(f=>[f[0],Number(f[1])]):[];
+    const igual=filas.length===resJS.top.length&&filas.every((f,i)=>f[0]===resJS.top[i][0]&&f[1]===resJS.top[i][1]);
+    const nom=(CLIENTES.find(c=>String(c[0])===id)||[0,''])[1];
+    let m;
+    if(!resJS.top.length)m='El cliente '+id+' ('+nom+') '+(resJS.mios?'compró todos los productos que compran sus vecinos: no hay nada nuevo que recomendarle.':'no tiene compras pagadas: no hay camino que recorrer.')+' Las dos consultas devuelven vacío.';
+    else if(igual)m='Coinciden: la búsqueda de caminos y el SQL devuelven lo mismo ('+filas.length+' filas, el primero es '+filas[0][0]+' con '+filas[0][1]+'). El SQL necesitó tres reuniones de la misma tabla; el patrón del grafo se lee como una frase.'+(dis?'':' Sin DISTINCT los números suben: cada cliente parecido se cuenta una vez por cada producto que compartes con él.');
+    else m='Los resultados difieren. Si cambiaste el SQL, es esperable: compara qué cambió. Si no, revisa el DISTINCT.';
+    decir(m);
+  }catch(e){decir('No se pudo cargar el motor: '+e.message+'. Revisa tu conexión y vuelve a intentar. El resultado de la izquierda sí se calculó.');}
+}
+(function(){
+  const s=$('#c13l3-cli');
+  CLIENTES.forEach(c=>{const o=document.createElement('option');o.value=c[0];o.textContent=c[0]+' · '+c[1];s.appendChild(o);});
+  s.value='30';textos();
+  s.addEventListener('change',()=>{textos();});
+  $('#c13l3-dis').addEventListener('change',textos);
+  $('#c13l3-run').addEventListener('click',correr);
+  $('#c13l3-reset').addEventListener('click',()=>{if(db){db.close();db=null;}$('#c13l3-cli').value='30';$('#c13l3-dis').checked=true;textos();$('#c13l3-res').textContent='';$('#c13l3-js').textContent='';$('#c13l3-saltos').textContent='';decir('Reiniciado: pulsa «Ejecutar los dos».');});
+})();
+})();
+</script>
+</body>
+</html>
