@@ -1,0 +1,37 @@
+# Bases de datos
+
+> Modelo relacional, SQL que se ejecuta en el navegador, diseño y normalización, índices, planes de ejecución, transacciones, aislamiento y bases NoSQL, de la primera consulta a lo que pasa dentro del motor.
+
+Curso visual e interactivo de Alexander A. Ramírez M., con licencia CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.es). Sitio: https://aaramirez.github.io/bases-de-datos/
+
+Cada página tiene su versión en Markdown (el mismo nombre con .md). El curso entero en un solo archivo: https://aaramirez.github.io/bases-de-datos/curso-completo.md
+
+## Tabla de contenido
+
+- [Tabla de contenido](https://aaramirez.github.io/bases-de-datos/temario.md)
+
+## Parte 1 · Preguntarle a los datos
+
+- [01. Por qué una base de datos](https://aaramirez.github.io/bases-de-datos/01-por-que-una-base-de-datos.md)
+- [02. El modelo relacional](https://aaramirez.github.io/bases-de-datos/02-modelo-relacional.md)
+- [03. Primeras consultas](https://aaramirez.github.io/bases-de-datos/03-consultas-sql.md)
+- [04. Reunir y agrupar](https://aaramirez.github.io/bases-de-datos/04-reunir-y-agrupar.md)
+- [05. SQL avanzado](https://aaramirez.github.io/bases-de-datos/05-sql-avanzado.md)
+- [06. Definir y modificar](https://aaramirez.github.io/bases-de-datos/06-definir-y-modificar.md)
+
+## Parte 2 · Diseñar
+
+- [07. Entidad-relación](https://aaramirez.github.io/bases-de-datos/07-modelo-entidad-relacion.md)
+- [08. Normalización](https://aaramirez.github.io/bases-de-datos/08-normalizacion.md)
+
+## Parte 3 · Dentro del motor
+
+- [09. Almacenamiento e índices](https://aaramirez.github.io/bases-de-datos/09-almacenamiento-e-indices.md)
+- [10. Ejecución de consultas](https://aaramirez.github.io/bases-de-datos/10-ejecucion-de-consultas.md)
+- [11. Transacciones y recuperación](https://aaramirez.github.io/bases-de-datos/11-transacciones-y-recuperacion.md)
+- [12. Concurrencia y aislamiento](https://aaramirez.github.io/bases-de-datos/12-concurrencia-y-aislamiento.md)
+
+## Parte 4 · Más allá de lo relacional
+
+- [13. Bases NoSQL](https://aaramirez.github.io/bases-de-datos/13-bases-nosql.md)
+- [14. Prompts de producción](https://aaramirez.github.io/bases-de-datos/14-prompts-bases-de-datos-produccion.md)
