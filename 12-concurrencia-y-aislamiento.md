@@ -69,7 +69,7 @@ La herramienta para decidirlo es el **grafo de precedencia** (*precedence graph*
 
 **Teorema 12.2** (criterio del grafo de precedencia). Un horario es serializable por conflictos si y solo si su grafo de precedencia no tiene ciclos. En ese caso, cualquier orden topológico del grafo es un orden serial equivalente.
 
-**Demostración · [Teorema 12.2](https://aaramirez.github.io/bases-de-datos/12-concurrencia-y-aislamiento.html#c12-precedencia).** Si hay un orden serial equivalente, en él cada flecha $T_i \to T_j$ obliga a que $T_i$ vaya antes que $T_j$, y un ciclo exigiría que alguna transacción fuera antes que ella misma: no hay ciclos. Recíprocamente, si no hay ciclos, existe un orden topológico $T_{k_1}, T_{k_2}, \dots$; el horario serial que ejecuta las transacciones en ese orden pone cada par en conflicto en el mismo orden que el horario original, porque toda flecha va de una transacción anterior a una posterior. $\blacksquare$
+**Demostración · [Teorema 12.2](https://aaramirez.github.io/bases-de-datos/12-concurrencia-y-aislamiento.html#c12-precedencia).** Si hay un orden serial equivalente, en él cada flecha $T_i \to T_j$ obliga a que $T_i$ vaya antes que $T_j$, y un ciclo exigiría que alguna transacción fuera antes que ella misma: no hay ciclos. Recíprocamente, si no hay ciclos, existe un orden topológico $T_{k_1}, T_{k_2}, \dots$; el horario serial que ejecuta las transacciones en ese orden pone cada par en conflicto en el mismo orden que el horario original, porque toda flecha va de una transacción anterior a una posterior.
 
 ∎
 
@@ -95,7 +95,7 @@ El **bloqueo en dos fases** (*two-phase locking*, 2PL) agrega una única regla d
 
 **Teorema 12.3** (el bloqueo en dos fases garantiza serializabilidad (Eswaran, Gray, Lorie y Traiger, 1976)). Si todas las transacciones de un horario obedecen el bloqueo en dos fases, el horario es serializable por conflictos.
 
-**Demostración · [Teorema 12.3](https://aaramirez.github.io/bases-de-datos/12-concurrencia-y-aislamiento.html#c12-2pl).** Sea $L_i$ el instante en que $T_i$ toma su último bloqueo (su punto de bloqueo máximo). Si hay una flecha $T_i \to T_j$, existe un dato en el que $T_i$ operó primero y $T_j$ después, con una de las dos operaciones al menos de escritura: sus bloqueos son incompatibles, así que $T_i$ lo soltó antes de que $T_j$ lo tomara. Por la regla de las dos fases, $T_i$ ya había tomado todos sus bloqueos al soltarlo, de modo que $L_i$ es anterior a la toma de $T_j$, que es anterior a $L_j$. Luego $L_i < L_j$ en cada flecha, no hay ciclos, y se aplica el criterio del grafo. $\blacksquare$
+**Demostración · [Teorema 12.3](https://aaramirez.github.io/bases-de-datos/12-concurrencia-y-aislamiento.html#c12-2pl).** Sea $L_i$ el instante en que $T_i$ toma su último bloqueo (su punto de bloqueo máximo). Si hay una flecha $T_i \to T_j$, existe un dato en el que $T_i$ operó primero y $T_j$ después, con una de las dos operaciones al menos de escritura: sus bloqueos son incompatibles, así que $T_i$ lo soltó antes de que $T_j$ lo tomara. Por la regla de las dos fases, $T_i$ ya había tomado todos sus bloqueos al soltarlo, de modo que $L_i$ es anterior a la toma de $T_j$, que es anterior a $L_j$. Luego $L_i < L_j$ en cada flecha, no hay ciclos, y se aplica el criterio del grafo.
 
 ∎
 
